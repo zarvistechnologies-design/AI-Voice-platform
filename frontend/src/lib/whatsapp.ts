@@ -762,6 +762,11 @@ export const whatsappApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  sendFlowPhonePreview: (id: string, phone: string, customerName?: string) =>
+    req<{ ok: boolean; messageId?: string; recipientPhone: string; awaitingNodeId: string }>(
+      `/api/whatsapp/flows/${encodeURIComponent(id)}/test-phone`,
+      { method: "POST", body: JSON.stringify({ phone, customerName }) },
+    ),
   testFlowApiNode: (data: { node: WhatsAppFlowNode; sampleCtx?: Record<string, string> }) =>
     req<{
       ok: boolean;

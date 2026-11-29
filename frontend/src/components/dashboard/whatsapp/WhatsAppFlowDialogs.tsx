@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { API_URL as API_BASE } from "@/lib/apiBase";
-import { whatsappApi, type EcommerceProvider, type EcommerceStorePreview, type EcommerceStoreSummary, type WhatsAppAccountItem } from "@/lib/whatsapp";
+import { whatsappApi, type EcommerceProvider, type EcommerceStorePreview, type EcommerceStoreSummary, type WhatsAppAccountItem, type WhatsAppConnectionStatus } from "@/lib/whatsapp";
 import { integrationsApi } from "@/lib/integrations";
 import { WA_FLOW_BLUEPRINTS, type BlueprintIndustry, type FlowBlueprintPreset } from "./whatsappFlowStudioData";
 
@@ -808,31 +808,46 @@ export function EcommerceStoreHubDialog({
 export function LivePhoneTestDialog({
   open,
   flowName,
-  triggerKeyword,
   accounts,
   webhookBaseUrl,
   flowId,
+  hasUnsavedChanges,
+  senderPhoneNumberId,
   webhookSecret,
   onClose,
   onSuccess,
 }: {
   open: boolean;
   flowName: string;
-  triggerKeyword?: string;
   accounts: WhatsAppAccountItem[];
   webhookBaseUrl?: string;
   flowId?: string;
+  hasUnsavedChanges?: boolean;
+  senderPhoneNumberId?: string;
   webhookSecret?: string;
   onClose: () => void;
   onSuccess: (msg: string) => void;
 }) {
   const { ref, handleBackdropClick, handleCancel } = useNativeDialog(open, onClose);
   const [phone, setPhone] = useState("");
-  const [message, setMessage] = useState(
-    `Testing flow "${flowName}". Reply "${(triggerKeyword || "HI").split(",")[0].trim()}" from WhatsApp to trigger the automated journey.`,
-  );
+  const [customerName, setCustomerName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [liveConnection, setLiveConnection] = useState<WhatsAppConnectionStatus | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    whatsappApi.getStatus()
+      .then((status) => { if (!cancelled) setLiveConnection(status); })
+      .catch(() => { /* The send endpoint checks the connection directly. */ });
+    return () => { cancelled = true; };
+  }, [open]);
+
+  const availableAccounts = liveConnection?.accounts ?? accounts;
+  const senderAccount = availableAccounts.find((account) => account.phoneNumberId === senderPhoneNumberId)
+    || availableAccounts.find((account) => account.isPrimary)
+    || availableAccounts[0];
 
   const handleSend = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -843,8 +858,9 @@ export function LivePhoneTestDialog({
     setBusy(true);
     setError("");
     try {
-      const res = await integrationsApi.sendWhatsAppTestMessage(phone.trim(), message.trim());
-      onSuccess(`Live WhatsApp test dispatched to ${res.sentTo || phone.trim()} (ID: ${res.messageId || "queued"}).`);
+      if (!flowId) throw new Error("Save this flow before testing it on a phone.");
+      const res = await whatsappApi.sendFlowPhonePreview(flowId, phone.trim(), customerName.trim());
+      onSuccess(`Sent ${flowName} to ${res.recipientPhone}. Continue the flow in WhatsApp.`);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send live WhatsApp message. Make sure Meta WhatsApp is connected.");
@@ -876,7 +892,7 @@ export function LivePhoneTestDialog({
               Send Live Phone Preview
             </h2>
             <p className="mt-0.5 text-[12px] text-slate-500 dark:text-zinc-400">
-              Test end-to-end Meta Cloud delivery or trigger inbound customer replies directly on your handset.
+              Send the selected flow&apos;s first message and buttons to a WhatsApp phone.
             </p>
           </div>
           <button
@@ -890,15 +906,26 @@ export function LivePhoneTestDialog({
         </div>
 
         <div className="wa-dialog-body space-y-4">
-          {accounts.length === 0 && (
+          {liveConnection?.connected === false && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
               No WhatsApp Business number connected yet. Connect a Meta WABA line to send live messages, or use the built-in <strong>Simulator</strong> tab anytime for zero-cost testing.
             </div>
           )}
 
+          <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-[12px] text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200">
+            <strong>Connected sender:</strong> {senderAccount?.displayPhoneNumber || "Your connected WhatsApp number will be selected automatically"}. <strong>Flow:</strong> {flowName}.
+            Interactive buttons require an open WhatsApp chat. If the test phone has not messaged this business number in the last 24 hours, message it first. That message may start the flow automatically.
+          </div>
+
+          {(hasUnsavedChanges || !flowId) && (
+            <p className="text-[12px] font-semibold text-amber-800 dark:text-amber-300">
+              Save this flow before sending a live phone preview. Draft flows can be tested without activating them.
+            </p>
+          )}
+
           <form onSubmit={(e) => void handleSend(e)} noValidate className="space-y-3">
             <div className="wa-field">
-              <label htmlFor="wa-test-phone">Recipient WhatsApp Number (E.164)</label>
+              <label htmlFor="wa-test-phone">Test phone to receive the flow (E.164)</label>
               <input
                 id="wa-test-phone"
                 autoFocus
@@ -911,12 +938,12 @@ export function LivePhoneTestDialog({
             </div>
 
             <div className="wa-field">
-              <label htmlFor="wa-test-message">Preview Intro Message</label>
-              <textarea
-                id="wa-test-message"
-                rows={3}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
+              <label htmlFor="wa-test-name">Customer Name (optional)</label>
+              <input
+                id="wa-test-name"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Alex"
               />
             </div>
 
@@ -924,8 +951,8 @@ export function LivePhoneTestDialog({
 
             <div className="flex justify-end gap-2">
               <button type="button" onClick={onClose} className="wa-top-btn">Cancel</button>
-              <button type="submit" disabled={busy || accounts.length === 0} className="wa-top-btn-primary rounded-lg px-4 py-2 text-[12px]">
-                {busy ? "Sending..." : "Send WhatsApp Message"}
+              <button type="submit" disabled={busy || !flowId || hasUnsavedChanges} className="wa-top-btn-primary rounded-lg px-4 py-2 text-[12px]">
+                {busy ? "Sending..." : "Send Flow to Phone"}
               </button>
             </div>
           </form>

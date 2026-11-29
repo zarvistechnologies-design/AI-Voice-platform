@@ -117,6 +117,7 @@ function createNodeFromPreset(preset: StudioBlockPreset, x: number, y: number): 
 export function WhatsAppFlowMakerView({
   flows,
   accounts,
+  whatsappConnected,
   templates = [],
   publicWebhookBaseUrl = "",
   onRefresh,
@@ -124,13 +125,14 @@ export function WhatsAppFlowMakerView({
 }: {
   flows: WhatsAppFlow[];
   accounts: WhatsAppAccountItem[];
+  whatsappConnected?: boolean;
   templates?: WhatsAppTemplate[];
   publicWebhookBaseUrl?: string;
   onRefresh: () => void;
   onOpenConnectWhatsApp?: () => void;
 }) {
   const initialFlow = flows[0] || null;
-  const [view, setView] = useState<StudioView>(() => (flows.length > 0 ? "studio" : "gallery"));
+  const [view, setView] = useState<StudioView>("gallery");
   const [studioTab, setStudioTab] = useState<StudioTab>("canvas");
 
   // Active Flow Editable Draft State
@@ -810,7 +812,7 @@ export function WhatsAppFlowMakerView({
       <div className="wa-flow-studio-shell">
         <div className="wa-studio-top">
           <div className="wa-studio-identity">
-            <span className="text-[14px] font-bold tracking-tight">WhatsApp Flows Studio</span>
+            <span className="text-[14px] font-bold tracking-tight">All WhatsApp Flows</span>
             <span className="wa-studio-status wa-studio-status-active">{flows.length} Flows</span>
           </div>
           <div className="wa-studio-actions">
@@ -865,7 +867,7 @@ export function WhatsAppFlowMakerView({
                 ))}
               </div>
             </div>
-            {accounts.length === 0 && onOpenConnectWhatsApp && (
+            {accounts.length === 0 && whatsappConnected !== true && onOpenConnectWhatsApp && (
               <button type="button" onClick={onOpenConnectWhatsApp} className="wa-top-btn">
                 Connect WhatsApp Line
               </button>
@@ -1002,7 +1004,7 @@ export function WhatsAppFlowMakerView({
       <div className="wa-studio-top">
         <div className="wa-studio-identity">
           <button type="button" className="wa-studio-back-btn" onClick={() => setView("gallery")}>
-            ← All Flows
+            ← Back to All Flows
           </button>
           {flows.length > 1 && (
             <select
@@ -2217,10 +2219,11 @@ export function WhatsAppFlowMakerView({
       <LivePhoneTestDialog
         open={showLiveTestDialog}
         flowName={name}
-        triggerKeyword={triggerKeyword}
         accounts={accounts}
         webhookBaseUrl={resolvedWebhookBase}
         flowId={activeFlowId}
+        hasUnsavedChanges={dirty}
+        senderPhoneNumberId={phoneNumberId}
         webhookSecret={activeFlowRecord?.webhookSecret}
         onClose={() => setShowLiveTestDialog(false)}
         onSuccess={(msg) => setNotice(msg)}

@@ -443,6 +443,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
               <WhatsAppFlowMakerView
                 flows={flows}
                 accounts={connectedAccounts}
+                whatsappConnected={connectionStatus?.connected}
                 templates={templates}
                 publicWebhookBaseUrl={publicWebhookBaseUrl}
                 onRefresh={() => void loadData(true)}
