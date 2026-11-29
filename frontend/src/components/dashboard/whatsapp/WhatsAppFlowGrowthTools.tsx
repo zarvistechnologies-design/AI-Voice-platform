@@ -7,6 +7,7 @@ import {
   type EcommerceProvider,
   type EcommerceStoreSummary,
   type WhatsAppAccountItem,
+  type WhatsAppFlow,
   type WhatsAppFlowTriggerType,
 } from "@/lib/whatsapp";
 
@@ -15,6 +16,7 @@ type Props = {
   flowName: string;
   triggerKeyword: string;
   triggerType: WhatsAppFlowTriggerType;
+  flowStatus: WhatsAppFlow["status"];
   accounts: WhatsAppAccountItem[];
   selectedPhoneNumberId: string;
   stores: EcommerceStoreSummary[];
@@ -28,6 +30,8 @@ export function WhatsAppFlowGrowthTools({
   activeFlowId,
   flowName,
   triggerKeyword,
+  triggerType,
+  flowStatus,
   accounts,
   selectedPhoneNumberId,
   stores,
@@ -36,19 +40,28 @@ export function WhatsAppFlowGrowthTools({
   onNotice,
   onError,
 }: Props) {
-  const activeAccount =
-    accounts.find((a) => a.phoneNumberId === selectedPhoneNumberId || a.accountId === selectedPhoneNumberId) ||
-    accounts.find((a) => a.isPrimary) ||
-    accounts[0] ||
-    null;
+  const activeAccount = selectedPhoneNumberId
+    ? accounts.find((a) => a.phoneNumberId === selectedPhoneNumberId || a.accountId === selectedPhoneNumberId) || null
+    : accounts.find((a) => a.isPrimary) || accounts[0] || null;
 
-  const digitsOnly = String(activeAccount?.displayPhoneNumber || "").replace(/\D+/g, "");
+  const displayDigits = String(activeAccount?.displayPhoneNumber || "").replace(/\D+/g, "");
+  const phoneIdDigits = String(activeAccount?.phoneNumberId || "").replace(/\D+/g, "");
+  const digitsOnly = displayDigits.length >= 10 && displayDigits.length <= 15 && displayDigits !== phoneIdDigits
+    ? displayDigits
+    : "";
+  const canStartFromChat = triggerType === "keyword" || triggerType === "any_message" || triggerType === "new_contact";
+  const keywordReady = triggerType !== "keyword" || Boolean(triggerKeyword.trim());
   const defaultPhrase = (triggerKeyword || "Hi").split(",")[0]?.trim() || "Hi";
   const [prefillText, setPrefillText] = useState(defaultPhrase);
   const [qrDataUrl, setQrDataUrl] = useState("");
 
   const effectivePrefill = prefillText || defaultPhrase;
-  const waShareLink = digitsOnly
+  const keywordMatchesPrefill = triggerType !== "keyword" || triggerKeyword.split(",")
+    .map((keyword) => keyword.trim().toLowerCase())
+    .filter(Boolean)
+    .some((keyword) => effectivePrefill.toLowerCase().includes(keyword));
+  const qrReady = flowStatus === "active" && canStartFromChat && keywordReady && keywordMatchesPrefill && Boolean(digitsOnly);
+  const waShareLink = qrReady
     ? `https://wa.me/${digitsOnly}?text=${encodeURIComponent(effectivePrefill)}`
     : "";
 
@@ -149,7 +162,7 @@ export function WhatsAppFlowGrowthTools({
         <div>
           <h3 className="text-[15px] font-bold">wa.me Share Link & Print QR Code</h3>
           <p className="text-[12px] text-slate-500 dark:text-zinc-400">
-            Customers who scan this QR code or click this link open WhatsApp with your flow trigger pre-filled.
+            Scan or open the link, then tap Send in WhatsApp. The QR opens a chat with your trigger pre-filled; scanning alone does not send it.
           </p>
         </div>
 
@@ -163,13 +176,23 @@ export function WhatsAppFlowGrowthTools({
           />
         </div>
 
-        {!digitsOnly ? (
+        {!qrReady ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-            Connect at least one WhatsApp Business phone number in Settings above to generate your live QR & wa.me link.
+            {flowStatus !== "active"
+              ? "Activate this flow before sharing its live QR code."
+              : !canStartFromChat
+                ? "This flow trigger cannot start from a QR chat. Choose Keyword, Any Inbound Message, or First Message from New Contact."
+                : !keywordReady
+                  ? "Enter a trigger keyword before generating a live QR code."
+                  : !keywordMatchesPrefill
+                    ? "The pre-filled message must contain one of this flow's trigger keywords."
+                  : selectedPhoneNumberId && !activeAccount
+                    ? "The WhatsApp number assigned to this flow is no longer connected. Choose a connected number in Settings."
+                    : "The connected account has no usable public WhatsApp phone number. Refresh the connection before creating a QR code."}
           </div>
         ) : (
           <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-            {qrDataUrl && (
+            {waShareLink && qrDataUrl && (
               <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -191,6 +214,9 @@ export function WhatsAppFlowGrowthTools({
                 />
               </div>
               <div className="flex flex-wrap gap-2">
+                <a href={waShareLink} target="_blank" rel="noreferrer" className="wa-top-btn">
+                  Open WhatsApp
+                </a>
                 <button type="button" onClick={() => void handleCopyShareLink()} className="wa-top-btn">
                   Copy wa.me Link
                 </button>

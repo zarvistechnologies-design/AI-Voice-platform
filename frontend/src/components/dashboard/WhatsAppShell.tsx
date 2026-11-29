@@ -444,6 +444,9 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
                 flows={flows}
                 accounts={connectedAccounts}
                 whatsappConnected={connectionStatus?.connected}
+                webhook={connectionStatus?.webhook}
+                webhookChecking={webhookChecking}
+                onRecheckWebhook={() => void recheckWhatsAppWebhook()}
                 templates={templates}
                 publicWebhookBaseUrl={publicWebhookBaseUrl}
                 onRefresh={() => void loadData(true)}

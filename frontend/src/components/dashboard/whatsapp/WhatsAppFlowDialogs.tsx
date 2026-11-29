@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { API_URL as API_BASE } from "@/lib/apiBase";
-import { whatsappApi, type EcommerceProvider, type EcommerceStorePreview, type EcommerceStoreSummary, type WhatsAppAccountItem, type WhatsAppConnectionStatus } from "@/lib/whatsapp";
+import { whatsappApi, type EcommerceProvider, type EcommerceStorePreview, type EcommerceStoreSummary, type WhatsAppAccountItem, type WhatsAppConnectionStatus, type WhatsAppFlowTriggerType } from "@/lib/whatsapp";
 import { integrationsApi } from "@/lib/integrations";
 import { WA_FLOW_BLUEPRINTS, type BlueprintIndustry, type FlowBlueprintPreset } from "./whatsappFlowStudioData";
 
@@ -808,6 +808,8 @@ export function EcommerceStoreHubDialog({
 export function LivePhoneTestDialog({
   open,
   flowName,
+  triggerKeyword,
+  triggerType,
   accounts,
   webhookBaseUrl,
   flowId,
@@ -819,6 +821,8 @@ export function LivePhoneTestDialog({
 }: {
   open: boolean;
   flowName: string;
+  triggerKeyword: string;
+  triggerType: WhatsAppFlowTriggerType;
   accounts: WhatsAppAccountItem[];
   webhookBaseUrl?: string;
   flowId?: string;
@@ -845,9 +849,10 @@ export function LivePhoneTestDialog({
   }, [open]);
 
   const availableAccounts = liveConnection?.accounts ?? accounts;
-  const senderAccount = availableAccounts.find((account) => account.phoneNumberId === senderPhoneNumberId)
-    || availableAccounts.find((account) => account.isPrimary)
-    || availableAccounts[0];
+  const senderAccount = senderPhoneNumberId
+    ? availableAccounts.find((account) => account.phoneNumberId === senderPhoneNumberId || account.accountId === senderPhoneNumberId)
+    : availableAccounts.find((account) => account.isPrimary) || availableAccounts[0];
+  const startKeyword = triggerKeyword.split(",")[0]?.trim() || "Hi";
 
   const handleSend = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -913,8 +918,8 @@ export function LivePhoneTestDialog({
           )}
 
           <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-[12px] text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200">
-            <strong>Connected sender:</strong> {senderAccount?.displayPhoneNumber || "Your connected WhatsApp number will be selected automatically"}. <strong>Flow:</strong> {flowName}.
-            Interactive buttons require an open WhatsApp chat. If the test phone has not messaged this business number in the last 24 hours, message it first. That message may start the flow automatically.
+            <strong>Connected sender:</strong> {senderAccount?.displayPhoneNumber || "No matching connected number"}. <strong>Flow:</strong> {flowName}.
+            From the recipient phone, first {triggerType === "keyword" ? <>send <strong>{startKeyword}</strong></> : "send a message"} to this business number. For a QR test, scan and tap Send in WhatsApp. Then use this preview button if needed. WhatsApp only allows these interactive messages while the customer chat is open.
           </div>
 
           {(hasUnsavedChanges || !flowId) && (

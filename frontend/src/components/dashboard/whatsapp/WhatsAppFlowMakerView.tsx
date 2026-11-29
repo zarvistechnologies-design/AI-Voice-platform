@@ -7,6 +7,7 @@ import {
   type EcommerceProvider,
   type EcommerceStoreSummary,
   type WhatsAppAccountItem,
+  type WhatsAppConnectionStatus,
   type WhatsAppFlow,
   type WhatsAppFlowEdge,
   type WhatsAppFlowListSection,
@@ -118,6 +119,9 @@ export function WhatsAppFlowMakerView({
   flows,
   accounts,
   whatsappConnected,
+  webhook,
+  webhookChecking = false,
+  onRecheckWebhook,
   templates = [],
   publicWebhookBaseUrl = "",
   onRefresh,
@@ -126,6 +130,9 @@ export function WhatsAppFlowMakerView({
   flows: WhatsAppFlow[];
   accounts: WhatsAppAccountItem[];
   whatsappConnected?: boolean;
+  webhook?: WhatsAppConnectionStatus["webhook"];
+  webhookChecking?: boolean;
+  onRecheckWebhook?: () => void;
   templates?: WhatsAppTemplate[];
   publicWebhookBaseUrl?: string;
   onRefresh: () => void;
@@ -806,6 +813,30 @@ export function WhatsAppFlowMakerView({
     }
   };
 
+  const inboundReady = Boolean(whatsappConnected && webhook?.receiverReady && webhook?.subscribed);
+  const liveReadiness = (
+    <div role="status" className={`mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-[12px] ${inboundReady
+      ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+      : "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"}`}>
+      <strong>{inboundReady ? "WhatsApp inbound ready" : "WhatsApp inbound is not ready"}</strong>
+      <span>{!whatsappConnected
+        ? "Connect a WhatsApp Business number before testing on a phone."
+        : !webhook?.receiverReady
+          ? "The backend cannot verify incoming WhatsApp messages. Check the Meta app secret."
+          : !webhook?.subscribed
+            ? `Meta is not delivering messages to ${webhook.callbackUrl || "the WhatsApp webhook"}. Check the messages subscription in Meta.`
+            : "Send this flow's trigger keyword from a WhatsApp phone to start it."}</span>
+      {!inboundReady && whatsappConnected && onRecheckWebhook && (
+        <button type="button" onClick={onRecheckWebhook} disabled={webhookChecking} className="ml-auto rounded-md border border-current px-2 py-1 font-semibold disabled:opacity-60">
+          {webhookChecking ? "Checking..." : "Recheck webhook"}
+        </button>
+      )}
+      {!whatsappConnected && onOpenConnectWhatsApp && (
+        <button type="button" onClick={onOpenConnectWhatsApp} className="ml-auto rounded-md border border-current px-2 py-1 font-semibold">Connect WhatsApp</button>
+      )}
+    </div>
+  );
+
   // Gallery View (All Flows + Connected Stores Strip)
   if (view === "gallery" || (!activeFlowId && flows.length === 0)) {
     return (
@@ -831,6 +862,8 @@ export function WhatsAppFlowMakerView({
             </button>
           </div>
         </div>
+
+        {liveReadiness}
 
         {(error || notice) && (
           <div className={`wa-studio-banner ${error ? "wa-studio-banner-error" : "wa-studio-banner-success"}`}>
@@ -1112,6 +1145,8 @@ export function WhatsAppFlowMakerView({
           </button>
         </div>
       </div>
+
+      {liveReadiness}
 
       {/* Expandable AI Architect Bar */}
       {showAiBar && (
@@ -2182,11 +2217,12 @@ export function WhatsAppFlowMakerView({
           </div>
 
           <WhatsAppFlowGrowthTools
-            key={activeFlowId}
+            key={`${activeFlowId}:${triggerType}:${triggerKeyword}`}
             activeFlowId={activeFlowId}
             flowName={name}
             triggerKeyword={triggerKeyword}
             triggerType={triggerType}
+            flowStatus={status}
             accounts={accounts}
             selectedPhoneNumberId={phoneNumberId}
             stores={stores}
@@ -2219,6 +2255,8 @@ export function WhatsAppFlowMakerView({
       <LivePhoneTestDialog
         open={showLiveTestDialog}
         flowName={name}
+        triggerKeyword={triggerKeyword}
+        triggerType={triggerType}
         accounts={accounts}
         webhookBaseUrl={resolvedWebhookBase}
         flowId={activeFlowId}
