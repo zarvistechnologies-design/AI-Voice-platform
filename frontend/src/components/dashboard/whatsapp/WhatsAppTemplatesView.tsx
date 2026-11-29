@@ -853,12 +853,12 @@ export function WhatsAppTemplatesView({
                       <div className="mt-2 rounded-md border border-dashed border-[#d4d4d8] bg-white p-3">
                         <input
                           type="file"
-                          accept={newHeaderType === "IMAGE" ? "image/jpeg,image/png" : newHeaderType === "VIDEO" ? "video/mp4" : "application/pdf"}
+                          accept={newHeaderType === "IMAGE" ? "image/*" : newHeaderType === "VIDEO" ? "video/mp4" : "application/pdf"}
                           onChange={(e) => void handleHeaderMediaUpload(e.target.files?.[0])}
                           className="block w-full text-[11.5px] text-[#52525b] file:mr-2 file:rounded file:border-0 file:bg-[#f4f4f5] file:px-2 file:py-1 file:text-[11px]"
                         />
                         <p className="mb-0 mt-1.5 text-[10.5px] text-[#71717a]">
-                          {newHeaderType === "IMAGE" ? "JPG or PNG, up to 5 MB" : newHeaderType === "VIDEO" ? "MP4, up to 16 MB" : "PDF, up to 16 MB"}. Meta uses this as the approval sample.
+                          {newHeaderType === "IMAGE" ? "Any image format; converted to JPG if needed (up to 5 MB after conversion)" : newHeaderType === "VIDEO" ? "MP4, up to 16 MB" : "PDF, up to 16 MB"}. Meta uses this as the approval sample.
                         </p>
                         {uploadingHeaderMedia && <p className="mb-0 mt-1 text-[11px] text-blue-700">Uploading sample to Meta…</p>}
                         {newHeaderMediaName && !uploadingHeaderMedia && <p className="mb-0 mt-1 truncate text-[11px] text-emerald-700">Uploaded: {newHeaderMediaName}</p>}
