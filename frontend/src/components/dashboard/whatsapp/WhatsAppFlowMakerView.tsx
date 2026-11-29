@@ -1,1713 +1,2230 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { WhatsAppAccountItem, WhatsAppFlow, WhatsAppFlowEdge, WhatsAppFlowNode } from "@/lib/whatsapp";
-import { whatsappApi } from "@/lib/whatsapp";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { API_URL as API_BASE } from "@/lib/apiBase";
+import {
+  whatsappApi,
+  type EcommerceProvider,
+  type EcommerceStoreSummary,
+  type WhatsAppAccountItem,
+  type WhatsAppFlow,
+  type WhatsAppFlowEdge,
+  type WhatsAppFlowListSection,
+  type WhatsAppFlowNode,
+  type WhatsAppFlowSimulationResult,
+  type WhatsAppFlowTriggerType,
+  type WhatsAppTemplate,
+} from "@/lib/whatsapp";
+import {
+  CreateWhatsAppFlowDialog,
+  EcommerceStoreHubDialog,
+  LivePhoneTestDialog,
+} from "./WhatsAppFlowDialogs";
+import { WhatsAppFlowStepInspector } from "./WhatsAppFlowStepInspector";
+import { WhatsAppFlowGrowthTools } from "./WhatsAppFlowGrowthTools";
+import {
+  STUDIO_BLOCK_PRESETS,
+  autoLayoutFlowNodes,
+  getNodeIcon,
+  getNodeKicker,
+  getNodeToneClass,
+  validateWhatsAppFlowReadiness,
+  type FlowBlueprintPreset,
+  type StudioBlockPreset,
+} from "./whatsappFlowStudioData";
 
-interface WhatsAppFlowMakerViewProps {
+const NODE_WIDTH = 252;
+
+type StudioView = "studio" | "gallery";
+type StudioTab = "canvas" | "simulator" | "settings";
+
+type DragState =
+  | {
+    kind: "node";
+    nodeId: string;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    snapshot: { nodes: WhatsAppFlowNode[]; edges: WhatsAppFlowEdge[] };
+  }
+  | { kind: "pan"; startX: number; startY: number; originX: number; originY: number };
+
+type SimMessage = {
+  id: string;
+  sender: "user" | "bot";
+  text: string;
+  buttons?: Array<{ id: string; title: string }>;
+  listButtonText?: string;
+  listSections?: WhatsAppFlowListSection[];
+  ctaButton?: { label: string; url: string } | null;
+  templatePreview?: { name: string; language: string; variables: string[] } | null;
+  media?: { type: "image" | "document"; url: string } | null;
+  time: string;
+};
+
+const QUICK_VARIABLES = [
+  "{{name}}",
+  "{{phone}}",
+  "{{storeName}}",
+  "{{orderNumber}}",
+  "{{fulfillmentStatus}}",
+  "{{orderTotal}}",
+  "{{trackingUrl}}",
+  "{{cartUrl}}",
+  "{{couponCode}}",
+  "{{paymentLink}}",
+  "{{caseNumber}}",
+];
+
+function createNodeFromPreset(preset: StudioBlockPreset, x: number, y: number): WhatsAppFlowNode {
+  const uid = `${preset.nodeType}_${Date.now().toString(36).slice(-5)}_${Math.random().toString(36).slice(2, 5)}`;
+  return {
+    id: uid,
+    type: preset.nodeType,
+    title: preset.defaultTitle,
+    description: preset.defaultDescription,
+    x,
+    y,
+    buttons: preset.defaultButtons ? [...preset.defaultButtons] : undefined,
+    messageMode: preset.messageMode,
+    listButtonText: preset.defaultListButtonText,
+    listSections: preset.defaultListSections
+      ? preset.defaultListSections.map((s) => ({ title: s.title, rows: s.rows.map((r) => ({ ...r })) }))
+      : undefined,
+    ctaLabel: preset.defaultCtaLabel,
+    ctaUrl: preset.defaultCtaUrl,
+    captureField: preset.nodeType === "form" ? "customerEmail" : undefined,
+    validationType: preset.nodeType === "form" ? "email" : undefined,
+    delayValue: preset.nodeType === "delay" ? 15 : undefined,
+    delayUnit: preset.nodeType === "delay" ? "minutes" : undefined,
+    cancelOnReply: preset.nodeType === "delay" ? true : undefined,
+    apiMethod: preset.nodeType === "api_request" ? "POST" : undefined,
+    responseMappings:
+      preset.nodeType === "api_request" ? [{ jsonPath: "data.status", variableName: "apiStatus" }] : undefined,
+    conditionMode: preset.conditionMode || (preset.nodeType === "condition" ? "reply" : undefined),
+    actionKind: preset.actionKind,
+    ecommerceProvider: preset.group === "ecommerce" ? "auto" : undefined,
+    ecommerceLimit: preset.actionKind === "ecommerce_catalog" ? 4 : undefined,
+    ecommerceDiscountCode: preset.actionKind === "ecommerce_cart_recovery" ? "SAVE10" : undefined,
+    paymentAmount: preset.actionKind === "razorpay" ? 999 : undefined,
+    paymentCurrency: preset.actionKind === "razorpay" ? "INR" : undefined,
+    caseAction: preset.actionKind === "support_case" ? "create" : undefined,
+    casePriority: preset.actionKind === "support_case" ? "high" : undefined,
+  };
+}
+
+export function WhatsAppFlowMakerView({
+  flows,
+  accounts,
+  templates = [],
+  publicWebhookBaseUrl = "",
+  onRefresh,
+  onOpenConnectWhatsApp,
+}: {
   flows: WhatsAppFlow[];
   accounts: WhatsAppAccountItem[];
+  templates?: WhatsAppTemplate[];
+  publicWebhookBaseUrl?: string;
   onRefresh: () => void;
-}
+  onOpenConnectWhatsApp?: () => void;
+}) {
+  const initialFlow = flows[0] || null;
+  const [view, setView] = useState<StudioView>(() => (flows.length > 0 ? "studio" : "gallery"));
+  const [studioTab, setStudioTab] = useState<StudioTab>("canvas");
 
-const NODE_PALETTE = [
-  {
-    category: "Messaging",
-    items: [
-      {
-        type: "message" as const,
-        title: "Send WhatsApp Message",
-        code: "MSG",
-        desc: "Text message with dynamic variables & media",
-      },
-      {
-        type: "message" as const,
-        title: "Interactive Buttons",
-        code: "BTN",
-        desc: "Quick replies and call-to-action link buttons",
-      },
-      {
-        type: "form" as const,
-        title: "Meta In-Chat Form",
-        code: "FRM",
-        desc: "Native lead capture form without leaving chat",
-      },
-    ],
-  },
-  {
-    category: "Logic & Branching",
-    items: [
-      {
-        type: "condition" as const,
-        title: "Decision / Branch",
-        code: "IF",
-        desc: "Split flow based on customer reply or tag",
-      },
-      {
-        type: "condition" as const,
-        title: "Smart Wait & Delay",
-        code: "DLY",
-        desc: "Pause execution for minutes, hours, or days",
-      },
-    ],
-  },
-  {
-    category: "Actions & Automations",
-    items: [
-      {
-        type: "action" as const,
-        title: "Trigger Voice AI Call",
-        code: "CALL",
-        desc: "Initiate instant AI voice call to customer",
-      },
-      {
-        type: "action" as const,
-        title: "Live Agent Handover",
-        code: "HUM",
-        desc: "Switch conversation to human specialist inbox",
-      },
-      {
-        type: "action" as const,
-        title: "CRM Tag & Webhook",
-        code: "API",
-        desc: "Sync lead data to CRM or trigger webhook API",
-      },
-    ],
-  },
-  {
-    category: "Integrations & Payments",
-    items: [
-      {
-        type: "action" as const,
-        title: "Razorpay Payment Link (INR 999)",
-        code: "PAY",
-        desc: "Generate live Razorpay payment link & send in chat",
-      },
-      {
-        type: "action" as const,
-        title: "Book Google Calendar / Calendly",
-        code: "CAL",
-        desc: "Book slot on Calendar & share Calendly link",
-      },
-      {
-        type: "action" as const,
-        title: "Sync CRM & Google Sheets",
-        code: "CRM",
-        desc: "Push lead to HubSpot, Zoho, Salesforce & Sheets",
-      },
-      {
-        type: "action" as const,
-        title: "Send Slack Team Alert",
-        code: "SLK",
-        desc: "Post instant notification to Slack channel",
-      },
-      {
-        type: "action" as const,
-        title: "Create Support Case (CASE-XXXX)",
-        code: "CASE",
-        desc: "Open a tracked support case & notify customer",
-      },
-    ],
-  },
-];
+  // Active Flow Editable Draft State
+  const [activeFlowId, setActiveFlowId] = useState<string>(() => initialFlow?._id || "");
+  const [name, setName] = useState<string>(() => initialFlow?.name || "");
+  const [description, setDescription] = useState<string>(() => initialFlow?.description || "");
+  const [status, setStatus] = useState<WhatsAppFlow["status"]>(() => initialFlow?.status || "draft");
+  const [triggerType, setTriggerType] = useState<WhatsAppFlowTriggerType>(() => initialFlow?.triggerType || "keyword");
+  const [triggerKeyword, setTriggerKeyword] = useState<string>(() => initialFlow?.triggerKeyword || "");
+  const [phoneNumberId, setPhoneNumberId] = useState<string>(() => initialFlow?.phoneNumberId || "");
+  const [ecommerceStoreProvider, setEcommerceStoreProvider] = useState<string>(
+    () => initialFlow?.ecommerceStoreProvider || "",
+  );
+  const [nodes, setNodes] = useState<WhatsAppFlowNode[]>(() =>
+    initialFlow ? autoLayoutFlowNodes(initialFlow.nodes || [], initialFlow.edges || []) : [],
+  );
+  const [edges, setEdges] = useState<WhatsAppFlowEdge[]>(() => initialFlow?.edges || []);
+  const [dirty, setDirty] = useState(false);
 
-const PRESET_WORKFLOWS = [
-  {
-    name: "General Business Inbound & AI Welcome",
-    description:
-      "Universal customer welcome flow: auto-greets on keyword, presents interactive options, answers with AI, captures leads, and escalates to human live chat.",
-    triggerKeyword: "HELLO",
-    nodes: [
-      {
-        id: "node-1",
-        type: "trigger" as const,
-        title: "Inbound Trigger: 'HELLO' / 'START'",
-        description:
-          'Runs automatically when customer texts "HELLO", "HI", "START", or sends their first inbound message.',
-      },
-      {
-        id: "node-2",
-        type: "message" as const,
-        title: "Interactive Welcome & Main Menu",
-        description:
-          "Welcome! How can we assist you today?\n1. Explore Services & Pricing\n2. Speak with a Team Member\n3. Office Hours & Location\n4. Ask a Question (AI Assistant)",
-      },
-      {
-        id: "node-3",
-        type: "condition" as const,
-        title: "Customer Intent Router",
-        description:
-          "Option 1 -> Services details; Option 2 -> Live agent escalation; Option 3 -> Hours & address; Option 4 -> AI assistant.",
-      },
-      {
-        id: "node-4",
-        type: "form" as const,
-        title: "Contact & Lead Details Form",
-        description: "Quick 2-question capture: Full name & email address for follow-ups.",
-      },
-      {
-        id: "node-5",
-        type: "action" as const,
-        title: "Live Chat Handover & CRM Sync",
-        description: "Logs inquiry into CRM, tags contact as 'Inbound Lead', and alerts Live Chat.",
-      },
-    ],
-    edges: [
-      { from: "node-1", to: "node-2" },
-      { from: "node-2", to: "node-3" },
-      { from: "node-3", to: "node-4" },
-      { from: "node-4", to: "node-5" },
-    ],
-  },
-  {
-    name: "Clinic Patient Inbound & Voice AI Booking",
-    description:
-      "Inbound triage that greets patients, offers clinical departments, collects appointment timing, and triggers an AI voice confirmation call.",
-    triggerKeyword: "CLINIC",
-    nodes: [
-      {
-        id: "node-1",
-        type: "trigger" as const,
-        title: "Inbound Trigger: 'CLINIC'",
-        description: 'Runs automatically when customer texts "CLINIC" or "DOCTOR"',
-      },
-      {
-        id: "node-2",
-        type: "message" as const,
-        title: "Department Selection Menu",
-        description:
-          "Welcome to City Clinic AI Care. Please select your clinical department to check doctor availability.",
-      },
-      {
-        id: "node-3",
-        type: "condition" as const,
-        title: "Urgent vs Routine Triage",
-        description:
-          "If Emergency -> Route to on-duty specialist; If Routine -> Show appointment calendar slots.",
-      },
-      {
-        id: "node-4",
-        type: "form" as const,
-        title: "Patient Medical Intake Form",
-        description: "Collects full name, date of birth, and visit reason inside WhatsApp.",
-      },
-      {
-        id: "node-5",
-        type: "action" as const,
-        title: "Voice AI Call Dispatch",
-        description:
-          "Triggers outbound Voice AI Agent call within 30 seconds to confirm appointment.",
-      },
-    ],
-    edges: [
-      { from: "node-1", to: "node-2" },
-      { from: "node-2", to: "node-3" },
-      { from: "node-3", to: "node-4" },
-      { from: "node-4", to: "node-5" },
-    ],
-  },
-  {
-    name: "24/7 Support Bot & Live Human Handover",
-    description:
-      "Conversational FAQ bot with automated order lookups and instant takeover by live support agents.",
-    triggerKeyword: "HELP",
-    nodes: [
-      {
-        id: "node-1",
-        type: "trigger" as const,
-        title: "Support Trigger: 'HELP'",
-        description: 'Customer texts "HELP", "SUPPORT", or "AGENT"',
-      },
-      {
-        id: "node-2",
-        type: "message" as const,
-        title: "AI Resolution Menu",
-        description:
-          "How can our team assist you today? 1. Track Order, 2. Billing & Refund, 3. Talk to Live Agent.",
-      },
-      {
-        id: "node-3",
-        type: "condition" as const,
-        title: "Route Request",
-        description:
-          "If 'Talk to Live Agent' -> Trigger Handover; Else -> Provide automated instant answer.",
-      },
-      {
-        id: "node-4",
-        type: "action" as const,
-        title: "Live Chat Takeover",
-        description: "Switches chat mode to 'Human' and notifies support team.",
-      },
-    ],
-    edges: [
-      { from: "node-1", to: "node-2" },
-      { from: "node-2", to: "node-3" },
-      { from: "node-3", to: "node-4" },
-    ],
-  },
-  {
-    name: "Razorpay Payment + Calendar + CRM Autopilot",
-    description: "End-to-end WhatsApp commerce flow: qualifies the customer, generates a live Razorpay payment link, books Google Calendar / Calendly, syncs to CRM & Sheets, and alerts Slack.",
-    triggerKeyword: "PAY",
-    nodes: [
-      {
-        id: "node-1",
-        type: "trigger" as const,
-        title: "Payment & Booking Trigger: 'PAY'",
-        description: 'Runs automatically when customer texts "PAY", "BUY", or "ORDER".',
-      },
-      {
-        id: "node-2",
-        type: "message" as const,
-        title: "Send Confirmation & Payment Details",
-        description: "Thanks {{name}}! We are generating your Razorpay checkout link and calendar invite right now.",
-      },
-      {
-        id: "node-3",
-        type: "action" as const,
-        title: "Razorpay Payment Link (999 INR)",
-        description: "Create live Razorpay payment link for 999 and book Google Calendar / Calendly consultation.",
-      },
-      {
-        id: "node-4",
-        type: "action" as const,
-        title: "Sync HubSpot / Zoho / Google Sheet + Slack Alert",
-        description: "Sync customer lead to CRM and Sheets, and post Slack alert to the sales channel.",
-      },
-    ],
-    edges: [
-      { from: "node-1", to: "node-2" },
-      { from: "node-2", to: "node-3" },
-      { from: "node-3", to: "node-4" },
-    ],
-  },
-  {
-    name: "Case-Based Support Desk & Multi-Branch Router",
-    description: "True case-based chatbot: greets with 3 Quick Reply cases, routes Case 1 (Book Appointment), Case 2 (Support Case Ticket CASE-XXXX), and Else (Live Human Handover).",
-    triggerKeyword: "SUPPORT",
-    nodes: [
-      {
-        id: "node-1",
-        type: "trigger" as const,
-        title: "Support & Case Trigger: 'SUPPORT'",
-        description: 'Runs automatically when customer texts "SUPPORT", "CASE", or "ISSUE".',
-      },
-      {
-        id: "node-2",
-        type: "message" as const,
-        title: "Interactive 3-Case Menu",
-        description: "Hi {{name}}! How can we assist you today?\n1️⃣ Book Demo / Appointment\n2️⃣ Open Support Case Ticket\n3️⃣ Talk to Live Specialist",
-      },
-      {
-        id: "node-3",
-        type: "condition" as const,
-        title: "Multi-Case Choice Router",
-        description: "Branches customer reply to Case 1 (Calendar), Case 2 (Support Case), or Case 3 (Human Agent).",
-      },
-      {
-        id: "node-4",
-        type: "action" as const,
-        title: "Case 1: Book Google Calendar / Calendly",
-        description: "Auto-book Google Calendar slot & share Calendly link in WhatsApp.",
-      },
-      {
-        id: "node-5",
-        type: "action" as const,
-        title: "Case 2: Create Support Case (CASE-XXXX)",
-        description: "Open a tracked Support Case ticket, log to CRM/Sheets, alert Slack, and reply with Case ID.",
-      },
-      {
-        id: "node-6",
-        type: "action" as const,
-        title: "Case 3 / Else: Live Human Handover",
-        description: "Switch conversation to Human mode and alert support team on Slack.",
-      },
-    ],
-    edges: [
-      { from: "node-1", to: "node-2" },
-      { from: "node-2", to: "node-3" },
-      { from: "node-3", to: "node-4", caseLabel: "Case 1: Book Slot", matchKeywords: "1, book, demo, appointment" },
-      { from: "node-3", to: "node-5", caseLabel: "Case 2: Open Ticket", matchKeywords: "2, case, ticket, issue, support" },
-      { from: "node-3", to: "node-6", caseLabel: "Else: Live Agent", matchKeywords: "default" },
-    ],
-  },
-  {
-    name: "Support Desk Starter (Recommended)",
-    description: "A ready-to-run support menu for case intake, status checks, and urgent escalation, with a one-hour SLA.",
-    triggerKeyword: "SUPPORT",
-    nodes: [
-      { id: "node-1", type: "trigger" as const, title: "Support request received", description: 'Starts when a customer messages "SUPPORT".' },
-      { id: "node-2", type: "message" as const, title: "Choose a support option", description: "Hi {{name}}! Choose an option below and we’ll take it from there.", buttons: ["Create a case", "Check status", "Escalate"] },
-      { id: "node-3", type: "condition" as const, title: "Route support choice", description: "Routes each button reply to the matching support action.", conditionMode: "reply" as const },
-      { id: "node-4", type: "form" as const, title: "Collect issue details", description: "Please briefly describe the issue so our support team can help." },
-      { id: "node-5", type: "action" as const, title: "Create support case", description: "Create a tracked case and send the case number to the customer.", caseAction: "create" as const, caseSubject: "Support request: {{message}}", caseCategory: "Support", casePriority: "medium" as const, caseSlaMinutes: 60 },
-      { id: "node-6", type: "action" as const, title: "Look up latest case", description: "Find the customer’s latest support case and send its current status.", caseAction: "lookup" as const },
-      { id: "node-7", type: "action" as const, title: "Escalate to a specialist", description: "Raise the case to urgent and alert the connected support channel.", caseAction: "escalate" as const },
-      { id: "node-8", type: "action" as const, title: "Talk to a support agent", description: "Hand the conversation over to a human support agent." },
-    ],
-    edges: [
-      { from: "node-1", to: "node-2" },
-      { from: "node-2", to: "node-3" },
-      { from: "node-3", to: "node-4", caseLabel: "Create a case", matchKeywords: "create a case, new case, create" },
-      { from: "node-3", to: "node-6", caseLabel: "Check status", matchKeywords: "check status, status, check" },
-      { from: "node-3", to: "node-7", caseLabel: "Escalate", matchKeywords: "escalate, urgent" },
-      { from: "node-3", to: "node-8", caseLabel: "Other request", matchKeywords: "default" },
-      { from: "node-4", to: "node-5" },
-    ],
-  },
-];
+  // Canvas & Studio Controls
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [libraryOpen, setLibraryOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [showChecks, setShowChecks] = useState(false);
+  const [showAiBar, setShowAiBar] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+  const [zoom, setZoom] = useState(0.86);
+  const [pan, setPan] = useState({ x: 280, y: 90 });
+  const [connectingFrom, setConnectingFrom] = useState<{ nodeId: string; caseLabel?: string; matchKeywords?: string } | null>(null);
+  const [undoStack, setUndoStack] = useState<Array<{ nodes: WhatsAppFlowNode[]; edges: WhatsAppFlowEdge[] }>>([]);
+  const [redoStack, setRedoStack] = useState<Array<{ nodes: WhatsAppFlowNode[]; edges: WhatsAppFlowEdge[] }>>([]);
 
-function getFlowReadinessIssues(flow: WhatsAppFlow, accounts: WhatsAppAccountItem[]): string[] {
-  const issues: string[] = [];
-  if (accounts.length === 0) issues.push("Connect a WhatsApp number before activating this flow.");
-  if (!flow.triggerKeyword?.trim()) issues.push("Add a trigger keyword.");
-  if (!flow.nodes.some((node) => node.type === "trigger")) issues.push("Add a Trigger step.");
+  // Stores, Gallery Search, Notifications & Modals
+  const [stores, setStores] = useState<EcommerceStoreSummary[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "draft" | "paused">("all");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [ecomDialogState, setEcomDialogState] = useState<{ open: boolean; provider: EcommerceProvider }>({
+    open: false,
+    provider: "shopify",
+  });
+  const [showLiveTestDialog, setShowLiveTestDialog] = useState(false);
 
-  for (const node of flow.nodes) {
-    if (node.mediaType && !node.mediaUrl?.trim()) {
-      issues.push(`Add a public media URL to “${node.title}” or change it to text only.`);
-    }
-    if ((node.buttons?.length ?? 0) > 3) {
-      issues.push(`Reduce the quick reply buttons in “${node.title}” to three or fewer.`);
-    } else if (node.buttons?.some((button) => button.trim().length > 20)) {
-      issues.push(`Shorten the quick reply button labels in “${node.title}” to 20 characters or fewer.`);
-    }
-    if (node.type === "condition") {
-      const outgoing = flow.edges.filter((edge) => edge.from === node.id);
-      if (outgoing.length === 0) issues.push(`Connect at least one branch from “${node.title}”.`);
-      if (!outgoing.some((edge) => [edge.matchKeywords, edge.caseLabel].some((value) => ["default", "else", "*"].includes(String(value || "").trim().toLowerCase())))) {
-        issues.push(`Add a Default branch to “${node.title}” for replies that don’t match another case.`);
-      }
-      for (const edge of outgoing) {
-        if (!flow.nodes.some((target) => target.id === edge.to)) {
-          issues.push(`Choose a target step for every branch from “${node.title}”.`);
-          break;
-        }
-      }
-    }
-  }
-  return [...new Set(issues)];
-}
+  // Simulator State
+  const [simCustomerName, setSimCustomerName] = useState("Alex Rivera");
+  const [simCustomerPhone, setSimCustomerPhone] = useState("+919876543210");
+  const [simInput, setSimInput] = useState("");
+  const [simMessages, setSimMessages] = useState<SimMessage[]>([]);
+  const [simAwaitingNodeId, setSimAwaitingNodeId] = useState("");
+  const [simAwaitingType, setSimAwaitingType] = useState("");
+  const [simAwaitingDelayLabel, setSimAwaitingDelayLabel] = useState("");
+  const [simFlowCtx, setSimFlowCtx] = useState<Record<string, string>>({});
+  const [simTrace, setSimTrace] = useState<WhatsAppFlowSimulationResult["traceSteps"]>([]);
+  const [simSwitchedHuman, setSimSwitchedHuman] = useState(false);
+  const [simBusy, setSimBusy] = useState(false);
+  const [showNodeStats, setShowNodeStats] = useState(true);
 
-export function WhatsAppFlowMakerView({ flows, accounts, onRefresh }: WhatsAppFlowMakerViewProps) {
-  const [selectedFlow, setSelectedFlow] = useState<WhatsAppFlow | null>(flows[0] || null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const graphRef = useRef({ nodes, edges });
 
   useEffect(() => {
-    if (!selectedFlow && flows.length > 0) {
-      setSelectedFlow(flows[0]);
-    } else if (selectedFlow && flows.length > 0) {
-      const updated = flows.find((f) => f._id === selectedFlow._id);
-      if (updated && updated.nodes?.length !== selectedFlow.nodes?.length) {
-        setSelectedFlow(updated);
-      }
-    }
-  }, [flows, selectedFlow]);
+    graphRef.current = { nodes, edges };
+  }, [nodes, edges]);
 
-  const [flowMenuOpen, setFlowMenuOpen] = useState<boolean>(false);
-  const flowMenuRef = useRef<HTMLDivElement>(null);
+  const activeFlowRecord = useMemo(
+    () => flows.find((f) => f._id === activeFlowId) || null,
+    [flows, activeFlowId],
+  );
 
+  // Load connected E-Commerce stores asynchronously
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (flowMenuRef.current && !flowMenuRef.current.contains(e.target as Node)) {
-        setFlowMenuOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    let cancelled = false;
+    whatsappApi
+      .listEcommerceStores()
+      .then((res) => {
+        if (!cancelled) setStores(res.stores || []);
+      })
+      .catch(() => {
+        /* ignore store fetch errors in offline preview */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState<boolean>(true);
+  const fitCanvasToNodes = useCallback(
+    (targetNodes: WhatsAppFlowNode[] = graphRef.current.nodes) => {
+      const container = canvasRef.current;
+      if (!container || targetNodes.length === 0) return;
+      const rect = container.getBoundingClientRect();
+      if (rect.width < 120 || rect.height < 120) return;
 
-  const [showCreateFlowModal, setShowCreateFlowModal] = useState<boolean>(false);
-  const [createFlowError, setCreateFlowError] = useState("");
-  const [showTestPhoneModal, setShowTestPhoneModal] = useState<boolean>(false);
-  const [testPhone, setTestPhone] = useState<string>("");
-  const [testNotice, setTestNotice] = useState<{ ok: boolean; msg: string } | null>(null);
+      const positioned = targetNodes.map((n, i) => ({
+        x: typeof n.x === "number" ? n.x : 80 + i * 320,
+        y: typeof n.y === "number" ? n.y : 200,
+      }));
+      const minX = Math.min(...positioned.map((n) => n.x));
+      const maxX = Math.max(...positioned.map((n) => n.x + NODE_WIDTH));
+      const minY = Math.min(...positioned.map((n) => n.y));
+      const maxY = Math.max(...positioned.map((n) => n.y + 170));
 
-  const [isSaving, setIsSaving] = useState<boolean>(false);
-  const [saveBanner, setSaveBanner] = useState<string>("");
+      const leftPad = libraryOpen && rect.width > 900 ? 268 : 40;
+      const rightPad = inspectorOpen && rect.width > 900 ? 344 : 40;
+      const availW = Math.max(260, rect.width - leftPad - rightPad);
+      const availH = Math.max(220, rect.height - 88);
+      const nextZoom = Math.min(1.05, Math.max(0.38, Math.min(availW / (maxX - minX + 40), availH / (maxY - minY + 40))));
 
-  const activeNodes: WhatsAppFlowNode[] = selectedFlow?.nodes || [];
-  const selectedNode = activeNodes.find((n) => n.id === selectedNodeId) || activeNodes[0] || null;
-  const flowReadinessIssues = selectedFlow ? getFlowReadinessIssues(selectedFlow, accounts) : [];
-  const [editTriggerKeyword, setEditTriggerKeyword] = useState(selectedFlow?.triggerKeyword || "");
-
-  useEffect(() => {
-    setEditTriggerKeyword(selectedFlow?.triggerKeyword || "");
-  }, [selectedFlow?._id, selectedFlow?.triggerKeyword]);
-
-  const [editTitle, setEditTitle] = useState<string>("");
-  const [editDesc, setEditDesc] = useState<string>("");
-  const [editType, setEditType] = useState<WhatsAppFlowNode["type"]>("message");
-  const [editMediaType, setEditMediaType] = useState<"none" | "image" | "document">("none");
-  const [editMediaUrl, setEditMediaUrl] = useState("");
-  const [editButtons, setEditButtons] = useState("");
-  const [editConditionMode, setEditConditionMode] = useState<"reply" | "case_status" | "case_priority">("reply");
-  const [editCaseAction, setEditCaseAction] = useState<"" | "create" | "lookup" | "update_status" | "escalate">("");
-  const [editCaseSubject, setEditCaseSubject] = useState("Customer support request");
-  const [editCaseCategory, setEditCaseCategory] = useState("Support");
-  const [editCaseSlaMinutes, setEditCaseSlaMinutes] = useState("60");
-  const [editCasePriority, setEditCasePriority] = useState<"low" | "medium" | "high" | "urgent">("medium");
-  const [editCaseStatus, setEditCaseStatus] = useState<"open" | "in_progress" | "resolved">("in_progress");
-  const [editBranches, setEditBranches] = useState<WhatsAppFlowEdge[]>([]);
-
-  useEffect(() => {
-    if (selectedNode) {
-      setEditTitle(selectedNode.title || "");
-      setEditDesc(selectedNode.description || "");
-      setEditType(selectedNode.type || "message");
-      setEditMediaType(selectedNode.mediaType || "none");
-      setEditMediaUrl(selectedNode.mediaUrl || "");
-      setEditButtons((selectedNode.buttons || []).join("\n"));
-      setEditConditionMode(selectedNode.conditionMode || "reply");
-      setEditCaseAction(selectedNode.caseAction || "");
-      setEditCaseSubject(selectedNode.caseSubject || "Customer support request");
-      setEditCaseCategory(selectedNode.caseCategory || "Support");
-      setEditCaseSlaMinutes(String(selectedNode.caseSlaMinutes ?? 60));
-      setEditCasePriority(selectedNode.casePriority || "medium");
-      setEditCaseStatus(selectedNode.caseStatus || "in_progress");
-      setEditBranches((selectedFlow?.edges || []).filter((e) => e.from === selectedNode.id));
-    }
-  }, [selectedNode?.id, selectedFlow?._id]);
-
-  const [newFlowName, setNewFlowName] = useState("");
-  const [newFlowDesc, setNewFlowDesc] = useState("");
-  const [newFlowKeyword, setNewFlowKeyword] = useState("START");
-  const [newFlowPhoneNumberId, setNewFlowPhoneNumberId] = useState(
-    () => accounts.find((account) => account.isPrimary)?.phoneNumberId || accounts[0]?.phoneNumberId || "",
+      setZoom(+nextZoom.toFixed(2));
+      setPan({
+        x: Math.round(leftPad + (availW - (maxX - minX) * nextZoom) / 2 - minX * nextZoom),
+        y: Math.round(48 + (availH - (maxY - minY) * nextZoom) / 2 - minY * nextZoom),
+      });
+    },
+    [libraryOpen, inspectorOpen],
   );
-  const [presetIndex, setPresetIndex] = useState<number | null>(null);
 
-  function handleSaveNodeEdits() {
-    if (!selectedFlow || !selectedNode) return;
-    if (editType === "condition") {
-      if (editBranches.length === 0) {
-        setSaveBanner("Add at least one branch, then choose its matching reply and destination.");
-        return;
-      }
-      if (editBranches.some((branch) => !branch.to)) {
-        setSaveBanner("Choose a destination step for every branch before saving.");
-        return;
-      }
-      if (editBranches.some((branch) => !branch.matchKeywords?.trim() && !["default", "else", "*"].includes(String(branch.caseLabel || "").trim().toLowerCase()))) {
-        setSaveBanner('Add reply keywords to each branch. Use "default" for the fallback branch.');
-        return;
-      }
-      if (!editBranches.some((branch) => [branch.matchKeywords, branch.caseLabel].some((value) => ["default", "else", "*"].includes(String(value || "").trim().toLowerCase())))) {
-        setSaveBanner('Add a fallback branch by setting its match keywords to "default".');
-        return;
-      }
-    }
-    const updatedNodes = activeNodes.map((n) =>
-      n.id === selectedNode.id
-        ? {
-            ...n,
-            title: editTitle.trim() || n.title,
-            description: editDesc.trim() || n.description,
-            type: editType,
-            mediaType: editMediaType === "none" ? undefined : editMediaType,
-            mediaUrl: editMediaUrl.trim() || undefined,
-            buttons: editButtons
-              .split("\n")
-              .map((button) => button.trim())
-              .filter(Boolean)
-              .slice(0, 3),
-            conditionMode: editType === "condition" ? editConditionMode : undefined,
-            caseAction: editType === "action" && editCaseAction ? editCaseAction : undefined,
-            caseSubject: editCaseSubject.trim() || "Customer support request",
-            caseCategory: editCaseCategory.trim() || "Support",
-            caseSlaMinutes: Math.max(0, Number(editCaseSlaMinutes) || 0),
-            casePriority: editCasePriority,
-            caseStatus: editCaseStatus,
-          }
-        : n,
-    );
-    let updatedEdges = selectedFlow.edges || [];
-    if (editType === "condition") {
-      const otherEdges = updatedEdges.filter((e) => e.from !== selectedNode.id);
-      const cleanBranches = editBranches.filter((b) => b.to);
-      updatedEdges = [...otherEdges, ...cleanBranches];
-    }
+  const openFlowInStudio = useCallback(
+    (flow: WhatsAppFlow) => {
+      const laidOut = autoLayoutFlowNodes(flow.nodes || [], flow.edges || []);
+      setActiveFlowId(flow._id);
+      setName(flow.name);
+      setDescription(flow.description || "");
+      setStatus(flow.status);
+      setTriggerType(flow.triggerType || "keyword");
+      setTriggerKeyword(flow.triggerKeyword || "");
+      setPhoneNumberId(flow.phoneNumberId || "");
+      setEcommerceStoreProvider(flow.ecommerceStoreProvider || "");
+      setNodes(laidOut);
+      setEdges(flow.edges || []);
+      setDirty(false);
+      setSelectedId("");
+      setInspectorOpen(false);
+      setShowChecks(false);
+      setConnectingFrom(null);
+      setUndoStack([]);
+      setRedoStack([]);
+      setSimMessages([]);
+      setSimAwaitingNodeId("");
+      setSimAwaitingType("");
+      setSimAwaitingDelayLabel("");
+      setSimFlowCtx({});
+      setSimTrace([]);
+      setSimSwitchedHuman(false);
+      setView("studio");
+      setStudioTab("canvas");
+      setNotice("");
+      setError("");
+      requestAnimationFrame(() => fitCanvasToNodes(laidOut));
+    },
+    [fitCanvasToNodes],
+  );
 
-    saveFlowData({ nodes: updatedNodes, edges: updatedEdges });
-  }
+  const pushGraphMutation = useCallback(
+    (updater: (prevNodes: WhatsAppFlowNode[], prevEdges: WhatsAppFlowEdge[]) => { nodes: WhatsAppFlowNode[]; edges: WhatsAppFlowEdge[] }) => {
+      setUndoStack((hist) => [...hist.slice(-24), graphRef.current]);
+      setRedoStack([]);
+      const result = updater(graphRef.current.nodes, graphRef.current.edges);
+      setNodes(result.nodes);
+      setEdges(result.edges);
+      setDirty(true);
+    },
+    [],
+  );
 
-  function handleAddNode(type: WhatsAppFlowNode["type"], title?: string, desc?: string) {
-    if (!selectedFlow) return;
-    const newId = `node-${Date.now().toString().slice(-4)}`;
-    const newNode: WhatsAppFlowNode = {
-      id: newId,
-      type,
-      title: title || `New ${type.charAt(0).toUpperCase() + type.slice(1)} Step`,
-      description: desc || "Configure step details in the right inspector panel.",
+  const undoGraph = () => {
+    const previous = undoStack.at(-1);
+    if (!previous) return;
+    setRedoStack((r) => [...r.slice(-24), graphRef.current]);
+    setUndoStack((u) => u.slice(0, -1));
+    setNodes(previous.nodes);
+    setEdges(previous.edges);
+    setDirty(true);
+  };
+
+  const redoGraph = () => {
+    const next = redoStack.at(-1);
+    if (!next) return;
+    setUndoStack((u) => [...u.slice(-24), graphRef.current]);
+    setRedoStack((r) => r.slice(0, -1));
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    setDirty(true);
+  };
+
+  const handleDeleteNode = useCallback(
+    (nodeId: string) => {
+      if (!nodeId) return;
+      pushGraphMutation((prevNodes, prevEdges) => ({
+        nodes: prevNodes.filter((n) => n.id !== nodeId),
+        edges: prevEdges.filter((e) => e.from !== nodeId && e.to !== nodeId),
+      }));
+      if (selectedId === nodeId) {
+        setSelectedId("");
+        setInspectorOpen(false);
+      }
+    },
+    [pushGraphMutation, selectedId],
+  );
+
+  // Keyboard shortcuts (Escape / Delete)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (connectingFrom) {
+          setConnectingFrom(null);
+          return;
+        }
+        if (isFullscreen) {
+          setIsFullscreen(false);
+          return;
+        }
+      }
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((event.key === "Delete" || event.key === "Backspace") && selectedId && view === "studio" && studioTab === "canvas") {
+        handleDeleteNode(selectedId);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [connectingFrom, isFullscreen, selectedId, view, studioTab, handleDeleteNode]);
+
+  // Global Pointer Panning & Node Dragging
+  useEffect(() => {
+    const onPointerMove = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (drag.kind === "pan") {
+        setPan({
+          x: drag.originX + (event.clientX - drag.startX),
+          y: drag.originY + (event.clientY - drag.startY),
+        });
+      } else {
+        const nextX = Math.max(0, Math.round(drag.originX + (event.clientX - drag.startX) / zoom));
+        const nextY = Math.max(0, Math.round(drag.originY + (event.clientY - drag.startY) / zoom));
+        setNodes((curr) =>
+          curr.map((node) => (node.id === drag.nodeId ? { ...node, x: nextX, y: nextY } : node)),
+        );
+      }
     };
 
-    const updatedNodes = [...activeNodes, newNode];
-    const updatedEdges = [...(selectedFlow.edges || [])];
-    if (activeNodes.length > 0) {
-      updatedEdges.push({
-        from: activeNodes[activeNodes.length - 1].id,
-        to: newId,
-      });
+    const onPointerUp = () => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (drag.kind === "pan") {
+        setIsPanning(false);
+      } else if (JSON.stringify(drag.snapshot.nodes) !== JSON.stringify(graphRef.current.nodes)) {
+        setUndoStack((hist) => [...hist.slice(-24), drag.snapshot]);
+        setRedoStack([]);
+        setDirty(true);
+      }
+      dragRef.current = null;
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [zoom]);
+
+  const addNodeFromPreset = (preset: StudioBlockPreset, coords?: { x: number; y: number }) => {
+    const fallbackAnchor = nodes.find((n) => n.id === selectedId) || nodes.at(-1);
+    const nextX = coords?.x ?? (fallbackAnchor ? (fallbackAnchor.x ?? 80) + 330 : 100);
+    const nextY = coords?.y ?? (fallbackAnchor ? fallbackAnchor.y ?? 200 : 200);
+    const newNode = createNodeFromPreset(preset, nextX, nextY);
+
+    if (preset.triggerPreset) {
+      setTriggerType(preset.triggerPreset);
     }
 
-    saveFlowData({ nodes: updatedNodes, edges: updatedEdges }, newId);
-  }
+    pushGraphMutation((prevNodes, prevEdges) => {
+      const nextEdges = [...prevEdges];
+      if (!coords && selectedId && fallbackAnchor && fallbackAnchor.type !== "condition") {
+        const alreadyHasOutgoing = prevEdges.some((e) => e.from === selectedId);
+        if (!alreadyHasOutgoing) {
+          nextEdges.push({ from: selectedId, to: newNode.id });
+        }
+      }
+      return { nodes: [...prevNodes, newNode], edges: nextEdges };
+    });
 
-  function handleDeleteNode(nodeId: string) {
-    if (!selectedFlow || activeNodes.length <= 1) {
-      setSaveBanner("Keep at least one step in the flow.");
+    setSelectedId(newNode.id);
+    setShowChecks(false);
+    setInspectorOpen(true);
+  };
+
+  const connectEdge = (targetNodeId: string) => {
+    if (!connectingFrom || connectingFrom.nodeId === targetNodeId) {
+      setConnectingFrom(null);
       return;
     }
-    const updatedNodes = activeNodes.filter((n) => n.id !== nodeId);
-    const updatedEdges = (selectedFlow.edges || []).filter(
-      (e) => e.from !== nodeId && e.to !== nodeId,
-    );
-    saveFlowData({ nodes: updatedNodes, edges: updatedEdges }, updatedNodes[0]?.id);
-  }
-
-  function handleDuplicateNode(node: WhatsAppFlowNode) {
-    if (!selectedFlow) return;
-    const newId = `node-${Date.now().toString().slice(-4)}`;
-    const duplicate: WhatsAppFlowNode = {
-      ...node,
-      id: newId,
-      title: `${node.title} (Copy)`,
-    };
-    const updatedNodes = [...activeNodes, duplicate];
-    saveFlowData({ nodes: updatedNodes }, newId);
-  }
-
-  async function saveFlowData(data: Partial<WhatsAppFlow>, selectNodeIdAfter?: string) {
-    if (!selectedFlow) return;
-    const nextStatus = data.status || selectedFlow.status;
-    if (nextStatus === "active") {
-      const issues = getFlowReadinessIssues({ ...selectedFlow, ...data }, accounts);
-      if (issues.length > 0) {
-        setSaveBanner(`Before activation: ${issues.join(" ")}`);
-        return;
-      }
-    }
-    setIsSaving(true);
-    setSaveBanner("");
-
-    try {
-      const payload: Partial<WhatsAppFlow> = {
-        _id: selectedFlow._id,
-        name: selectedFlow.name,
-        description: selectedFlow.description,
-        triggerType: selectedFlow.triggerType,
-        triggerKeyword: selectedFlow.triggerKeyword,
-        phoneNumberId: selectedFlow.phoneNumberId || "",
-        status: selectedFlow.status,
-        nodes: data.nodes || activeNodes,
-        edges: data.edges || selectedFlow.edges || [],
-        ...data,
-      };
-
-      const res = await whatsappApi.saveFlow(payload);
-      if (res.ok && res.flow) {
-        setSelectedFlow(res.flow);
-        if (selectNodeIdAfter) setSelectedNodeId(selectNodeIdAfter);
-        setSaveBanner(res.flow.status === "active" ? "Flow saved and active." : "Flow saved as a draft.");
-        setTimeout(() => setSaveBanner(""), 3000);
-        onRefresh();
-      }
-    } catch (err) {
-      setSaveBanner(err instanceof Error ? err.message : "Failed to update workflow.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function handleCreateNewFlow(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newFlowName.trim()) return;
-
-    setCreateFlowError("");
-    setIsSaving(true);
-    try {
-      const preset = presetIndex !== null ? PRESET_WORKFLOWS[presetIndex] : null;
-
-      const res = await whatsappApi.saveFlow({
-        name: newFlowName.trim(),
-        description:
-          newFlowDesc.trim() || preset?.description || "Automated WhatsApp conversation flow",
-        triggerType: "keyword",
-        triggerKeyword: newFlowKeyword.trim().toUpperCase() || "START",
-        phoneNumberId: newFlowPhoneNumberId,
-        status: "draft",
-        nodes: preset?.nodes || [
+    pushGraphMutation((prevNodes, prevEdges) => {
+      const filtered = prevEdges.filter(
+        (e) =>
+          !(
+            e.from === connectingFrom.nodeId &&
+            e.to === targetNodeId &&
+            (e.caseLabel || "") === (connectingFrom.caseLabel || "")
+          ),
+      );
+      return {
+        nodes: prevNodes,
+        edges: [
+          ...filtered,
           {
-            id: "node-1",
-            type: "trigger",
-            title: `Trigger on "${newFlowKeyword.trim().toUpperCase()}"`,
-            description: `Runs when customer texts "${newFlowKeyword.trim().toUpperCase()}"`,
-          },
-          {
-            id: "node-2",
-            type: "message",
-            title: "Welcome Greeting & Options",
-            description:
-              "Thanks for reaching out! How can our automated assistant help you today?",
+            from: connectingFrom.nodeId,
+            to: targetNodeId,
+            ...(connectingFrom.caseLabel ? { caseLabel: connectingFrom.caseLabel } : {}),
+            ...(connectingFrom.matchKeywords ? { matchKeywords: connectingFrom.matchKeywords } : {}),
           },
         ],
-        edges: preset?.edges || [{ from: "node-1", to: "node-2" }],
-      });
+      };
+    });
+    setConnectingFrom(null);
+  };
 
-      if (res.ok && res.flow) {
-        setSelectedFlow(res.flow);
-        setSelectedNodeId(res.flow.nodes?.[0]?.id || null);
-        setShowCreateFlowModal(false);
-        setNewFlowName("");
-        setNewFlowDesc("");
-        setNewFlowPhoneNumberId(
-          accounts.find((account) => account.isPrimary)?.phoneNumberId || accounts[0]?.phoneNumberId || "",
-        );
-        setPresetIndex(null);
-        onRefresh();
-      }
-    } catch (err) {
-      setCreateFlowError(err instanceof Error ? err.message : "Could not create flow.");
-    } finally {
-      setIsSaving(false);
+  const patchNode = (nodeId: string, patch: Partial<WhatsAppFlowNode>) => {
+    setNodes((prev) => prev.map((n) => (n.id === nodeId ? { ...n, ...patch } : n)));
+    setDirty(true);
+  };
+
+  const tidyCanvas = () => {
+    pushGraphMutation((prevNodes, prevEdges) => {
+      const laid = autoLayoutFlowNodes(prevNodes.map((n) => ({ ...n, x: undefined, y: undefined })), prevEdges);
+      requestAnimationFrame(() => fitCanvasToNodes(laid));
+      return { nodes: laid, edges: prevEdges };
+    });
+    setNotice("Auto-arranged flow layout cleanly.");
+  };
+
+  const issues = useMemo(
+    () =>
+      validateWhatsAppFlowReadiness(
+        {
+          triggerType,
+          triggerKeyword,
+          nodes,
+          edges,
+          ecommerceStoreProvider,
+        },
+        stores,
+      ),
+    [triggerType, triggerKeyword, nodes, edges, ecommerceStoreProvider, stores],
+  );
+
+  const issueNodeIds = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const issue of issues) {
+      if (issue.nodeId) map.set(issue.nodeId, (map.get(issue.nodeId) || 0) + 1);
     }
-  }
+    return map;
+  }, [issues]);
 
-  async function handleTestFlowOnPhone(e: React.FormEvent) {
-    e.preventDefault();
-    if (!testPhone.trim() || !selectedFlow) return;
-    setIsSaving(true);
-    setTestNotice(null);
-
+  const saveCurrentFlow = async (overrideStatus?: WhatsAppFlow["status"]) => {
+    if (!name.trim()) {
+      setError("Flow name is required before saving.");
+      return null;
+    }
+    setBusy(true);
+    setError("");
     try {
-      const firstMsg =
-        activeNodes[1]?.description ||
-        activeNodes[0]?.description ||
-        "Welcome to our WhatsApp Flow!";
-      const text = `[Meta Flow Test: ${selectedFlow.name}]\nTrigger: "${selectedFlow.triggerKeyword || "START"}"\n\n${firstMsg}`;
-      const res = await whatsappApi.sendTestMessage(testPhone.trim(), text);
-      if (res.ok) {
-        setTestNotice({ ok: true, msg: "Test message delivered via Meta Cloud API." });
+      const targetStatus = overrideStatus || status;
+      const res = await whatsappApi.saveFlow({
+        _id: activeFlowId || undefined,
+        name: name.trim(),
+        description: description.trim(),
+        triggerType,
+        triggerKeyword: triggerKeyword.trim(),
+        phoneNumberId: phoneNumberId || "",
+        ecommerceStoreProvider: ecommerceStoreProvider || "",
+        status: targetStatus,
+        nodes,
+        edges,
+      });
+      setActiveFlowId(res.flow._id);
+      setStatus(res.flow.status);
+      setDirty(false);
+      setNotice(overrideStatus === "active" ? "Flow saved and activated live!" : "Flow draft saved.");
+      onRefresh();
+      return res.flow;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save WhatsApp flow.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGenerateWithAi = async (promptText: string, preferredStore?: string, openModalClose = false) => {
+    if (!promptText.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await whatsappApi.generateFlowDraft({
+        prompt: promptText.trim(),
+        preferredStore: preferredStore || ecommerceStoreProvider || undefined,
+      });
+      const draft = res.draft;
+      const laidOut = autoLayoutFlowNodes(draft.nodes || [], draft.edges || []);
+      if (view === "gallery" || openModalClose) {
+        const created = await whatsappApi.saveFlow({
+          name: draft.name,
+          description: draft.description,
+          triggerType: draft.triggerType || "keyword",
+          triggerKeyword: draft.triggerKeyword || "",
+          ecommerceStoreProvider: draft.ecommerceStoreProvider || "",
+          status: "draft",
+          nodes: laidOut,
+          edges: draft.edges || [],
+        });
+        openFlowInStudio(created.flow);
+        setShowCreateDialog(false);
+        setNotice(`AI Architect built "${created.flow.name}" (${res.draft.source}).`);
+        onRefresh();
       } else {
-        setTestNotice({ ok: false, msg: res.error || "Failed to trigger test flow." });
+        setUndoStack((hist) => [...hist.slice(-24), graphRef.current]);
+        setRedoStack([]);
+        setName(draft.name);
+        setDescription(draft.description);
+        setTriggerType(draft.triggerType || "keyword");
+        setTriggerKeyword(draft.triggerKeyword || "");
+        setEcommerceStoreProvider(draft.ecommerceStoreProvider || ecommerceStoreProvider);
+        setNodes(laidOut);
+        setEdges(draft.edges || []);
+        setDirty(true);
+        setSelectedId("");
+        setInspectorOpen(false);
+        setShowAiBar(false);
+        requestAnimationFrame(() => fitCanvasToNodes(laidOut));
+        setNotice(`AI Architect drafted "${draft.name}". Review steps & click Save Draft or Activate.`);
       }
     } catch (err) {
-      setTestNotice({ ok: false, msg: err instanceof Error ? err.message : "Network error" });
+      setError(err instanceof Error ? err.message : "AI Flow Architect failed to generate draft.");
     } finally {
-      setIsSaving(false);
+      setBusy(false);
     }
+  };
+
+  const handleCreateFromBlueprint = async (preset: FlowBlueprintPreset) => {
+    setBusy(true);
+    setError("");
+    try {
+      const created = await whatsappApi.saveFlow({
+        name: preset.name,
+        description: preset.description,
+        triggerType: preset.triggerType,
+        triggerKeyword: preset.triggerKeyword,
+        ecommerceStoreProvider: preset.ecommerceStoreProvider || stores.find((s) => s.connected)?.provider || "",
+        status: "draft",
+        nodes: preset.nodes,
+        edges: preset.edges,
+      });
+      setShowCreateDialog(false);
+      openFlowInStudio(created.flow);
+      setNotice(`Created "${created.flow.name}" from blueprint.`);
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create blueprint flow.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateBlank = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const blankNodes: WhatsAppFlowNode[] = [
+        {
+          id: "trig_1",
+          type: "trigger",
+          title: "Inbound Keyword Trigger",
+          description: "Fires when customer sends HI or MENU.",
+          x: 90,
+          y: 220,
+        },
+        {
+          id: "msg_1",
+          type: "message",
+          title: "Welcome Message",
+          description: "Hi {{name}}! 👋 How can we assist you today?",
+          buttons: ["Browse Store", "Talk to Agent"],
+          x: 440,
+          y: 220,
+        },
+      ];
+      const blankEdges: WhatsAppFlowEdge[] = [{ from: "trig_1", to: "msg_1" }];
+      const created = await whatsappApi.saveFlow({
+        name: "Untitled WhatsApp Flow",
+        description: "Custom visual WhatsApp automation flow.",
+        triggerType: "keyword",
+        triggerKeyword: "hi, menu",
+        status: "draft",
+        nodes: blankNodes,
+        edges: blankEdges,
+      });
+      setShowCreateDialog(false);
+      openFlowInStudio(created.flow);
+      setNotice("Created blank studio flow.");
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create blank flow.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDuplicateFlow = async (flowIdToDup: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await whatsappApi.duplicateFlow(flowIdToDup);
+      onRefresh();
+      openFlowInStudio(res.flow);
+      setNotice(`Duplicated as "${res.flow.name}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not duplicate flow.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteFlow = async (flowToDelete: WhatsAppFlow) => {
+    if (!window.confirm(`Delete "${flowToDelete.name}"? This cannot be undone.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await whatsappApi.deleteFlow(flowToDelete._id);
+      if (flowToDelete._id === activeFlowId) {
+        setActiveFlowId("");
+        setView("gallery");
+      }
+      setNotice(`Deleted "${flowToDelete.name}".`);
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete flow.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runSimulationTurn = async (textOverride?: string, opts?: { fastForwardDelay?: boolean }) => {
+    const isFastForward = Boolean(opts?.fastForwardDelay);
+    const outboundMsg = isFastForward
+      ? "⏭ Fast-forward delay timer"
+      : (textOverride ?? simInput).trim() || (triggerKeyword || "HI").split(",")[0].trim() || "HI";
+    if (!textOverride && !isFastForward) setSimInput("");
+    const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+    setSimMessages((prev) => [
+      ...prev,
+      { id: `in_${Date.now()}`, sender: "user", text: outboundMsg, time: nowTime },
+    ]);
+    setSimBusy(true);
+    try {
+      const res = await whatsappApi.simulateFlow({
+        flowId: activeFlowId || undefined,
+        flow: {
+          name,
+          description,
+          triggerType,
+          triggerKeyword,
+          ecommerceStoreProvider,
+          nodes,
+          edges,
+        },
+        messageText: isFastForward ? "" : outboundMsg,
+        contactName: simCustomerName,
+        contactPhone: simCustomerPhone,
+        awaitingNodeId: simAwaitingNodeId || undefined,
+        fastForwardDelay: isFastForward,
+        flowCtx: simFlowCtx,
+      });
+      const sim = res.simulation;
+      setSimAwaitingNodeId(sim.awaitingNodeId || "");
+      setSimAwaitingType(sim.awaitingNodeType || "");
+      setSimAwaitingDelayLabel(sim.awaitingDelayLabel || "");
+      setSimFlowCtx(sim.flowCtx || {});
+      setSimTrace((prev) => [...prev, ...(sim.traceSteps || [])]);
+      if (sim.switchToHuman) setSimSwitchedHuman(true);
+      setSimMessages((prev) => [
+        ...prev,
+        {
+          id: `bot_${Date.now()}`,
+          sender: "bot",
+          text: sim.replyText,
+          buttons: sim.buttons,
+          listButtonText: sim.listButtonText,
+          listSections: sim.listSections,
+          ctaButton: sim.ctaButton,
+          templatePreview: sim.templatePreview,
+          media: sim.media,
+          time: nowTime,
+        },
+      ]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Simulator execution failed.");
+    } finally {
+      setSimBusy(false);
+    }
+  };
+
+  const resetSimulator = () => {
+    setSimMessages([]);
+    setSimAwaitingNodeId("");
+    setSimAwaitingType("");
+    setSimAwaitingDelayLabel("");
+    setSimFlowCtx({});
+    setSimTrace([]);
+    setSimSwitchedHuman(false);
+  };
+
+  const selectedNode = useMemo(() => nodes.find((n) => n.id === selectedId) || null, [nodes, selectedId]);
+  const selectedOutgoingEdges = useMemo(
+    () => (selectedNode ? edges.filter((e) => e.from === selectedNode.id) : []),
+    [edges, selectedNode],
+  );
+  const connectedStoreCount = stores.filter((s) => s.connected).length;
+
+  const filteredFlows = useMemo(() => {
+    return flows.filter((f) => {
+      if (statusFilter !== "all" && f.status !== statusFilter) return false;
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        f.name.toLowerCase().includes(q) ||
+        (f.description || "").toLowerCase().includes(q) ||
+        (f.triggerKeyword || "").toLowerCase().includes(q)
+      );
+    });
+  }, [flows, statusFilter, searchQuery]);
+
+  const resolvedWebhookBase =
+    publicWebhookBaseUrl.replace(/\/$/, "") ||
+    API_BASE.replace(/\/$/, "") ||
+    (typeof window !== "undefined" ? window.location.origin : "");
+
+  const webhookEndpoint = activeFlowId
+    ? `${resolvedWebhookBase}/api/webhooks/whatsapp-flow/${activeFlowId}?secret=${encodeURIComponent(activeFlowRecord?.webhookSecret || "")}`
+    : "";
+
+  const copyWebhookUrl = async () => {
+    if (!webhookEndpoint) return;
+    try {
+      await navigator.clipboard.writeText(webhookEndpoint);
+      setNotice("Signed Flow Webhook URL copied.");
+    } catch {
+      setNotice("Copy the webhook URL from the input field.");
+    }
+  };
+
+  const handleRotateSecret = async () => {
+    if (!activeFlowId || !window.confirm("Rotate this flow webhook secret? External callers must update to the new URL.")) return;
+    setBusy(true);
+    try {
+      await whatsappApi.rotateFlowWebhookSecret(activeFlowId);
+      setNotice("Rotated Flow webhook secret.");
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not rotate webhook secret.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Gallery View (All Flows + Connected Stores Strip)
+  if (view === "gallery" || (!activeFlowId && flows.length === 0)) {
+    return (
+      <div className="wa-flow-studio-shell">
+        <div className="wa-studio-top">
+          <div className="wa-studio-identity">
+            <span className="text-[14px] font-bold tracking-tight">WhatsApp Flows Studio</span>
+            <span className="wa-studio-status wa-studio-status-active">{flows.length} Flows</span>
+          </div>
+          <div className="wa-studio-actions">
+            <button
+              type="button"
+              className="wa-top-btn wa-top-btn-ecom"
+              onClick={() => setEcomDialogState({ open: true, provider: "shopify" })}
+            >
+              🛒 E-Commerce Hub {connectedStoreCount > 0 ? `(${connectedStoreCount} Live)` : "(Connect Store)"}
+            </button>
+            <button type="button" className="wa-top-btn wa-top-btn-ai" onClick={() => setShowCreateDialog(true)}>
+              ✦ AI Create Flow
+            </button>
+            <button type="button" className="wa-top-btn wa-top-btn-primary" onClick={() => setShowCreateDialog(true)}>
+              + New Flow
+            </button>
+          </div>
+        </div>
+
+        {(error || notice) && (
+          <div className={`wa-studio-banner ${error ? "wa-studio-banner-error" : "wa-studio-banner-success"}`}>
+            <span>{error || notice}</span>
+            <button type="button" onClick={() => { setError(""); setNotice(""); }}>✕</button>
+          </div>
+        )}
+
+        <div className="wa-secondary-scroll space-y-6">
+          {/* E-Commerce Integrations Readiness Card */}
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-200/80 bg-gradient-to-r from-teal-50/70 via-white to-emerald-50/70 p-5 dark:border-teal-900/40 dark:from-teal-950/30 dark:via-zinc-900 dark:to-emerald-950/20">
+            <div className="space-y-1">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                AiSensy & WATI Commerce Engine
+              </span>
+              <h2 className="text-[17px] font-bold">Connect Online Stores for Live Catalog, Order Tracking & Cart Recovery</h2>
+              <p className="text-[12px] text-slate-600 dark:text-zinc-400">
+                Shopify, WooCommerce, Magento, BigCommerce, and webhook stores sync live directly into visual WhatsApp Flow nodes.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {stores.map((s) => (
+                  <button
+                    key={s.provider}
+                    type="button"
+                    onClick={() => setEcomDialogState({ open: true, provider: s.provider })}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${s.connected
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-teal-400 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300"
+                      }`}
+                  >
+                    <span className={`size-2 rounded-full ${s.connected ? "bg-emerald-500" : "bg-slate-300 dark:bg-zinc-700"}`} />
+                    {s.platformLabel}: {s.connected ? s.storeName : "Connect"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {accounts.length === 0 && onOpenConnectWhatsApp && (
+              <button type="button" onClick={onOpenConnectWhatsApp} className="wa-top-btn">
+                Connect WhatsApp Line
+              </button>
+            )}
+          </div>
+
+          <div className="mx-auto max-w-6xl space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-[15px] font-bold">Your WhatsApp Flows</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search flows or keywords..."
+                  aria-label="Search flows"
+                  className="h-9 w-60 rounded-lg border border-slate-200 bg-white px-3 text-[12px] dark:border-zinc-800 dark:bg-zinc-900"
+                />
+                <select
+                  aria-label="Filter by status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                  className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-[12px] dark:border-zinc-800 dark:bg-zinc-900"
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="active">Active Live</option>
+                  <option value="draft">Drafts</option>
+                  <option value="paused">Paused</option>
+                </select>
+              </div>
+            </div>
+
+            {filteredFlows.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-zinc-800 dark:bg-zinc-900">
+                <p className="text-[14px] font-semibold">No WhatsApp flows match your filter yet.</p>
+                <p className="mt-1 text-[12px] text-slate-500 dark:text-zinc-400">
+                  Launch one with AI Architect or an E-Commerce blueprint in under 5 seconds.
+                </p>
+                <button type="button" onClick={() => setShowCreateDialog(true)} className="wa-top-btn wa-top-btn-primary mt-4">
+                  + Create First Flow
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+                {filteredFlows.map((flow) => (
+                  <div
+                    key={flow._id}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-400 dark:border-zinc-800 dark:bg-zinc-900"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className={`wa-studio-status wa-studio-status-${flow.status}`}>{flow.status}</span>
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
+                          {flow.executionCount} runs
+                        </span>
+                      </div>
+                      <h4 className="text-[14.5px] font-bold">{flow.name}</h4>
+                      <p className="line-clamp-2 text-[11.5px] text-slate-500 dark:text-zinc-400">
+                        {flow.description || "Interactive automated WhatsApp journey."}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2.5 pt-2">
+                      <div className="flex flex-wrap gap-1.5 text-[10.5px] font-semibold">
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          {flow.triggerType === "keyword" ? `Keyword: ${flow.triggerKeyword || "—"}` : flow.triggerType.replace(/_/g, " ")}
+                        </span>
+                        <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          {flow.nodes?.length || 0} blocks
+                        </span>
+                        {flow.ecommerceStoreProvider && (
+                          <span className="rounded bg-teal-50 px-2 py-0.5 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                            {flow.ecommerceStoreProvider}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-zinc-800">
+                        <button
+                          type="button"
+                          onClick={() => openFlowInStudio(flow)}
+                          className="wa-top-btn wa-top-btn-primary flex-1 justify-center"
+                        >
+                          Open Visual Studio
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDuplicateFlow(flow._id)}
+                          title="Duplicate flow"
+                          className="wa-top-btn"
+                        >
+                          Copy
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteFlow(flow)}
+                          title="Delete flow"
+                          className="wa-top-btn text-rose-600 dark:text-rose-400"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <CreateWhatsAppFlowDialog
+          open={showCreateDialog}
+          busy={busy}
+          connectedStores={stores}
+          onClose={() => setShowCreateDialog(false)}
+          onGenerateWithAi={(p, s) => handleGenerateWithAi(p, s, true)}
+          onCreateFromBlueprint={handleCreateFromBlueprint}
+          onCreateBlank={handleCreateBlank}
+        />
+
+        <EcommerceStoreHubDialog
+          open={ecomDialogState.open}
+          initialProvider={ecomDialogState.provider}
+          stores={stores}
+          onClose={() => setEcomDialogState((prev) => ({ ...prev, open: false }))}
+          onStoresChanged={setStores}
+        />
+      </div>
+    );
   }
 
   return (
-    <div className="whatsapp-flows space-y-4">
-      {/* Top Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#eaeaea] bg-white p-3">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <div ref={flowMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setFlowMenuOpen((prev) => !prev)}
-              className="inline-flex h-8 items-center gap-2 rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] font-semibold text-[#171717] hover:bg-[#fafafa]"
+    <div className={`wa-flow-studio-shell ${isFullscreen ? "wa-is-fullscreen" : ""}`}>
+      {/* Studio Top Bar */}
+      <div className="wa-studio-top">
+        <div className="wa-studio-identity">
+          <button type="button" className="wa-studio-back-btn" onClick={() => setView("gallery")}>
+            ← All Flows
+          </button>
+          {flows.length > 1 && (
+            <select
+              aria-label="Switch WhatsApp flow"
+              value={activeFlowId}
+              onChange={(e) => {
+                const target = flows.find((f) => f._id === e.target.value);
+                if (target) openFlowInStudio(target);
+              }}
+              className="h-8 max-w-44 rounded-md border border-slate-200 bg-slate-50 px-2 text-[12px] font-medium dark:border-zinc-800 dark:bg-zinc-900"
             >
-              <span className="truncate max-w-[220px]">{selectedFlow?.name || "Select Flow"}</span>
-              <span className="rounded bg-[#f4f4f5] px-1.5 py-0.5 text-[10.5px] font-medium text-[#52525b]">
-                {selectedFlow?.nodes?.length || 0} steps
-              </span>
-              <svg
-                className="size-3.5 text-[#71717a]"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="m19 9-7 7-7-7" />
-              </svg>
-            </button>
-
-            {flowMenuOpen && (
-              <div className="absolute left-0 top-full z-40 mt-1 w-72 rounded-lg border border-[#eaeaea] bg-white p-1.5 shadow-lg">
-                <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#71717a]">
-                  Switch Flow
-                </div>
-                <div className="max-h-60 space-y-0.5 overflow-y-auto">
-                  {flows.map((flow) => {
-                    const isSelected = flow._id === selectedFlow?._id;
-                    return (
-                      <button
-                        key={flow._id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedFlow(flow);
-                          setSelectedNodeId(flow.nodes?.[0]?.id || null);
-                          setFlowMenuOpen(false);
-                        }}
-                        className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-[12px] transition ${
-                          isSelected
-                            ? "bg-[#f4f4f5] font-semibold text-[#171717]"
-                            : "text-[#52525b] hover:bg-[#fafafa] hover:text-[#171717]"
-                        }`}
-                      >
-                        <span className="truncate pr-2">{flow.name}</span>
-                        <span className="shrink-0 font-mono text-[10.5px] text-[#71717a]">
-                          {flow.triggerKeyword || flow.triggerType}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {selectedFlow && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  saveFlowData({ status: selectedFlow.status === "active" ? "draft" : "active" })
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#eaeaea] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#171717] hover:bg-[#fafafa]"
-              >
-                <span
-                  className={`size-1.5 rounded-full ${
-                    selectedFlow.status === "active" ? "bg-[#171717]" : "bg-[#a1a1aa]"
-                  }`}
-                />
-                {selectedFlow.status === "active" ? "Active" : "Draft"}
-              </button>
-
-              <label className="flex items-center gap-1.5 text-[10px] font-medium text-[#71717a]">
-                Trigger keyword
-                <input
-                  aria-label="Flow trigger keyword"
-                  value={editTriggerKeyword}
-                  onChange={(event) => setEditTriggerKeyword(event.target.value.toUpperCase())}
-                  onBlur={() => {
-                    if (editTriggerKeyword.trim() !== (selectedFlow.triggerKeyword || "")) {
-                      void saveFlowData({ triggerKeyword: editTriggerKeyword.trim() });
-                    }
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") event.currentTarget.blur();
-                  }}
-                  className="h-8 w-28 rounded-md border border-[#eaeaea] bg-white px-2 font-mono text-[10.5px] text-[#171717]"
-                />
-              </label>
-              <label className="flex items-center gap-1.5 text-[10px] font-medium text-[#71717a]">
-                Number
-                <select
-                  aria-label="WhatsApp number for this flow"
-                  value={selectedFlow.phoneNumberId || ""}
-                  onChange={(e) => void saveFlowData({ phoneNumberId: e.target.value })}
-                  disabled={accounts.length === 0 || isSaving}
-                  className="h-8 max-w-52 rounded-md border border-[#eaeaea] bg-white px-2 text-[10.5px] text-[#171717] disabled:bg-[#f4f4f5]"
-                >
-                  <option value="">All connected numbers</option>
-                  {accounts.map((account) => <option key={account.phoneNumberId} value={account.phoneNumberId}>
-                    {(account.label || account.verifiedName || "WhatsApp") + " · " + account.displayPhoneNumber}
-                  </option>)}
-                </select>
-              </label>
-            </div>
+              {flows.map((f) => (
+                <option key={f._id} value={f._id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
           )}
+          <input
+            aria-label="Flow name"
+            className="wa-studio-name-input"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setDirty(true);
+            }}
+          />
+          <span className={`wa-studio-status wa-studio-status-${status}`}>{status}</span>
+          <span className="wa-studio-save-hint">{dirty ? "Unsaved changes" : "Saved"}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="wa-studio-actions">
           <button
             type="button"
-            onClick={() => setInspectorOpen((prev) => !prev)}
-            className="inline-flex h-8 items-center rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12px] font-medium text-[#52525b] hover:bg-[#fafafa] hover:text-[#171717]"
+            className={`wa-top-btn wa-top-btn-ai ${showAiBar ? "active" : ""}`}
+            onClick={() => setShowAiBar((v) => !v)}
           >
-            {inspectorOpen ? "Hide Inspector" : "Show Inspector"}
+            ✦ AI Architect
           </button>
 
           <button
             type="button"
-            onClick={() => setShowTestPhoneModal(true)}
-            className="inline-flex h-8 items-center rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#fafafa]"
+            className="wa-top-btn wa-top-btn-ecom"
+            onClick={() => setEcomDialogState({ open: true, provider: (ecommerceStoreProvider as EcommerceProvider) || "shopify" })}
           >
-            Send Preview
+            🛒 Stores {connectedStoreCount > 0 ? `(${connectedStoreCount})` : ""}
           </button>
+
+          <div role="tablist" aria-label="Studio workspace tabs" className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+            {(
+              [
+                { id: "canvas", label: "▦ Canvas" },
+                { id: "simulator", label: "▶ Simulator" },
+                { id: "settings", label: "⚙ Settings" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={studioTab === t.id}
+                onClick={() => setStudioTab(t.id)}
+                className={`rounded-md px-2.5 py-1 text-[11.5px] font-semibold ${studioTab === t.id
+                  ? "bg-white text-slate-900 shadow-sm dark:bg-zinc-800 dark:text-white"
+                  : "text-slate-600 hover:text-slate-900 dark:text-zinc-400"
+                  }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
           <button
             type="button"
+            className={`wa-top-btn wa-top-btn-check ${issues.length > 0 ? "has-issues" : "is-ready"}`}
             onClick={() => {
-              setCreateFlowError("");
-              const recommendedIndex = PRESET_WORKFLOWS.findIndex((template) => template.name.includes("(Recommended)"));
-              const recommendedTemplate = PRESET_WORKFLOWS[recommendedIndex];
-              setPresetIndex(recommendedIndex >= 0 ? recommendedIndex : null);
-              setNewFlowName(recommendedTemplate?.name.replace(" (Recommended)", "") || "");
-              setNewFlowDesc(recommendedTemplate?.description || "");
-              setNewFlowKeyword(recommendedTemplate?.triggerKeyword || "START");
-              setNewFlowPhoneNumberId(
-                accounts.find((account) => account.isPrimary)?.phoneNumberId || accounts[0]?.phoneNumberId || "",
-              );
-              setShowCreateFlowModal(true);
+              setStudioTab("canvas");
+              setSelectedId("");
+              setShowChecks((prev) => {
+                const next = !prev;
+                setInspectorOpen(next);
+                return next;
+              });
             }}
-            className="inline-flex h-8 items-center rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#fafafa]"
           >
-            + New Flow
+            {issues.length > 0 ? `△ ${issues.length} to check` : "✓ Ready"}
           </button>
 
           <button
             type="button"
-            onClick={() => void saveFlowData({ status: "active" })}
-            disabled={isSaving || !selectedFlow}
-            className="inline-flex h-8 items-center rounded-md bg-[#00a884] px-3.5 text-[12px] font-medium text-white hover:bg-[#008069] disabled:opacity-50"
+            disabled={busy || !dirty}
+            onClick={() => void saveCurrentFlow()}
+            className="wa-top-btn"
           >
-            {isSaving ? "Saving..." : selectedFlow?.status === "active" ? "Save & Deploy" : "Activate Flow"}
+            Save Draft
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void saveCurrentFlow(status === "active" && !dirty ? "paused" : "active")}
+            className="wa-top-btn wa-top-btn-primary"
+          >
+            {busy ? "Saving..." : status === "active" && !dirty ? "Pause Flow" : "Activate Flow"}
           </button>
         </div>
       </div>
 
-      {saveBanner && (
-        <div className="flex items-center gap-2 rounded-md border border-[#eaeaea] bg-white px-3.5 py-2 text-[12px] text-[#171717]">
-          <span className="size-1.5 rounded-full bg-[#171717]" />
-          <span>{saveBanner}</span>
-        </div>
-      )}
-
-      {selectedFlow && (
-        <div className={`rounded-xl border p-4 ${flowReadinessIssues.length ? "border-amber-200 bg-amber-50" : "border-emerald-200 bg-emerald-50"}`}>
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className={`size-2 rounded-full ${flowReadinessIssues.length ? "bg-amber-500" : "bg-emerald-600"}`} />
-                <h3 className="text-[12.5px] font-semibold text-[#171717]">
-                  {flowReadinessIssues.length ? "Setup checklist" : selectedFlow.status === "active" ? "Flow is live" : "Ready to activate"}
-                </h3>
-              </div>
-              <p className="mt-1 text-[11px] text-[#52525b]">
-                {flowReadinessIssues.length
-                  ? "Fix these items before turning the flow on. New flows stay in draft until you activate them."
-                  : selectedFlow.status === "active"
-                    ? "Your trigger, WhatsApp connection, and branch targets are ready. The flow is listening for incoming messages."
-                    : "Your trigger, WhatsApp connection, and branch targets are ready. Activate the flow when you’re ready."}
-              </p>
-            </div>
-            {accounts.length === 0 && (
-              <a href="/dashboard/whatsapp" className="text-[11px] font-semibold text-[#008069] underline underline-offset-2">Connect WhatsApp</a>
-            )}
+      {/* Expandable AI Architect Bar */}
+      {showAiBar && (
+        <div className="wa-ai-bar">
+          <div className="wa-ai-prompt-row">
+            <span className="wa-ai-badge">✦ AI Architect</span>
+            <input
+              type="text"
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="Describe any WhatsApp journey: e.g. Shopify catalog showcase + live order tracking + abandoned cart Razorpay checkout..."
+              aria-label="AI flow prompt"
+            />
+            <button
+              type="button"
+              disabled={busy || !aiPrompt.trim()}
+              onClick={() => void handleGenerateWithAi(aiPrompt)}
+              className="wa-top-btn wa-top-btn-primary"
+            >
+              {busy ? "Building..." : "Generate Flow"}
+            </button>
           </div>
-          {flowReadinessIssues.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-[10.5px] text-amber-900">
-              {flowReadinessIssues.map((issue) => <li key={issue}>{issue}</li>)}
-            </ul>
-          )}
+          <div className="wa-ai-blueprints">
+            <small>Playbooks:</small>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void handleGenerateWithAi(
+                  "Shopify store concierge with welcome quick replies, live product catalog, order number lookup, fulfillment status condition, and tracking URL.",
+                )
+              }
+            >
+              🛍️ Shopify Catalog & Order Tracker
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void handleGenerateWithAi(
+                  "Abandoned cart recovery flow with SAVE10 discount code, checkout URL, express Razorpay link, and specialist chat handover.",
+                )
+              }
+            >
+              🛒 Abandoned Cart Recovery
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void handleGenerateWithAi(
+                  "Cash-on-delivery verification flow that confirms COD orders or converts buyers to prepaid Razorpay UPI links and logs cancellations.",
+                )
+              }
+            >
+              ✅ COD Order Verify
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void handleGenerateWithAi(
+                  "SaaS sales qualification flow with Demo, Pricing, and Support branches that books calendar slots, sends Razorpay checkout, and syncs CRM.",
+                )
+              }
+            >
+              📅 Sales & Booking
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Main Studio Grid */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-        {/* Left Step Palette */}
-        <div className="lg:col-span-3">
-          <div className="rounded-lg border border-[#eaeaea] bg-white p-3.5 space-y-3.5">
-            <div>
-              <h3 className="text-[12.5px] font-semibold text-[#171717]">Step Toolbox</h3>
-              <p className="text-[11px] text-[#71717a]">Click a step to append it to the flow.</p>
-            </div>
+      {(error || notice) && (
+        <div className={`wa-studio-banner ${error ? "wa-studio-banner-error" : "wa-studio-banner-success"}`}>
+          <span>{error || notice}</span>
+          <button type="button" onClick={() => { setError(""); setNotice(""); }}>✕</button>
+        </div>
+      )}
 
-            <div className="space-y-3">
-              {NODE_PALETTE.map((cat) => (
-                <div key={cat.category} className="space-y-1.5">
-                  <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-[#71717a]">
-                    {cat.category}
-                  </span>
-                  <div className="space-y-1">
-                    {cat.items.map((item, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleAddNode(item.type, item.title, item.desc)}
-                        className="group flex w-full items-center justify-between gap-2 rounded-md border border-[#eaeaea] bg-[#fafafa] px-2.5 py-2 text-left transition hover:border-[#171717] hover:bg-white"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="rounded border border-[#eaeaea] bg-white px-1 py-0.2 font-mono text-[9.5px] font-semibold text-[#171717]">
-                              {item.code}
-                            </span>
-                            <span className="truncate text-[12px] font-medium text-[#171717]">
-                              {item.title}
-                            </span>
-                          </div>
-                          <span className="mt-0.5 block truncate text-[10.5px] text-[#71717a]">
-                            {item.desc}
-                          </span>
-                        </div>
-                        <span className="text-[12px] font-semibold text-[#71717a] group-hover:text-[#171717]">
-                          +
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+      {/* TAB 1: Interactive Node-and-Edge Canvas */}
+      {studioTab === "canvas" && (
+        <div className="wa-studio-workspace">
+          <div className="wa-canvas-wrap">
+            {libraryOpen ? (
+              <aside className="wa-floating-blocks" aria-label="Flow blocks library">
+                <div className="wa-panel-title">
+                  <span>BLOCKS</span>
+                  <button
+                    type="button"
+                    className="wa-panel-arrow"
+                    onClick={() => setLibraryOpen(false)}
+                    aria-label="Hide blocks panel"
+                  >
+                    ◀
+                  </button>
                 </div>
-              ))}
-            </div>
-          </div>
-        </div>
+                <div className="wa-floating-blocks-list">
+                  {(
+                    [
+                      { id: "triggers", label: "Entry Triggers" },
+                      { id: "messaging", label: "WhatsApp Messaging & Capture" },
+                      { id: "logic", label: "Logic, Delays & Routing" },
+                      { id: "ecommerce", label: "E-Commerce Actions" },
+                      { id: "integrations", label: "REST API, Payments & CRM" },
+                    ] as const
+                  ).map((group) => (
+                    <div key={group.id} className="space-y-1">
+                      <div className="wa-blocks-group-label">{group.label}</div>
+                      {STUDIO_BLOCK_PRESETS.filter((p) => p.group === group.id).map((preset) => (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          draggable
+                          className={`wa-library-item ${preset.toneClass}`}
+                          onDragStart={(e) => e.dataTransfer.setData("application/wa-block-key", preset.key)}
+                          onClick={() => addNodeFromPreset(preset)}
+                        >
+                          <span className="wa-lib-icon">{preset.icon}</span>
+                          <span className="wa-lib-text">
+                            <strong>{preset.name}</strong>
+                            <small>{preset.detail}</small>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </aside>
+            ) : (
+              <button type="button" className="wa-floating-pill" onClick={() => setLibraryOpen(true)}>
+                <span>BLOCKS</span>
+                <span>▶</span>
+              </button>
+            )}
 
-        {/* Center Sequence Canvas (Automation Workflow Workspace Style) */}
-        <div className={inspectorOpen ? "lg:col-span-6" : "lg:col-span-9"}>
-          <div className="whatsapp-flow-canvas overflow-hidden rounded-xl border border-[#eaeaea] min-h-[560px] flex flex-col">
-            <div className="flex items-center justify-between border-b border-[#eaeaea] bg-white px-4 py-2.5">
-              <div className="flex items-center gap-2 text-[12px]">
-                <span className="size-2 rounded-full bg-[#00a884]" />
-                <span className="font-semibold text-[#171717]">{selectedFlow?.name}</span>
-                <span className="rounded-full bg-[#f4f4f5] px-2 py-0.5 text-[11px] text-[#52525b]">
-                  {activeNodes.length} steps
-                </span>
-              </div>
+            <div className={`wa-canvas-toolbar ${inspectorOpen ? "shifted" : ""}`}>
+              <button type="button" disabled={undoStack.length === 0} onClick={undoGraph} title="Undo">
+                ↶
+              </button>
+              <button type="button" disabled={redoStack.length === 0} onClick={redoGraph} title="Redo">
+                ↷
+              </button>
+              <span className="wa-toolbar-sep" />
+              <button type="button" onClick={tidyCanvas}>🧹 Tidy up</button>
+              <button type="button" onClick={() => fitCanvasToNodes()}>
+                Fit ({Math.round(zoom * 100)}%)
+              </button>
               <button
                 type="button"
-                onClick={() => handleAddNode("message")}
-                className="inline-flex h-7 items-center rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11.5px] font-medium text-[#171717] hover:border-[#00a884] hover:text-[#008069]"
+                onClick={() => setShowNodeStats((v) => !v)}
+                className={showNodeStats ? "active" : ""}
+                title="Toggle per-step execution & drop-off counters"
               >
-                + Add Step
+                {showNodeStats ? "📊 Stats On" : "📊 Stats Off"}
               </button>
+              <button type="button" onClick={() => setShowCreateDialog(true)}>+ New</button>
+              <button type="button" onClick={() => setShowLiveTestDialog(true)}>📲 Phone Test</button>
+              {isFullscreen && (
+                <button type="button" onClick={() => setIsFullscreen(false)}>
+                  ✕ Exit Fullscreen
+                </button>
+              )}
             </div>
 
-            <div className="flex-1 p-6 space-y-1">
-              {activeNodes.map((node, index) => {
-                const isSelected = selectedNode?.id === node.id;
-                return (
-                  <div key={node.id} className="flex flex-col items-center">
-                    {index > 0 && (
-                      <div className="flex flex-col items-center py-0.5">
-                        <div className="h-4 w-0.5 bg-[#cbd5e1]" />
-                        <span className="size-1.5 rounded-full bg-[#00a884]" />
-                        <div className="h-2 w-0.5 bg-[#cbd5e1]" />
-                      </div>
-                    )}
+            <div
+              ref={canvasRef}
+              className={`wa-canvas ${isPanning ? "panning" : ""}`}
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("application/wa-block-key")) e.preventDefault();
+              }}
+              onDrop={(e) => {
+                const key = e.dataTransfer.getData("application/wa-block-key");
+                const preset = STUDIO_BLOCK_PRESETS.find((p) => p.key === key);
+                if (!preset) return;
+                e.preventDefault();
+                const rect = canvasRef.current?.getBoundingClientRect();
+                if (!rect) return;
+                addNodeFromPreset(preset, {
+                  x: Math.max(0, Math.round((e.clientX - rect.left - pan.x) / zoom)),
+                  y: Math.max(0, Math.round((e.clientY - rect.top - pan.y) / zoom)),
+                });
+              }}
+              onPointerDown={(e) => {
+                if (e.target === e.currentTarget || (e.target instanceof Element && e.target.classList.contains("wa-canvas-surface"))) {
+                  dragRef.current = {
+                    kind: "pan",
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    originX: pan.x,
+                    originY: pan.y,
+                  };
+                  setIsPanning(true);
+                  setSelectedId("");
+                  setInspectorOpen(false);
+                }
+              }}
+            >
+              <div
+                className="wa-canvas-surface"
+                style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
+              >
+                {/* SVG Bezier Edge Connector Layer */}
+                <svg className="wa-edges" width="10000" height="10000" aria-hidden="true">
+                  <defs>
+                    <marker id="wa-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                      <path d="M1 1 L6 3.5 L1 6" fill="none" stroke="#64748b" strokeWidth="1.6" />
+                    </marker>
+                    <marker id="wa-arrow-cond" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                      <path d="M1 1 L6 3.5 L1 6" fill="none" stroke="#8b5cf6" strokeWidth="1.6" />
+                    </marker>
+                    <marker id="wa-arrow-good" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                      <path d="M1 1 L6 3.5 L1 6" fill="none" stroke="#10b981" strokeWidth="1.6" />
+                    </marker>
+                  </defs>
+                  {edges.map((edge, idx) => {
+                    const fromNode = nodes.find((n) => n.id === edge.from);
+                    const toNode = nodes.find((n) => n.id === edge.to);
+                    if (!fromNode || !toNode) return null;
+                    const fromOuts = edges.filter((e) => e.from === fromNode.id);
+                    const slotIdx = Math.max(0, fromOuts.indexOf(edge));
+                    const fx = typeof fromNode.x === "number" ? fromNode.x : 80;
+                    const fy = typeof fromNode.y === "number" ? fromNode.y : 200;
+                    const tx = typeof toNode.x === "number" ? toNode.x : 420;
+                    const ty = typeof toNode.y === "number" ? toNode.y : 200;
+                    const sx = fx + NODE_WIDTH;
+                    const sy = fy + 92 + slotIdx * 24;
+                    const targetY = ty + 52;
+                    const dx = Math.max(55, Math.abs(tx - sx) / 2);
+                    const isCond = fromNode.type === "condition";
+                    const isGood =
+                      fromNode.type === "message" ||
+                      String(fromNode.actionKind || "").startsWith("ecommerce_");
+                    const label = edge.caseLabel || (edge.matchKeywords ? edge.matchKeywords.split(",")[0] : "");
+                    return (
+                      <g
+                        key={`${edge.from}_${edge.to}_${idx}`}
+                        className={`wa-edge ${isCond ? "wa-edge-condition" : isGood ? "wa-edge-good" : ""}`}
+                      >
+                        <path
+                          d={`M${sx} ${sy} C${sx + dx} ${sy}, ${tx - dx} ${targetY}, ${tx} ${targetY}`}
+                          markerEnd={isCond ? "url(#wa-arrow-cond)" : isGood ? "url(#wa-arrow-good)" : "url(#wa-arrow)"}
+                        />
+                        {label && (
+                          <text x={(sx + tx) / 2} y={(sy + targetY) / 2 - 7} textAnchor="middle">
+                            {label}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
 
+                {/* Draggable Visual Nodes */}
+                {nodes.map((node, index) => {
+                  const nx = typeof node.x === "number" ? node.x : 80 + index * 320;
+                  const ny = typeof node.y === "number" ? node.y : 200;
+                  const outgoing = edges.filter((e) => e.from === node.id);
+                  const issueCount = issueNodeIds.get(node.id) || 0;
+
+                  return (
                     <div
+                      key={node.id}
+                      style={{ left: nx, top: ny, width: NODE_WIDTH }}
+                      className={`wa-node ${getNodeToneClass(node)} ${selectedId === node.id ? "selected" : ""} ${issueCount > 0 ? "has-issue" : ""}`}
+                      onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => {
-                        setSelectedNodeId(node.id);
-                        if (!inspectorOpen) setInspectorOpen(true);
+                        if (connectingFrom && connectingFrom.nodeId !== node.id) {
+                          connectEdge(node.id);
+                          return;
+                        }
+                        setSelectedId(node.id);
+                        setShowChecks(false);
+                        setInspectorOpen(true);
                       }}
-                      className={`group w-full max-w-md cursor-pointer rounded-xl border bg-white p-4 shadow-2xs transition ${
-                        isSelected
-                          ? "border-[#00a884] ring-2 ring-[#00a884]/20"
-                          : "border-[#eaeaea] hover:border-[#00a884]/50"
-                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-[#00a884] text-[10.5px] font-semibold text-white">
-                            {index + 1}
-                          </span>
-                          <div className="min-w-0">
-                            <span className="truncate block text-[13px] font-semibold text-[#171717]">
-                              {node.title}
-                            </span>
-                          </div>
-                        </div>
+                      {node.type !== "trigger" && (
+                        <button
+                          type="button"
+                          className="wa-input-port"
+                          title={connectingFrom ? "Connect branch here" : "Input port"}
+                          aria-label={`Connect into ${node.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (connectingFrom) connectEdge(node.id);
+                          }}
+                        />
+                      )}
 
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded-md border border-[#eaeaea] bg-[#fafafa] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#52525b]">
-                            {node.type}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDuplicateNode(node);
-                            }}
-                            className="rounded p-1 text-[#71717a] hover:bg-[#f4f4f5] hover:text-[#171717]"
-                            title="Duplicate"
-                          >
-                            ⧉
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteNode(node.id);
-                            }}
-                            className="rounded p-1 text-[#71717a] hover:bg-rose-50 hover:text-rose-600"
-                            title="Delete"
-                          >
-                            ✕
-                          </button>
+                      <div
+                        className="wa-node-head"
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          e.preventDefault();
+                          dragRef.current = {
+                            kind: "node",
+                            nodeId: node.id,
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            originX: nx,
+                            originY: ny,
+                            snapshot: graphRef.current,
+                          };
+                          setSelectedId(node.id);
+                          setShowChecks(false);
+                          setInspectorOpen(true);
+                        }}
+                      >
+                        <span className="wa-node-icon">{getNodeIcon(node)}</span>
+                        <div className="wa-node-title-wrap">
+                          <span className="wa-node-kicker">{getNodeKicker(node)}</span>
+                          <strong title={node.title}>{node.title}</strong>
                         </div>
+                        {issueCount > 0 && <span className="wa-node-issue-badge">{issueCount} !</span>}
                       </div>
 
-                      <p className="mt-2.5 rounded-lg border border-[#f0f0f0] bg-[#fafafa] px-3 py-2 text-[11.5px] leading-relaxed text-[#52525b] line-clamp-2">
-                        {node.description}
-                      </p>
+                      <div className="wa-node-body">
+                        {node.description || "Click to configure step settings"}
+                      </div>
 
-                      {(node.mediaType || (node.buttons?.length ?? 0) > 0) && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {node.mediaType && (
-                            <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[9.5px] font-semibold text-sky-800">
-                              {node.mediaType === "image" ? "Image attached" : "Document attached"}
-                            </span>
-                          )}
-                          {(node.buttons?.length ?? 0) > 0 && (
-                            <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[9.5px] font-semibold text-violet-800">
-                              {node.buttons?.length} quick {node.buttons?.length === 1 ? "reply" : "replies"}
-                            </span>
-                          )}
+                      {node.type === "message" && Array.isArray(node.buttons) && node.buttons.length > 0 && (
+                        <div className="wa-node-btn-chips">
+                          {node.buttons.slice(0, 3).map((b, bIdx) => (
+                            <span key={`${node.id}-chip-${bIdx}`}>{b}</span>
+                          ))}
                         </div>
                       )}
-                      {node.caseAction === "create" && (node.caseSlaMinutes ?? 0) > 0 && (
-                        <span className="mt-2 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9.5px] font-semibold text-amber-800">
-                          SLA · {node.caseSlaMinutes} min
-                        </span>
+
+                      {node.type === "message" && node.messageMode === "list" && (
+                        <div className="wa-node-btn-chips">
+                          <span>☰ {node.listButtonText || "List"} ({(node.listSections || []).reduce((a, s) => a + (s.rows?.length || 0), 0)} rows)</span>
+                        </div>
                       )}
 
-                      {node.type === "condition" && (() => {
-                        const branches = (selectedFlow?.edges || []).filter((e) => e.from === node.id);
-                        return (
-                          <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[9.5px] font-semibold">
-                            {branches.length > 0 ? (
-                              branches.map((br, bIdx) => {
-                                const targetNode = activeNodes.find((n) => n.id === br.to);
-                                const isDefault = (br.matchKeywords || "").toLowerCase() === "default";
-                                return (
-                                  <div
-                                    key={bIdx}
-                                    className={`rounded-md p-1.5 border ${
-                                      isDefault
-                                        ? "bg-amber-50 border-amber-200 text-amber-800"
-                                        : "bg-emerald-50 border-emerald-200 text-emerald-800"
-                                    }`}
-                                  >
-                                    <div className="truncate">
-                                      {br.caseLabel || (isDefault ? "Else Fallback" : `Case ${bIdx + 1}`)}: &quot;{br.matchKeywords || "any"}&quot;
-                                    </div>
-                                    <div className="text-[8.5px] opacity-80 truncate">➔ {targetNode?.title || br.to}</div>
-                                  </div>
-                                );
-                              })
-                            ) : (
-                              <>
-                                <div className="rounded-md bg-emerald-50 p-1.5 border border-emerald-200 text-emerald-800">
-                                  ✓ If Match ➔ Next Step
-                                </div>
-                                <div className="rounded-md bg-amber-50 p-1.5 border border-amber-200 text-amber-800">
-                                  ✕ Else ➔ Fallback
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })()}
+                      {node.type === "message" && node.messageMode === "cta_url" && (
+                        <div className="wa-node-btn-chips">
+                          <span>↗ {node.ctaLabel || "Open URL"}</span>
+                        </div>
+                      )}
 
-                      {node.type === "action" && (() => {
-                        const lower = `${node.title} ${node.description}`.toLowerCase();
-                        const label =
-                          node.caseAction === "create"
-                            ? "🎫 Create support case"
-                            : node.caseAction === "lookup"
-                              ? "🔎 Look up customer case"
-                              : node.caseAction === "update_status"
-                                ? `📝 Update case to ${node.caseStatus?.replace("_", " ") || "in progress"}`
-                                : node.caseAction === "escalate"
-                                  ? "🚨 Escalate case to urgent"
-                                  : lower.includes("support case") || lower.includes("open case") || lower.includes("ticket")
-                            ? "🎫 Live Action: Create Support Case (CASE-XXXX)"
-                            : lower.includes("razorpay") || lower.includes("payment")
-                              ? "💳 Live Integration: Razorpay Payment Link"
-                              : lower.includes("calendar") || lower.includes("calendly") || lower.includes("book")
-                                ? "📅 Live Integration: Google Calendar / Calendly"
-                                : lower.includes("crm") || lower.includes("hubspot") || lower.includes("zoho") || lower.includes("sheet")
-                                  ? "📊 Live Integration: CRM & Google Sheets Sync"
-                                  : lower.includes("slack")
-                                    ? "🔔 Live Integration: Slack Team Alert"
-                                    : lower.includes("handover") || lower.includes("human")
-                                      ? "👤 Live Action: Human Agent Handover"
-                                      : "📞 Outbound Action: Instant Voice Agent Callback";
-                        return (
-                          <div className="mt-2 flex items-center gap-1.5 text-[10.5px] font-semibold text-[#171717]">
-                            <span>⚡</span>
-                            <span className="underline">{label}</span>
-                          </div>
-                        );
-                      })()}
+                      {node.type === "message" && node.messageMode === "template" && node.templateName && (
+                        <div className="wa-node-btn-chips">
+                          <span>📄 {node.templateName}</span>
+                        </div>
+                      )}
+
+                      {node.type === "form" && (
+                        <div className="wa-node-btn-chips">
+                          <span>{`{{${node.captureField || "reply"}}}`} · {node.validationType || "text"}</span>
+                        </div>
+                      )}
+
+                      {showNodeStats && activeFlowRecord?.nodeStats?.[node.id] && (
+                        <div className="wa-node-analytics-pill">
+                          <span>Entered {activeFlowRecord.nodeStats[node.id].entered ?? 0}</span>
+                          <span>·</span>
+                          <span>Done {activeFlowRecord.nodeStats[node.id].completed ?? 0}</span>
+                        </div>
+                      )}
+
+                      <div className="wa-node-ports">
+                        {node.type === "condition" ? (
+                          <>
+                            {outgoing.map((edge, eIdx) => (
+                              <button
+                                key={`${node.id}-out-${eIdx}`}
+                                type="button"
+                                className="wa-port-btn"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConnectingFrom({
+                                    nodeId: node.id,
+                                    caseLabel: edge.caseLabel,
+                                    matchKeywords: edge.matchKeywords,
+                                  });
+                                }}
+                                title="Click, then click a destination step to re-route"
+                              >
+                                <span className="truncate">
+                                  {edge.caseLabel || edge.matchKeywords || `Branch ${eIdx + 1}`}
+                                </span>
+                                <span className="wa-output-port wa-output-dot" />
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              className={`wa-port-btn ${connectingFrom?.nodeId === node.id ? "connecting" : ""}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConnectingFrom({
+                                  nodeId: node.id,
+                                  caseLabel: outgoing.length === 0 ? "Option A" : outgoing.length === 1 ? "Default" : `Branch ${outgoing.length + 1}`,
+                                  matchKeywords: outgoing.length === 1 ? "default" : "",
+                                });
+                              }}
+                            >
+                              <span>+ Connect Branch</span>
+                              <span className="wa-output-port wa-output-dot" />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`wa-port-btn ${connectingFrom?.nodeId === node.id ? "connecting" : ""}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConnectingFrom({ nodeId: node.id });
+                            }}
+                          >
+                            <span>Next Step</span>
+                            <span className="wa-output-port wa-output-dot" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {connectingFrom && (
+              <div className="wa-connect-banner">
+                <span>
+                  Click any target step to connect{connectingFrom.caseLabel ? ` "${connectingFrom.caseLabel}"` : ""}
+                </span>
+                <button type="button" onClick={() => setConnectingFrom(null)}>
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            <div className={`wa-minimap ${inspectorOpen ? "shifted" : ""}`} aria-label="Flow minimap">
+              {nodes.map((node, idx) => {
+                const nx = typeof node.x === "number" ? node.x : 80 + idx * 320;
+                const ny = typeof node.y === "number" ? node.y : 200;
+                return (
+                  <span
+                    key={`mini-${node.id}`}
+                    className={getNodeToneClass(node)}
+                    style={{
+                      left: `${Math.min(88, Math.max(4, nx / 24))}%`,
+                      top: `${Math.min(82, Math.max(8, ny / 10))}%`,
+                    }}
+                  />
                 );
               })}
             </div>
-          </div>
-        </div>
 
-        {/* Right Node Inspector */}
-        {inspectorOpen && (
-          <div className="lg:col-span-3">
-            <div className="rounded-lg border border-[#eaeaea] bg-white p-4 space-y-3.5">
-              <div className="flex items-center justify-between border-b border-[#eaeaea] pb-2.5">
-                <span className="text-[13px] font-semibold text-[#171717]">Step Inspector</span>
-                {selectedNode && (
-                  <span className="rounded border border-[#eaeaea] bg-[#fafafa] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#52525b]">
-                    {selectedNode.type}
-                  </span>
-                )}
+            <div className={`wa-zoom-vertical ${inspectorOpen ? "shifted" : ""}`}>
+              <button
+                type="button"
+                aria-label="Zoom in"
+                onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom out"
+                onClick={() => setZoom((z) => Math.max(0.35, +(z - 0.1).toFixed(2)))}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className={isFullscreen ? "active" : ""}
+                aria-label={isFullscreen ? "Exit fullscreen" : "Expand fullscreen"}
+                onClick={() => setIsFullscreen((f) => !f)}
+              >
+                {isFullscreen ? "⤢" : "⛶"}
+              </button>
+            </div>
+          </div>
+
+          {/* Right Floating Inspector Drawer */}
+          {inspectorOpen && (
+            <aside className={`wa-floating-inspector ${selectedNode ? getNodeToneClass(selectedNode) : ""}`}>
+              <div className="wa-panel-title">
+                <span>{selectedNode ? "STEP SETTINGS" : showChecks ? "READINESS CHECKS" : "FLOW SUMMARY"}</span>
+                <button type="button" className="wa-panel-arrow" onClick={() => setInspectorOpen(false)} aria-label="Close inspector">
+                  ✕
+                </button>
               </div>
 
-              {selectedNode ? (
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#71717a]">
-                      Step Type
-                    </label>
-                    <select
-                      value={editType}
-                      onChange={(e) => setEditType(e.target.value as WhatsAppFlowNode["type"])}
-                      className="mt-1 h-8 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
-                    >
-                      <option value="trigger">Trigger</option>
-                      <option value="message">Message & Buttons</option>
-                      <option value="condition">Decision / Branch</option>
-                      <option value="form">Meta In-Chat Form</option>
-                      <option value="action">Action (Voice Call / CRM)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#71717a]">
-                      Step Title
-                    </label>
-                    <input
-                      type="text"
-                      value={editTitle}
-                      onChange={(e) => setEditTitle(e.target.value)}
-                      className="mt-1 h-8 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-medium text-[#71717a]">
-                      Message Body / Logic
-                    </label>
-                    <textarea
-                      rows={5}
-                      value={editDesc}
-                      onChange={(e) => setEditDesc(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-[#eaeaea] bg-white p-2.5 text-[12px] leading-relaxed text-[#171717] focus:border-[#171717] focus:outline-none"
-                    />
-                  </div>
-
-                  {editType === "message" && (
-                    <div className="space-y-2.5 rounded-lg border border-[#eaeaea] bg-[#fafafa] p-3">
+              <div className="wa-inspector-scroll space-y-3">
+                {selectedNode ? (
+                  <>
+                    <div className="wa-inspector-hero">
+                      <span className="wa-inspector-hero-icon">{getNodeIcon(selectedNode)}</span>
                       <div>
-                        <label className="block text-[11px] font-medium text-[#52525b]">Message format</label>
-                        <select
-                          value={editMediaType}
-                          onChange={(event) => setEditMediaType(event.target.value as "none" | "image" | "document")}
-                          className="mt-1 h-8 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12px] text-[#171717]"
-                        >
-                          <option value="none">Text only</option>
-                          <option value="image">Image attachment + message</option>
-                          <option value="document">Document attachment + message</option>
-                        </select>
-                      </div>
-                      {editMediaType !== "none" && (
-                        <div>
-                          <label className="block text-[11px] font-medium text-[#52525b]">Public media URL</label>
-                          <input
-                            type="url"
-                            value={editMediaUrl}
-                            onChange={(event) => setEditMediaUrl(event.target.value)}
-                            placeholder="https://example.com/image.jpg"
-                            className="mt-1 h-8 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11px] text-[#171717]"
-                          />
-                          <p className="mt-1 text-[10px] leading-relaxed text-[#71717a]">Use a public HTTPS file URL that Meta can fetch. The message text is sent separately.</p>
-                        </div>
-                      )}
-                      <div>
-                        <label className="block text-[11px] font-medium text-[#52525b]">Quick reply buttons (up to 3)</label>
-                        <textarea
-                          rows={3}
-                          value={editButtons}
-                          onChange={(event) => setEditButtons(event.target.value)}
-                          placeholder={"Book an appointment\nOpen a support case\nTalk to an agent"}
-                          className="mt-1 w-full rounded-md border border-[#eaeaea] bg-white p-2 text-[11px] text-[#171717]"
-                        />
-                        <p className="mt-1 text-[10px] leading-relaxed text-[#71717a]">Add one button per line, up to 3. Button titles are limited to 20 characters. Match replies with keywords on the next Decision step.</p>
+                        <span className="wa-node-kicker">{getNodeKicker(selectedNode)}</span>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                          Configure WhatsApp copy, branches, or commerce action.
+                        </p>
                       </div>
                     </div>
-                  )}
 
-                  {/* Multi-Case Branching Rules for Condition Nodes */}
-                  {editType === "condition" && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 space-y-2">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-900">Branch on</label>
-                        <select
-                          value={editConditionMode}
-                          onChange={(event) => setEditConditionMode(event.target.value as "reply" | "case_status" | "case_priority")}
-                          className="mt-1 h-8 w-full rounded-md border border-amber-200 bg-white px-2 text-[11px] text-[#171717]"
-                        >
-                          <option value="reply">Customer reply / button</option>
-                          <option value="case_status">Current case status</option>
-                          <option value="case_priority">Current case priority</option>
-                        </select>
-                        {editConditionMode !== "reply" && (
-                          <p className="mt-1 text-[10px] text-amber-800">Add branch keywords that match the case field, such as open, in_progress, resolved, high, or urgent.</p>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-900">
-                          Case Branch Rules ({editBranches.length})
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditBranches((prev) => [
-                              ...prev,
-                              {
-                                from: selectedNode.id,
-                                to: "",
-                                caseLabel: `Case ${prev.length + 1}`,
-                                matchKeywords: "",
-                              },
-                            ]);
-                          }}
-                          className="rounded-md bg-emerald-700 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-emerald-800"
-                        >
-                          + Add Branch
-                        </button>
-                      </div>
-                      <p className="text-[10px] leading-relaxed text-amber-900">
-                        Each branch needs a reply match and a destination step. Add one branch with match keyword <strong>default</strong> to catch all other replies.
-                      </p>
-                      {editBranches.length === 0 && (
-                        <p className="text-[10px] text-amber-800">
-                          Add branches for customer replies, case status, or priority. Use &quot;default&quot; as a fallback branch.
-                        </p>
-                      )}
-                      {editBranches.map((br, idx) => (
-                        <div key={idx} className="rounded-md border border-[#eaeaea] bg-white p-2 space-y-1.5 text-[11px]">
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={br.caseLabel || ""}
-                              onChange={(e) =>
-                                setEditBranches((prev) =>
-                                  prev.map((item, i) => (i === idx ? { ...item, caseLabel: e.target.value } : item)),
-                                )
-                              }
-                              placeholder="Case Label"
-                              className="w-1/2 rounded border border-[#eaeaea] px-2 py-1 text-[11px]"
-                            />
-                            <input
-                              type="text"
-                              value={br.matchKeywords || ""}
-                              onChange={(e) =>
-                                setEditBranches((prev) =>
-                                  prev.map((item, i) => (i === idx ? { ...item, matchKeywords: e.target.value } : item)),
-                                )
-                              }
-                              placeholder='Reply keywords, comma separated'
-                              className="w-1/2 rounded border border-[#eaeaea] px-2 py-1 text-[11px]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setEditBranches((prev) => prev.filter((_, i) => i !== idx))}
-                              className="text-rose-600 px-1 font-bold"
-                              title="Remove branch"
-                            >
-                              ✕
-                            </button>
-                          </div>
+                    <div className="wa-field">
+                      <label htmlFor="wa-insp-title">Step Title</label>
+                      <input
+                        id="wa-insp-title"
+                        value={selectedNode.title}
+                        onChange={(e) => patchNode(selectedNode.id, { title: e.target.value })}
+                      />
+                    </div>
+
+                    {selectedNode.type === "trigger" && (
+                      <>
+                        <div className="wa-field">
+                          <label htmlFor="wa-insp-trig-type">Trigger Event</label>
                           <select
-                            value={br.to}
-                            onChange={(e) =>
-                              setEditBranches((prev) =>
-                                prev.map((item, i) => (i === idx ? { ...item, to: e.target.value } : item)),
-                              )
-                            }
-                            className="w-full rounded border border-[#eaeaea] bg-[#fafafa] px-2 py-1 text-[11px]"
+                            id="wa-insp-trig-type"
+                            value={triggerType}
+                            onChange={(e) => {
+                              setTriggerType(e.target.value as WhatsAppFlowTriggerType);
+                              setDirty(true);
+                            }}
                           >
-                            <option value="">Choose Target Step...</option>
-                            {activeNodes
-                              .filter((n) => n.id !== selectedNode.id)
-                              .map((n) => (
-                                <option key={n.id} value={n.id}>
-                                  ➔ {n.title}
-                                </option>
-                              ))}
+                            <option value="keyword">Inbound Keyword Match</option>
+                            <option value="ctwa_ad">📣 Click-to-WhatsApp Meta Ad</option>
+                            <option value="any_message">Any Inbound WhatsApp Message</option>
+                            <option value="new_contact">New Conversation Started</option>
+                            <option value="campaign_response">Broadcast / Campaign Reply</option>
+                            <option value="order_created">E-Commerce: Order Created</option>
+                            <option value="cart_abandoned">E-Commerce: Abandoned Cart</option>
+                            <option value="order_shipped">E-Commerce: Order Shipped</option>
+                            <option value="cod_confirmation">E-Commerce: COD Verification</option>
+                            <option value="order_delivered">E-Commerce: Order Delivered</option>
+                            <option value="webhook">External Webhook POST</option>
                           </select>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                        {triggerType === "keyword" && (
+                          <div className="wa-field">
+                            <label htmlFor="wa-insp-keywords">Keywords (comma-separated)</label>
+                            <input
+                              id="wa-insp-keywords"
+                              value={triggerKeyword}
+                              onChange={(e) => {
+                                setTriggerKeyword(e.target.value);
+                                setDirty(true);
+                              }}
+                              placeholder="hi, shop, order, track"
+                            />
+                            <span className="wa-field-hint">Any customer message containing one of these phrases starts this flow.</span>
+                          </div>
+                        )}
+                      </>
+                    )}
 
-                  {/* Integration Quick-Fill Chips for Action Steps */}
-                  {editType === "action" && (
-                    <div>
-                      <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50/50 p-2.5">
-                        <label className="block text-[10px] font-bold uppercase tracking-wider text-amber-900">Support case operation</label>
+                    <div className="wa-field">
+                      <label htmlFor="wa-insp-desc">
+                        {selectedNode.type === "message"
+                          ? "WhatsApp Message Copy"
+                          : selectedNode.type === "form"
+                            ? "Prompt Question Sent to Customer"
+                            : "Step Description / Notes"}
+                      </label>
+                      <textarea
+                        id="wa-insp-desc"
+                        rows={4}
+                        value={selectedNode.description}
+                        onChange={(e) => patchNode(selectedNode.id, { description: e.target.value })}
+                      />
+                      {(selectedNode.type === "message" || selectedNode.type === "form") && (
+                        <div className="wa-var-pills">
+                          {QUICK_VARIABLES.map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              onClick={() =>
+                                patchNode(selectedNode.id, {
+                                  description: `${selectedNode.description}${selectedNode.description ? " " : ""}${v}`,
+                                })
+                              }
+                            >
+                              +{v}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <WhatsAppFlowStepInspector
+                      key={selectedNode.id}
+                      selectedNode={selectedNode}
+                      nodes={nodes}
+                      edges={edges}
+                      selectedOutgoingEdges={selectedOutgoingEdges}
+                      templates={templates}
+                      triggerType={triggerType}
+                      onPatchNode={patchNode}
+                      onUpdateEdges={(nextEdges) => {
+                        setEdges(nextEdges);
+                        setDirty(true);
+                      }}
+                      onAddBranch={() => {
+                        const target = nodes.find((n) => n.id !== selectedNode.id);
+                        if (!target) return;
+                        pushGraphMutation((prevNodes, prevEdges) => ({
+                          nodes: prevNodes,
+                          edges: [
+                            ...prevEdges,
+                            {
+                              from: selectedNode.id,
+                              to: target.id,
+                              caseLabel: selectedOutgoingEdges.length === 0 ? "Option 1" : "Default Fallback",
+                              matchKeywords: selectedOutgoingEdges.length === 0 ? "yes,1" : "default",
+                            },
+                          ],
+                        }));
+                      }}
+                      onRemoveEdge={(edge) => {
+                        pushGraphMutation((pn, pe) => ({
+                          nodes: pn,
+                          edges: pe.filter((item) => item !== edge),
+                        }));
+                      }}
+                    />
+
+                    {/* Connection management for current node */}
+                    {selectedNode.type !== "condition" && (
+                      <div className="wa-field">
+                        <label htmlFor="wa-insp-next-step">Connect Next Step</label>
                         <select
-                          value={editCaseAction}
-                          onChange={(event) => setEditCaseAction(event.target.value as "" | "create" | "lookup" | "update_status" | "escalate")}
-                          className="mt-1 h-8 w-full rounded-md border border-amber-200 bg-white px-2 text-[11px] text-[#171717]"
+                          id="wa-insp-next-step"
+                          value={selectedOutgoingEdges[0]?.to || ""}
+                          onChange={(e) => {
+                            const nextTarget = e.target.value;
+                            pushGraphMutation((pn, pe) => ({
+                              nodes: pn,
+                              edges: [
+                                ...pe.filter((item) => item.from !== selectedNode.id),
+                                ...(nextTarget ? [{ from: selectedNode.id, to: nextTarget }] : []),
+                              ],
+                            }));
+                          }}
                         >
-                          <option value="">No case action</option>
-                          <option value="create">Create a new case</option>
-                          <option value="lookup">Look up this customer’s case</option>
-                          <option value="update_status">Update case status</option>
-                          <option value="escalate">Escalate case as urgent</option>
+                          <option value="">End of journey (no next step)</option>
+                          {nodes
+                            .filter((n) => n.id !== selectedNode.id)
+                            .map((n) => (
+                              <option key={n.id} value={n.id}>
+                                → {n.title}
+                              </option>
+                            ))}
                         </select>
-                        {editCaseAction === "create" && (
-                          <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                            <input
-                              value={editCaseSubject}
-                              onChange={(event) => setEditCaseSubject(event.target.value)}
-                              placeholder="Case subject ({{message}} supported)"
-                              className="h-8 rounded-md border border-[#eaeaea] bg-white px-2 text-[10.5px] text-[#171717] sm:col-span-2"
-                            />
-                            <input
-                              value={editCaseCategory}
-                              onChange={(event) => setEditCaseCategory(event.target.value)}
-                              placeholder="Category"
-                              className="h-8 rounded-md border border-[#eaeaea] bg-white px-2 text-[10.5px] text-[#171717]"
-                            />
-                            <select
-                              value={editCasePriority}
-                              onChange={(event) => setEditCasePriority(event.target.value as "low" | "medium" | "high" | "urgent")}
-                              className="h-8 rounded-md border border-[#eaeaea] bg-white px-2 text-[10.5px] text-[#171717]"
-                            >
-                              <option value="low">Low priority</option>
-                              <option value="medium">Medium priority</option>
-                              <option value="high">High priority</option>
-                              <option value="urgent">Urgent priority</option>
-                            </select>
-                            <select
-                              value={editCaseSlaMinutes}
-                              onChange={(event) => setEditCaseSlaMinutes(event.target.value)}
-                              className="h-8 rounded-md border border-[#eaeaea] bg-white px-2 text-[10.5px] text-[#171717]"
-                            >
-                              <option value="0">No SLA timer</option>
-                              <option value="15">Escalate after 15 minutes</option>
-                              <option value="30">Escalate after 30 minutes</option>
-                              <option value="60">Escalate after 1 hour</option>
-                              <option value="240">Escalate after 4 hours</option>
-                              <option value="1440">Escalate after 24 hours</option>
-                            </select>
-                          </div>
-                        )}
-                        {editCaseAction === "update_status" && (
-                          <div className="mt-2">
-                            <label className="block text-[10px] font-medium text-[#52525b]">Set status</label>
-                            <select
-                              value={editCaseStatus}
-                              onChange={(event) => setEditCaseStatus(event.target.value as "open" | "in_progress" | "resolved")}
-                              className="mt-1 h-8 w-full rounded-md border border-[#eaeaea] bg-white px-2 text-[10.5px] text-[#171717]"
-                            >
-                              <option value="open">Open</option>
-                              <option value="in_progress">In progress</option>
-                              <option value="resolved">Resolved</option>
-                            </select>
-                          </div>
-                        )}
-                        {(editCaseAction === "lookup" || editCaseAction === "update_status") && (
-                          <p className="mt-1.5 text-[10px] leading-relaxed text-amber-900">Uses a case number mentioned in the customer’s reply, or the customer’s latest open case.</p>
-                        )}
-                        {editCaseAction === "escalate" && (
-                          <p className="mt-1.5 text-[10px] leading-relaxed text-amber-900">Sets the case to urgent, alerts the connected Slack channel, and updates active case automations.</p>
-                        )}
                       </div>
-                      <span className="block text-[10.5px] font-medium text-[#71717a]">
-                        Quick Live Integration Action
-                      </span>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        {[
-                          { label: "💳 Razorpay ₹999", title: "Razorpay Payment Link (999 INR)", desc: "Create and send live Razorpay payment link for 999 on WhatsApp." },
-                          { label: "📅 Calendar / Calendly", title: "Book Google Calendar / Calendly", desc: "Auto-book Google Calendar slot & share Calendly link in chat." },
-                          { label: "📊 CRM & Sheets", title: "Sync CRM & Google Sheets", desc: "Sync lead to HubSpot, Zoho CRM, Salesforce, HighLevel, Freshsales & Google Sheets." },
-                          { label: "🔔 Slack Alert", title: "Send Slack Team Alert", desc: "Send instant alert notification to connected Slack channel." },
-                          { label: "🎫 Support Case", title: "Create Support Case (CASE-XXXX)", desc: "Open a tracked Support Case ticket, log to CRM/Sheets, and send Case ID in chat." },
-                        ].map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() => {
-                              setEditTitle(preset.title);
-                              setEditDesc(preset.desc);
-                              setEditCaseAction(preset.label.includes("Support Case") ? "create" : "");
-                            }}
-                            className="rounded-md border border-[#eaeaea] bg-[#fafafa] px-2 py-1 text-[10.5px] font-medium text-[#171717] hover:bg-[#f4f4f5]"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                      <a
-                        href="/dashboard/integrations"
-                        className="mt-2 inline-flex items-center gap-1 text-[10.5px] font-semibold text-blue-700 underline underline-offset-2"
-                      >
-                        Connect Razorpay in Integrations ↗
-                      </a>
-                    </div>
-                  )}
-                  <div>
-                    <span className="block text-[10.5px] font-medium text-[#71717a]">
-                      Insert Variable
-                    </span>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {["{{name}}", "{{phone}}", "{{message}}", "{{date}}", "{{time}}", "{{paymentLink}}", "{{calendlyLink}}", "{{caseNumber}}", "{{caseStatus}}", "{{casePriority}}", "{{caseSubject}}"].map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => setEditDesc((prev) => `${prev} ${tag}`)}
-                          className="rounded border border-[#eaeaea] bg-[#fafafa] px-1.5 py-0.5 font-mono text-[10.5px] text-[#171717] hover:bg-[#f4f4f5]"
-                        >
-                          {tag}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                    )}
 
-                  <div className="flex items-center justify-between border-t border-[#eaeaea] pt-3">
                     <button
                       type="button"
                       onClick={() => handleDeleteNode(selectedNode.id)}
-                      className="h-8 rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11.5px] font-medium text-[#52525b] hover:bg-[#fafafa] hover:text-[#171717]"
+                      className="w-full rounded-lg border border-rose-200 bg-rose-50 py-2 text-[11.5px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400"
                     >
-                      Delete
+                      Delete Step
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveNodeEdits}
-                      className="h-8 rounded-md bg-[#171717] px-3.5 text-[12px] font-medium text-white hover:bg-black"
-                    >
-                      Update Step
-                    </button>
+                  </>
+                ) : (
+                  <div className="space-y-2.5">
+                    <h4 className="text-[12.5px] font-bold">Launch Readiness ({issues.length} notes)</h4>
+                    {issues.length === 0 ? (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[12px] text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300">
+                        ✓ All nodes, branches, keywords, and integrations look clean and ready to activate!
+                      </div>
+                    ) : (
+                      issues.map((issue) => (
+                        <button
+                          key={issue.id}
+                          type="button"
+                          onClick={() => {
+                            if (issue.nodeId) setSelectedId(issue.nodeId);
+                          }}
+                          className="w-full rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-left text-[11.5px] text-amber-950 hover:bg-amber-100 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+                        >
+                          <span className="font-bold uppercase">{issue.severity}:</span> {issue.message}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </div>
+            </aside>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: Interactive WhatsApp Phone Simulator */}
+      {studioTab === "simulator" && (
+        <div className="wa-secondary-scroll">
+          <div className="wa-sim-grid">
+            <div className="wa-phone-frame">
+              <div className="wa-phone-header">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid size-8 place-items-center rounded-full bg-white/20 text-[13px] font-bold">
+                    WA
+                  </span>
+                  <div>
+                    <strong className="block text-[13px]">{name || "WhatsApp Bot"}</strong>
+                    <small className="block text-[10.5px] opacity-85">
+                      Interactive Dry-Run Simulator {simSwitchedHuman ? "· Handed over to Agent" : ""}
+                    </small>
                   </div>
                 </div>
-              ) : (
-                <div className="py-6 text-center text-[12px] text-[#71717a]">
-                  Select a step on the canvas to edit.
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveTestDialog(true)}
+                    className="rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25"
+                  >
+                    📲 Real Phone
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetSimulator}
+                    className="rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-white/25"
+                  >
+                    Restart
+                  </button>
+                </div>
+              </div>
+
+              <div className="wa-phone-messages">
+                {simMessages.length === 0 ? (
+                  <div className="my-auto text-center text-[12px] text-slate-600">
+                    Send <strong>{(triggerKeyword || "HI").split(",")[0].trim()}</strong> or tap a test phrase below to step through the entire flow interactively.
+                  </div>
+                ) : (
+                  simMessages.map((msg) => (
+                    <div key={msg.id} className={msg.sender === "user" ? "wa-phone-msg-in" : "wa-phone-msg-out"}>
+                      {msg.media && (
+                        <div className="mb-1.5 rounded bg-slate-100 px-2 py-1 text-[10.5px] font-semibold text-slate-600">
+                          📎 Attached {msg.media.type}: {msg.media.url}
+                        </div>
+                      )}
+                      {msg.sender === "bot" && msg.templatePreview && (
+                        <div className="mb-1.5 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-bold text-indigo-800">
+                          📄 WABA Template: {msg.templatePreview.name} ({msg.templatePreview.language})
+                        </div>
+                      )}
+                      <div>{msg.text}</div>
+                      {msg.sender === "bot" && msg.buttons && msg.buttons.length > 0 && (
+                        <div className="mt-2 grid gap-1 border-t border-slate-100 pt-1.5">
+                          {msg.buttons.map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              disabled={simBusy}
+                              onClick={() => void runSimulationTurn(b.title)}
+                              className="rounded-md border border-slate-200 bg-slate-50 py-1.5 text-[11.5px] font-semibold text-sky-700 hover:bg-sky-50"
+                            >
+                              {b.title}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {msg.sender === "bot" && msg.listSections && msg.listSections.length > 0 && (
+                        <div className="mt-2 space-y-1.5 border-t border-slate-100 pt-1.5">
+                          <div className="text-[10.5px] font-bold uppercase tracking-wide text-sky-700">
+                            ☰ {msg.listButtonText || "Select an Option"}
+                          </div>
+                          {msg.listSections.map((sec, sIdx) => (
+                            <div key={`${msg.id}-sec-${sIdx}`} className="space-y-1">
+                              <div className="text-[10px] font-bold text-slate-400">{sec.title}</div>
+                              {sec.rows.map((row) => (
+                                <button
+                                  key={row.id}
+                                  type="button"
+                                  disabled={simBusy}
+                                  onClick={() => void runSimulationTurn(row.title)}
+                                  className="block w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-left text-[11px] hover:bg-sky-50"
+                                >
+                                  <strong className="block font-semibold text-sky-800">{row.title}</strong>
+                                  {row.description && (
+                                    <span className="block text-[10px] text-slate-500">{row.description}</span>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {msg.sender === "bot" && msg.ctaButton && (
+                        <div className="mt-2 border-t border-slate-100 pt-1.5">
+                          <a
+                            href={msg.ctaButton.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-sky-200 bg-sky-50 py-1.5 text-[11.5px] font-semibold text-sky-700 hover:bg-sky-100"
+                          >
+                            ↗ {msg.ctaButton.label}
+                          </a>
+                        </div>
+                      )}
+                      <span className="mt-1 block text-right text-[9.5px] text-slate-400">{msg.time}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {simAwaitingType === "delay" && simAwaitingNodeId && (
+                <div className="flex items-center justify-between gap-2 border-t border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] text-amber-900">
+                  <span>⏳ Wait timer paused ({simAwaitingDelayLabel || "drip delay"})</span>
+                  <button
+                    type="button"
+                    disabled={simBusy}
+                    onClick={() => void runSimulationTurn("", { fastForwardDelay: true })}
+                    className="rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+                  >
+                    ⏭ Fast-Forward Wait
+                  </button>
+                </div>
+              )}
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runSimulationTurn();
+                }}
+                className="flex items-center gap-2 border-t border-slate-200 bg-white p-2.5 dark:border-zinc-800 dark:bg-zinc-900"
+              >
+                <input
+                  aria-label="Simulated customer WhatsApp message"
+                  value={simInput}
+                  onChange={(e) => setSimInput(e.target.value)}
+                  placeholder="Type reply (e.g. hi, Browse Catalog, #1001)..."
+                  className="h-9 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] dark:border-zinc-800 dark:bg-zinc-950"
+                />
+                <button type="submit" disabled={simBusy} className="wa-top-btn wa-top-btn-primary">
+                  {simBusy ? "..." : "Send"}
+                </button>
+              </form>
+            </div>
+
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                <h3 className="text-[14px] font-bold">Quick Test Triggers & Persona</h3>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <div className="wa-field">
+                    <label htmlFor="wa-sim-name">Customer Name</label>
+                    <input
+                      id="wa-sim-name"
+                      value={simCustomerName}
+                      onChange={(e) => setSimCustomerName(e.target.value)}
+                    />
+                  </div>
+                  <div className="wa-field">
+                    <label htmlFor="wa-sim-phone">Customer Phone</label>
+                    <input
+                      id="wa-sim-phone"
+                      value={simCustomerPhone}
+                      onChange={(e) => setSimCustomerPhone(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[
+                    (triggerKeyword || "HI").split(",")[0].trim(),
+                    ...(triggerType === "ctwa_ad" ? ["Hi! Saw your ad for a VIP demo"] : []),
+                    "Browse Catalog",
+                    "Track Order",
+                    "#1001",
+                    "alex@company.com",
+                    "Confirm COD",
+                  ]
+                    .filter(Boolean)
+                    .map((phrase, i) => (
+                      <button
+                        key={`sim-pill-${i}`}
+                        type="button"
+                        disabled={simBusy}
+                        onClick={() => void runSimulationTurn(phrase)}
+                        className="wa-top-btn text-[11px]"
+                      >
+                        Try “{phrase}”
+                      </button>
+                    ))}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[14px] font-bold">Execution Trace ({simTrace.length})</h3>
+                  {simAwaitingNodeId && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                      Waiting on: {simAwaitingNodeId}
+                    </span>
+                  )}
+                </div>
+                {simTrace.length === 0 ? (
+                  <p className="mt-2 text-[12px] text-slate-500">
+                    Step trace will appear here showing which nodes executed and whether connected store data or sample fallback was used.
+                  </p>
+                ) : (
+                  <ul className="mt-3 space-y-2">
+                    {simTrace.map((t, i) => (
+                      <li key={`trace-${i}`} className="flex items-start justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 p-2.5 text-[11.5px] dark:border-zinc-800 dark:bg-zinc-950">
+                        <div>
+                          <strong className="font-bold">{t.title}</strong>
+                          <p className="text-slate-600 dark:text-zinc-400">{t.detail}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[9.5px] font-bold uppercase ${t.mode === "live_store"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : t.mode === "simulated"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-slate-200 text-slate-700"
+                            }`}
+                        >
+                          {t.mode || "logic"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {Object.keys(simFlowCtx).length > 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                  <h3 className="text-[13px] font-bold">Session Variables (flowCtx)</h3>
+                  <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {Object.entries(simFlowCtx).map(([k, v]) => (
+                      <div key={k} className="rounded bg-slate-50 px-2.5 py-1.5 text-[11px] dark:bg-zinc-950">
+                        <span className="font-mono text-slate-500">{`{{${k}}}`}:</span>{" "}
+                        <strong className="break-all">{String(v)}</strong>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Create Flow Modal */}
-      {showCreateFlowModal && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-          <div className="w-full max-w-lg rounded-lg border border-[#eaeaea] bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#eaeaea] pb-3">
-              <h3 className="text-[14px] font-semibold text-[#171717]">
-                Create Automated Workflow
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowCreateFlowModal(false)}
-                className="rounded-md p-1 text-[#71717a] hover:bg-[#f4f4f5]"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateNewFlow} className="mt-4 space-y-3.5">
-              {createFlowError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-800">{createFlowError}</div>}
-              <div>
-                <label className="block text-[11.5px] font-medium text-[#171717]">
-                  Starting Blueprint
-                </label>
-                <div className="mt-1.5 space-y-1.5 max-h-48 overflow-y-auto">
-                  <div
-                    onClick={() => {
-                      setPresetIndex(null);
-                      setNewFlowName("General Inbound & Routing Flow");
-                      setNewFlowDesc("General purpose customer welcome and routing flow");
-                      setNewFlowKeyword("START");
-                    }}
-                    className={`cursor-pointer rounded-md border p-2.5 transition ${
-                      presetIndex === null
-                        ? "border-[#171717] bg-[#fafafa]"
-                        : "border-[#eaeaea] bg-white hover:bg-[#fafafa]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-semibold text-[#171717]">
-                        Blank Flow (Start from Scratch)
-                      </span>
-                      <span className="text-[10.5px] text-[#71717a]">2 steps</span>
-                    </div>
-                  </div>
-
-                  {PRESET_WORKFLOWS.map((tmpl, idx) => ({ tmpl, idx }))
-                    .sort((left, right) => Number(right.tmpl.name.includes("(Recommended)")) - Number(left.tmpl.name.includes("(Recommended)")))
-                    .map(({ tmpl, idx }) => (
-                    <div
-                      key={idx}
-                      onClick={() => {
-                        setPresetIndex(idx);
-                        setNewFlowName(tmpl.name.replace(" (Recommended)", ""));
-                        setNewFlowDesc(tmpl.description);
-                        setNewFlowKeyword(tmpl.triggerKeyword);
-                      }}
-                      className={`cursor-pointer rounded-md border p-2.5 transition ${
-                        presetIndex === idx
-                          ? "border-[#171717] bg-[#fafafa]"
-                          : "border-[#eaeaea] bg-white hover:bg-[#fafafa]"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-[12px] font-semibold text-[#171717]">
-                            {tmpl.name.replace(" (Recommended)", "")}
-                          </span>
-                          {tmpl.name.includes("(Recommended)") && <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[9px] font-bold text-emerald-700">Recommended</span>}
-                        </div>
-                        <span className="shrink-0 text-[10.5px] text-[#71717a]">
-                          {tmpl.nodes.length} steps
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-[#71717a] line-clamp-1">
-                        {tmpl.description}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11.5px] font-medium text-[#171717]">
-                  Workflow Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newFlowName}
-                  onChange={(e) => setNewFlowName(e.target.value)}
-                  placeholder="e.g. Clinic Appointment Flow"
-                  className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+      {/* TAB 3: Triggers, Connected Line, Store Binding & Webhooks */}
+      {studioTab === "settings" && (
+        <div className="wa-secondary-scroll">
+          <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 md:grid-cols-2">
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              <h3 className="text-[15px] font-bold">Trigger & Line Configuration</h3>
+              <div className="wa-field">
+                <label htmlFor="wa-set-desc">Flow Description</label>
+                <textarea
+                  id="wa-set-desc"
+                  rows={2}
+                  value={description}
+                  onChange={(e) => { setDescription(e.target.value); setDirty(true); }}
                 />
               </div>
-
-              <div>
-                <label className="block text-[11.5px] font-medium text-[#171717]">
-                  Trigger Keyword
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newFlowKeyword}
-                  onChange={(e) => setNewFlowKeyword(e.target.value.toUpperCase())}
-                  placeholder="e.g. BOOK, START, HELP"
-                  className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12.5px] uppercase text-[#171717] focus:border-[#171717] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="new-flow-phone-number" className="block text-[11.5px] font-medium text-[#171717]">
-                  Connect to WhatsApp Number
-                </label>
+              <div className="wa-field">
+                <label htmlFor="wa-set-trig-type">Trigger Mode</label>
                 <select
-                  id="new-flow-phone-number"
-                  value={newFlowPhoneNumberId}
-                  onChange={(event) => setNewFlowPhoneNumberId(event.target.value)}
-                  className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12px] text-[#171717]"
+                  id="wa-set-trig-type"
+                  value={triggerType}
+                  onChange={(e) => { setTriggerType(e.target.value as WhatsAppFlowTriggerType); setDirty(true); }}
                 >
-                  <option value="">All connected numbers</option>
-                  {accounts.map((account) => (
-                    <option key={account.phoneNumberId} value={account.phoneNumberId}>
-                      {(account.label || account.verifiedName || "WhatsApp") + " · " + account.displayPhoneNumber}
-                      {account.isPrimary ? " (Primary)" : ""}
+                  <option value="keyword">Inbound Keyword Match</option>
+                  <option value="ctwa_ad">📣 Click-to-WhatsApp Meta Ad Referral</option>
+                  <option value="any_message">Any Inbound Message</option>
+                  <option value="new_contact">First Message from New Contact</option>
+                  <option value="campaign_response">Campaign Reply</option>
+                  <option value="order_created">E-Commerce: Order Created Webhook</option>
+                  <option value="cart_abandoned">E-Commerce: Cart Abandoned Webhook</option>
+                  <option value="order_shipped">E-Commerce: Order Shipped Webhook</option>
+                  <option value="cod_confirmation">E-Commerce: COD Verification Webhook</option>
+                  <option value="order_delivered">E-Commerce: Order Delivered Webhook</option>
+                  <option value="webhook">Custom External Webhook</option>
+                </select>
+              </div>
+              <div className="wa-field">
+                <label htmlFor="wa-set-keywords">Keywords (comma-separated)</label>
+                <input
+                  id="wa-set-keywords"
+                  value={triggerKeyword}
+                  onChange={(e) => { setTriggerKeyword(e.target.value); setDirty(true); }}
+                  placeholder="shop, track, order, hi"
+                />
+              </div>
+              <div className="wa-field">
+                <label htmlFor="wa-set-line">Assigned WhatsApp Business Number</label>
+                <select
+                  id="wa-set-line"
+                  value={phoneNumberId}
+                  onChange={(e) => { setPhoneNumberId(e.target.value); setDirty(true); }}
+                >
+                  <option value="">All Connected WhatsApp Numbers</option>
+                  {accounts.map((acc) => (
+                    <option key={acc.accountId} value={acc.phoneNumberId || acc.accountId}>
+                      {acc.displayPhoneNumber} ({acc.verifiedName || acc.label || "WABA"})
                     </option>
                   ))}
                 </select>
-                <p className="mt-1 text-[10.5px] text-[#71717a]">
-                  Incoming messages on this number will trigger this flow.
+              </div>
+              <div className="wa-field">
+                <label htmlFor="wa-set-ecom">Default E-Commerce Store</label>
+                <select
+                  id="wa-set-ecom"
+                  value={ecommerceStoreProvider}
+                  onChange={(e) => { setEcommerceStoreProvider(e.target.value); setDirty(true); }}
+                >
+                  <option value="">Auto-detect primary store</option>
+                  {stores.map((s) => (
+                    <option key={s.provider} value={s.provider}>
+                      {s.platformLabel} {s.connected ? `(${s.storeName})` : "(not connected yet)"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+              <h3 className="text-[15px] font-bold">E-Commerce Inbound Webhook Endpoint</h3>
+              <p className="text-[12px] text-slate-500 dark:text-zinc-400">
+                Paste this URL into Shopify Webhooks, WooCommerce Webhooks, Shiprocket, or Zapier/Make to trigger this WhatsApp Flow automatically on store events.
+              </p>
+              <div className="wa-field">
+                <label htmlFor="wa-set-wh-url">Signed Webhook URL (POST JSON)</label>
+                <input
+                  id="wa-set-wh-url"
+                  readOnly
+                  value={webhookEndpoint || "Save flow first to generate signed webhook URL."}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={!webhookEndpoint} onClick={() => void copyWebhookUrl()} className="wa-top-btn">
+                  Copy Webhook URL
+                </button>
+                <button type="button" disabled={!activeFlowId || busy} onClick={() => void handleRotateSecret()} className="wa-top-btn">
+                  Rotate Secret
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEcomDialogState({ open: true, provider: "shopify" })}
+                  className="wa-top-btn wa-top-btn-ecom"
+                >
+                  Open E-Commerce Hub
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
+                <strong className="block text-slate-700 dark:text-zinc-200">
+                  Accepted Payload Variables ({templates.length} approved WABA templates synced)
+                </strong>
+                <p className="mt-1 font-mono text-[10.5px] text-slate-600 dark:text-zinc-400">
+                  {`{"phone":"+919876543210","customer_name":"Alex","order_number":"#1001","fulfillment_status":"shipped","tracking_url":"https://...","cart_url":"https://...","coupon_code":"SAVE10"}`}
                 </p>
               </div>
 
-              <div className="flex justify-end gap-2 border-t border-[#eaeaea] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateFlowModal(false)}
-                  className="h-8 rounded-md border border-[#eaeaea] bg-white px-3.5 text-[12px] font-medium text-[#52525b]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="h-8 rounded-md bg-[#171717] px-4 text-[12px] font-medium text-white hover:bg-black disabled:opacity-50"
-                >
-                  {isSaving ? "Creating..." : "Create Workflow"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Test Flow on Phone Modal */}
-      {showTestPhoneModal && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg border border-[#eaeaea] bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#eaeaea] pb-3">
-              <h3 className="text-[14px] font-semibold text-[#171717]">Send a Preview Message</h3>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowTestPhoneModal(false);
-                  setTestNotice(null);
-                }}
-                className="rounded-md p-1 text-[#71717a] hover:bg-[#f4f4f5]"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleTestFlowOnPhone} className="mt-3.5 space-y-3.5">
-              <p className="text-[12px] text-[#52525b]">
-                Sends a sample of the first message for{" "}
-                <span className="font-semibold text-[#171717]">{selectedFlow?.name}</span> to your
-                phone. This preview does not run the workflow; to test it, send the trigger keyword
-                from WhatsApp to the connected business number.
-              </p>
-
-              {testNotice && (
-                <div className="rounded-md border border-[#eaeaea] bg-[#fafafa] p-2.5 text-[12px] text-[#171717]">
-                  {testNotice.msg}
+              {activeFlowRecord && (
+                <div className="flex items-center justify-between border-t border-slate-100 pt-4 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => void handleDuplicateFlow(activeFlowRecord._id)}
+                    className="wa-top-btn"
+                  >
+                    Duplicate Flow
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteFlow(activeFlowRecord)}
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[12px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-400"
+                  >
+                    Delete Flow
+                  </button>
                 </div>
               )}
-
-              <div>
-                <label className="block text-[11.5px] font-medium text-[#171717]">
-                  Mobile Number (with country code)
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={testPhone}
-                  onChange={(e) => setTestPhone(e.target.value)}
-                  placeholder="+91 98765 43210"
-                  className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 border-t border-[#eaeaea] pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowTestPhoneModal(false)}
-                  className="h-8 rounded-md border border-[#eaeaea] bg-white px-3.5 text-[12px] font-medium text-[#52525b]"
-                >
-                  Close
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="h-8 rounded-md bg-[#171717] px-4 text-[12px] font-medium text-white hover:bg-black disabled:opacity-50"
-                >
-                  {isSaving ? "Sending..." : "Send Preview"}
-                </button>
-              </div>
-            </form>
+            </div>
           </div>
+
+          <WhatsAppFlowGrowthTools
+            key={activeFlowId}
+            activeFlowId={activeFlowId}
+            flowName={name}
+            triggerKeyword={triggerKeyword}
+            triggerType={triggerType}
+            accounts={accounts}
+            selectedPhoneNumberId={phoneNumberId}
+            stores={stores}
+            preferredProvider={ecommerceStoreProvider}
+            defaultPublicWebhookUrl={resolvedWebhookBase}
+            onNotice={setNotice}
+            onError={setError}
+          />
         </div>
       )}
+
+      <CreateWhatsAppFlowDialog
+        open={showCreateDialog}
+        busy={busy}
+        connectedStores={stores}
+        onClose={() => setShowCreateDialog(false)}
+        onGenerateWithAi={(p, s) => handleGenerateWithAi(p, s, true)}
+        onCreateFromBlueprint={handleCreateFromBlueprint}
+        onCreateBlank={handleCreateBlank}
+      />
+
+      <EcommerceStoreHubDialog
+        open={ecomDialogState.open}
+        initialProvider={ecomDialogState.provider}
+        stores={stores}
+        onClose={() => setEcomDialogState((prev) => ({ ...prev, open: false }))}
+        onStoresChanged={setStores}
+      />
+
+      <LivePhoneTestDialog
+        open={showLiveTestDialog}
+        flowName={name}
+        triggerKeyword={triggerKeyword}
+        accounts={accounts}
+        webhookBaseUrl={resolvedWebhookBase}
+        flowId={activeFlowId}
+        webhookSecret={activeFlowRecord?.webhookSecret}
+        onClose={() => setShowLiveTestDialog(false)}
+        onSuccess={(msg) => setNotice(msg)}
+      />
     </div>
   );
 }

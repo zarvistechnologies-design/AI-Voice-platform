@@ -175,21 +175,84 @@ export type WhatsAppFormSubmission = {
   submittedAt: string;
 };
 
+export type WhatsAppFlowListSection = {
+  title: string;
+  rows: Array<{ id: string; title: string; description?: string }>;
+};
+
+export type WhatsAppFlowApiMapping = {
+  jsonPath: string;
+  variableName: string;
+};
+
 export type WhatsAppFlowNode = {
   id: string;
-  type: "trigger" | "message" | "form" | "condition" | "action";
+  type: "trigger" | "message" | "form" | "condition" | "action" | "delay" | "api_request";
   title: string;
   description: string;
+  x?: number;
+  y?: number;
   mediaType?: "image" | "document";
   mediaUrl?: string;
   buttons?: string[];
-  conditionMode?: "reply" | "case_status" | "case_priority";
+  messageMode?: "text" | "buttons" | "list" | "cta_url" | "template" | "catalog";
+  headerText?: string;
+  footerText?: string;
+  listButtonText?: string;
+  listSections?: WhatsAppFlowListSection[];
+  ctaLabel?: string;
+  ctaUrl?: string;
+  templateName?: string;
+  templateLanguage?: string;
+  templateVariables?: string;
+  catalogId?: string;
+  productRetailerIds?: string;
+  triggerAdId?: string;
+  captureField?: string;
+  validationType?: "none" | "email" | "number" | "phone" | "date" | "regex";
+  validationPattern?: string;
+  validationErrorPrompt?: string;
+  delayValue?: number;
+  delayUnit?: "minutes" | "hours" | "days";
+  cancelOnReply?: boolean;
+  apiMethod?: "GET" | "POST" | "PUT";
+  apiHeadersJson?: string;
+  apiBodyTemplate?: string;
+  responseMappings?: WhatsAppFlowApiMapping[];
+  compareVariable?: string;
+  conditionMode?: "reply" | "case_status" | "case_priority" | "order_status" | "tag" | "api_status" | "variable";
   caseAction?: "create" | "lookup" | "update_status" | "escalate";
   caseSlaMinutes?: number;
   caseSubject?: string;
   caseCategory?: string;
   casePriority?: "low" | "medium" | "high" | "urgent";
   caseStatus?: "open" | "in_progress" | "resolved";
+  actionKind?:
+  | "message_only"
+  | "ecommerce_catalog"
+  | "ecommerce_order_lookup"
+  | "ecommerce_cart_recovery"
+  | "ecommerce_cod_confirm"
+  | "razorpay"
+  | "calendar"
+  | "crm"
+  | "slack"
+  | "voice_call"
+  | "support_case"
+  | "tag_contact"
+  | "webhook"
+  | "api_request"
+  | "handover";
+  ecommerceProvider?: "auto" | "shopify" | "woocommerce" | "custom_ecommerce";
+  ecommerceQuery?: string;
+  ecommerceLimit?: number;
+  ecommerceDiscountCode?: string;
+  paymentAmount?: number;
+  paymentCurrency?: string;
+  paymentDescription?: string;
+  tagValue?: string;
+  webhookUrl?: string;
+  crmStage?: string;
 };
 
 export type WhatsAppFlowEdge = {
@@ -216,19 +279,126 @@ export type WhatsAppSupportCase = {
   updatedAt: string;
 };
 
+export type WhatsAppFlowTriggerType =
+  | "keyword"
+  | "any_message"
+  | "new_contact"
+  | "campaign_response"
+  | "manual"
+  | "webhook"
+  | "ctwa_ad"
+  | "order_created"
+  | "cart_abandoned"
+  | "order_shipped"
+  | "cod_confirmation"
+  | "order_delivered";
+
+export type WhatsAppFlowNodeStat = {
+  entered?: number;
+  completed?: number;
+};
+
 export type WhatsAppFlow = {
   _id: string;
   name: string;
   description?: string;
-  triggerType: "keyword" | "new_contact" | "campaign_response" | "manual";
+  triggerType: WhatsAppFlowTriggerType;
   triggerKeyword?: string;
   /** Connected WhatsApp phone number for this flow; empty means all lines. */
   phoneNumberId?: string;
+  ecommerceStoreProvider?: string;
+  webhookSecret?: string;
+  settings?: Record<string, unknown>;
+  nodeStats?: Record<string, WhatsAppFlowNodeStat>;
   status: "active" | "draft" | "paused";
   nodes: WhatsAppFlowNode[];
   edges: WhatsAppFlowEdge[];
   executionCount: number;
   createdAt: string;
+};
+
+export type EcommerceProvider = "shopify" | "woocommerce" | "custom_ecommerce";
+
+export type EcommerceStoreSummary = {
+  provider: EcommerceProvider;
+  connected: boolean;
+  storeName: string;
+  storeUrl: string;
+  platformLabel: string;
+  authMode: string;
+  platformConfigured: boolean;
+  lastVerifiedAt: string | null;
+};
+
+export type NormalizedEcommerceProduct = {
+  id: string;
+  title: string;
+  price: string;
+  currency: string;
+  status: string;
+  url: string;
+  imageUrl?: string;
+  inStock?: boolean;
+};
+
+export type NormalizedEcommerceOrder = {
+  id: string;
+  orderNumber: string;
+  createdAt: string;
+  financialStatus: string;
+  fulfillmentStatus: string;
+  total: string;
+  currency: string;
+  customerName?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  itemsSummary?: string;
+};
+
+export type EcommerceStorePreview = {
+  provider: EcommerceProvider;
+  storeName: string;
+  storeUrl: string;
+  products: NormalizedEcommerceProduct[];
+  orders: NormalizedEcommerceOrder[];
+};
+
+export type WhatsAppFlowTraceStep = {
+  nodeId: string;
+  nodeType: string;
+  title: string;
+  detail: string;
+  mode: "live_store" | "simulated" | "logic";
+};
+
+export type WhatsAppFlowSimulationResult = {
+  replySegments: string[];
+  replyText: string;
+  buttons: Array<{ id: string; title: string }>;
+  listButtonText?: string;
+  listSections?: WhatsAppFlowListSection[];
+  ctaButton?: { label: string; url: string } | null;
+  templatePreview?: { name: string; language: string; variables: string[] } | null;
+  awaitingDelayLabel?: string;
+  media: { type: "image" | "document"; url: string } | null;
+  awaitingNodeId: string;
+  awaitingNodeTitle: string;
+  awaitingNodeType: string;
+  flowCtx: Record<string, string>;
+  switchToHuman: boolean;
+  traceSteps: WhatsAppFlowTraceStep[];
+  completed: boolean;
+};
+
+export type WhatsAppFlowAiDraft = {
+  name: string;
+  description: string;
+  triggerType: WhatsAppFlowTriggerType;
+  triggerKeyword: string;
+  ecommerceStoreProvider: string;
+  nodes: WhatsAppFlowNode[];
+  edges: WhatsAppFlowEdge[];
+  source: "openai" | "gemini" | "blueprint";
 };
 
 export type WhatsAppAccountItem = {
@@ -568,13 +738,90 @@ export const whatsappApi = {
   getFormSubmissions: (formId: string) => req<{ ok: boolean; submissions: WhatsAppFormSubmission[] }>(`/api/whatsapp/forms/${formId}/submissions`),
 
   // Flow Maker
-  listFlows: () => req<{ ok: boolean; flows: WhatsAppFlow[] }>("/api/whatsapp/flows"),
+  listFlows: () => req<{ ok: boolean; flows: WhatsAppFlow[]; publicWebhookBaseUrl?: string }>("/api/whatsapp/flows"),
   saveFlow: (data: Partial<WhatsAppFlow>) => req<{ ok: boolean; flow: WhatsAppFlow }>("/api/whatsapp/flows", {
     method: "POST",
     body: JSON.stringify(data),
   }),
+  generateFlowDraft: (data: { prompt: string; preferredStore?: string }) =>
+    req<{ ok: boolean; draft: WhatsAppFlowAiDraft }>("/api/whatsapp/flows/ai-draft", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  simulateFlow: (data: {
+    flowId?: string;
+    flow?: Partial<WhatsAppFlow>;
+    messageText: string;
+    contactName?: string;
+    contactPhone?: string;
+    awaitingNodeId?: string;
+    fastForwardDelay?: boolean;
+    flowCtx?: Record<string, string>;
+  }) =>
+    req<{ ok: boolean; simulation: WhatsAppFlowSimulationResult }>("/api/whatsapp/flows/simulate", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  testFlowApiNode: (data: { node: WhatsAppFlowNode; sampleCtx?: Record<string, string> }) =>
+    req<{
+      ok: boolean;
+      result: { ok: boolean; statusCode: number; extracted: Record<string, string>; responseJson: unknown; errorMessage?: string };
+      updatedCtx: Record<string, string>;
+    }>("/api/whatsapp/flows/test-api-step", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  registerStoreWebhooksForFlow: (id: string, data?: { provider?: string; publicBaseUrl?: string; topics?: string[] }) =>
+    req<{
+      ok: boolean;
+      webhookUrl: string;
+      registration: {
+        provider: EcommerceProvider;
+        storeName: string;
+        registered: Array<{ topic: string; id: string }>;
+        failed: Array<{ topic: string; reason: string }>;
+      };
+    }>(`/api/whatsapp/flows/${encodeURIComponent(id)}/register-store-webhooks`, {
+      method: "POST",
+      body: JSON.stringify(data || {}),
+    }),
+  duplicateFlow: (id: string) =>
+    req<{ ok: boolean; flow: WhatsAppFlow }>(`/api/whatsapp/flows/${encodeURIComponent(id)}/duplicate`, {
+      method: "POST",
+    }),
+  rotateFlowWebhookSecret: (id: string) =>
+    req<{ ok: boolean; flow: WhatsAppFlow }>(`/api/whatsapp/flows/${encodeURIComponent(id)}/rotate-secret`, {
+      method: "POST",
+    }),
   deleteFlow: (id: string) => req<{ ok: boolean }>("/api/whatsapp/flows/" + id, {
     method: "DELETE",
   }),
+
+  // E-Commerce Hub
+  listEcommerceStores: () =>
+    req<{ ok: boolean; stores: EcommerceStoreSummary[] }>("/api/whatsapp/ecommerce/stores"),
+  connectEcommerceStore: (data: {
+    provider: EcommerceProvider;
+    storeName?: string;
+    storeUrl?: string;
+    accessToken?: string;
+    consumerKey?: string;
+    consumerSecret?: string;
+    platformLabel?: string;
+    authHeaderName?: string;
+    productsEndpoint?: string;
+    ordersEndpoint?: string;
+    mode?: "api" | "webhook";
+  }) =>
+    req<{ ok: boolean; store: EcommerceStoreSummary }>("/api/whatsapp/ecommerce/stores/connect", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  previewEcommerceStore: (provider: EcommerceProvider) =>
+    req<{ ok: boolean; preview: EcommerceStorePreview }>(`/api/whatsapp/ecommerce/stores/${encodeURIComponent(provider)}/preview`),
+  disconnectEcommerceStore: (provider: EcommerceProvider) =>
+    req<{ ok: boolean; message: string }>(`/api/whatsapp/ecommerce/stores/${encodeURIComponent(provider)}`, {
+      method: "DELETE",
+    }),
 };
 
