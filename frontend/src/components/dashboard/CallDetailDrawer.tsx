@@ -242,7 +242,7 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
     call.ttsInputTokens || call.ttsOutputTokens
       ? `${localizedCount(call.ttsInputTokens)} in / ${localizedCount(call.ttsOutputTokens)} out`
       : "",
-    call.ttsAudioSeconds ? `${Math.round(call.ttsAudioSeconds)} sec audio` : "",
+    call.ttsAudioSeconds ? `${Math.round(call.ttsAudioSeconds)} sec generated audio` : "",
   ].filter(Boolean).join(" / ");
   const callErrorMessage = call.errorMessage
     ? publicVoiceMessage(call.errorMessage, "Call ended before the agent could finish.")
@@ -455,6 +455,12 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
               <div>
                 <h3 className="m-0 text-sm font-semibold text-slate-950 dark:text-white">Call cost breakdown</h3>
                 <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Provider usage plus the platform fee, prorated by seconds.</p>
+                {call.ttsAudioSeconds > 0 && (
+                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                    TTS duration is generated audio and may exceed call time when speech is interrupted.
+                    {call.ttsProvider === "murf" ? " Murf is billed by generated characters." : ""}
+                  </p>
+                )}
               </div>
               <div className="grid gap-1 text-right text-xs">
                 <span className="text-slate-500 dark:text-zinc-400">Customer total: <strong className="text-blue-700 dark:text-blue-300">{money(billing?.customerCost ?? cost?.customerCost ?? charged ?? 0, billing?.currency || cost?.currency, inrPerUsd)}</strong></span>
