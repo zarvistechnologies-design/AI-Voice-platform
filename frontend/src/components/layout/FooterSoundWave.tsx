@@ -16,7 +16,7 @@ export function FooterSoundWave({ variant = "footer" }: { variant?: "footer" | "
     let visible = false;
     let frame = 0;
     let lastFrameAt = 0;
-    const frameInterval = 1000 / 30;
+    const frameInterval = 1000 / 20;
 
     const draw = (seconds: number) => {
       if (!width || !height) return;
@@ -34,12 +34,12 @@ export function FooterSoundWave({ variant = "footer" }: { variant?: "footer" | "
       const amplitude = Math.min(height * 0.4, 105);
       // The wave is decorative. Keep the path count modest so it stays cheap
       // on lower-powered devices while preserving the same visual treatment.
-      const step = Math.max(3, width / 180);
+      const step = Math.max(4, width / 150);
       const time = seconds * 0.66;
 
       for (let layer = 0; layer < 2; layer += 1) {
-        for (let strand = 0; strand < 20; strand += 1) {
-          const offset = (strand - 9.5) / 9.5;
+        for (let strand = 0; strand < 12; strand += 1) {
+          const offset = (strand - 5.5) / 5.5;
           context.beginPath();
           context.lineWidth = strand % 9 === 0 ? 1.1 : 0.7;
           context.globalAlpha = strand % 9 === 0 ? 0.42 : 0.19;

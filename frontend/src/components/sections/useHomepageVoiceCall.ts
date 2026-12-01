@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Room, RoomEvent, Track } from "livekit-client";
+import type { Room } from "livekit-client";
 
 import { websiteVoiceAgent } from "@/config/websiteVoiceAgent";
 import { API_URL } from "@/lib/apiBase";
@@ -96,8 +96,12 @@ export function useHomepageVoiceCall() {
     setStatus(`Connecting to agent in ${preferredLanguage}…`);
 
     try {
+      // LiveKit is only needed after a visitor starts the demo. Loading it on
+      // demand keeps the large realtime audio client out of the homepage's
+      // initial JavaScript work.
+      const { Room: LiveKitRoom, RoomEvent, Track } = await import("livekit-client");
       if (!mountedRef.current || sessionId !== callCounterRef.current) return;
-      const room = new Room({
+      const room = new LiveKitRoom({
         adaptiveStream: true,
         dynacast: true,
         audioCaptureDefaults: {

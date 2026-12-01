@@ -49,7 +49,7 @@ function LiveWaveCoreCanvas() {
     let startTime = performance.now();
     let visible = false;
     let lastFrameAt = 0;
-    const frameInterval = 1000 / 30;
+    const frameInterval = 1000 / 20;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const size = 280;
@@ -57,8 +57,8 @@ function LiveWaveCoreCanvas() {
     canvas.height = size * dpr;
     ctx.scale(dpr, dpr);
 
-    const lineCount = 26;
-    const steps = 96;
+    const lineCount = 18;
+    const steps = 72;
     const padX = 24;
     const spanX = size - padX * 2;
     const centerY = size * 0.5;
