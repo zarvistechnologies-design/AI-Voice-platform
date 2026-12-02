@@ -556,6 +556,7 @@ html:not([data-brand-source="white_label"]):is([data-dashboard-theme="dark"], .d
 .site-announcement-text strong {
   font-weight: 700;
   color: #1d4ed8;
+  margin-right: 4px;
 }
 
 @media (max-width: 640px) {
