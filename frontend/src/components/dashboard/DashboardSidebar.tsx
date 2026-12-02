@@ -21,6 +21,7 @@ type SidebarItem = {
   | "analytics"
   | "knowledge"
   | "logs"
+  | "lead-analyzer"
   | "billing"
   | "integrations"
   | "developers"
@@ -50,6 +51,7 @@ const sidebarGroups: { label: string; items: SidebarItem[] }[] = [
         icon: "knowledge",
       },
       { label: "Call Logs", href: "/dashboard/calls", icon: "logs" },
+      { label: "Lead Analyzer", href: "/dashboard/lead-analyzer", icon: "lead-analyzer" },
     ],
   },
   {
@@ -179,6 +181,15 @@ function SidebarIcon({ icon }: { icon: SidebarIconName }) {
       <svg className={iconClass} viewBox="0 0 24 24" aria-hidden="true">
         <path d="M7 6h11M7 12h11M7 18h7" />
         <path d="M4 6h.01M4 12h.01M4 18h.01" />
+      </svg>
+    );
+  }
+
+  if (icon === "lead-analyzer") {
+    return (
+      <svg className={iconClass} viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2.75c2.2 2.7 4.75 5.1 4.75 8.5a4.75 4.75 0 1 1-9.5 0c0-1.95.85-3.65 2.05-5.15.2 1.2.85 2 1.7 2.4-.2-2.1.3-3.95 1-5.75Z" />
+        <path d="M4 20h16" />
       </svg>
     );
   }
