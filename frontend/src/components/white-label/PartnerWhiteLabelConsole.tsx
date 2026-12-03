@@ -1544,6 +1544,30 @@ export function PartnerWhiteLabelConsole() {
           </div>
         </Card>
 
+        <Card>
+          <SectionTitle
+            title="Customer usage settlement"
+            description="Shows whether customer call costs are settled from your prepaid partner wallet or on your monthly platform invoice (managed by platform admin)."
+            action={
+              <Status
+                value={overview.account.contract.usageBillingMode === "invoice" ? "Monthly invoice" : "Prepaid wallet"}
+              />
+            }
+          />
+          <div className="p-5 text-xs leading-5 text-[#647771]">
+            <strong className="block text-sm text-[#1d342e]">
+              {overview.account.contract.usageBillingMode === "invoice"
+                ? "Monthly usage invoice"
+                : "Per-call prepaid wallet settlement"}
+            </strong>
+            <span>
+              {overview.account.contract.usageBillingMode === "invoice"
+                ? "Call usage is collected on your monthly partner invoice. Contact platform support to change your billing settlement mode."
+                : "Actual call wholesale costs are deducted from your partner organization wallet as calls settle. Top up your organization wallet before customer calls run; contract fees and minimum commitment remain on the invoice."}
+            </span>
+          </div>
+        </Card>
+
         {billing ? <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
           <Card>
             <SectionTitle title="Partner platform invoice" description="Pay your platform contract securely. The backend and webhook verify the Razorpay signature and exact amount." action={<Status value={billing.currentInvoice.status} />} />

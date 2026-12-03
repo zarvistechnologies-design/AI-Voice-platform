@@ -36,6 +36,7 @@ export type WhiteLabelAccount = {
   contract: {
     currency: "USD" | "INR";
     billingInterval: "month" | "year";
+    usageBillingMode?: "invoice" | "wallet";
     platformFeeMinor: number;
     minimumCommitmentMinor: number;
     includedCredits: number;
