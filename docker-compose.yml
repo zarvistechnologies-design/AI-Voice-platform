@@ -16,6 +16,9 @@ services:
   # Clone AI-Voice-platform-backend into ./backend before running Compose.
   backend:
     build: ./backend
+    # Run the API only. The dedicated agent service below owns LiveKit workers;
+    # coupling it to the API makes an agent child-process failure restart both.
+    command: ["node", "dist/server.js"]
     restart: unless-stopped
     env_file:
       - ./backend/.env

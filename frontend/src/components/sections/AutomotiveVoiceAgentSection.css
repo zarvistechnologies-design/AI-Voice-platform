@@ -953,14 +953,14 @@
 
 @media (max-width: 640px) {
   .auto-stage-scaler {
-    overflow-x: auto;
-    justify-content: flex-start;
-    padding-bottom: 20px;
+    overflow: hidden;
+    justify-content: center;
+    padding-bottom: 0;
   }
 
   .auto-unified-stage {
-    transform: scale(0.68);
-    transform-origin: top left;
-    margin-bottom: calc((1 - 0.68) * -560px);
+    transform: scale(calc((100vw - 24px) / 960));
+    transform-origin: top center;
+    margin-bottom: calc((1 - ((100vw - 24px) / 960)) * -560px);
   }
 }

@@ -1,36 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import "./ConversationInsightsSection.css";
-
-const tooltipLightStyle = {
-  background: "#ffffff",
-  border: "1px solid #e2e8f0",
-  borderRadius: 8,
-  boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
-  color: "#0f172a",
-  fontSize: 12,
-};
-
-const tooltipDarkStyle = {
-  background: "#18181b",
-  border: "1px solid #27272a",
-  borderRadius: 8,
-  boxShadow: "0 8px 24px rgba(0,0,0,0.6)",
-  color: "#ffffff",
-  fontSize: 12,
-};
 
 const calls = [
   {
@@ -112,6 +83,117 @@ const hourlyDistributionData = [
   { hour: "21:00", calls: 2 },
 ];
 
+type ChartProps = { dark: boolean; compact?: boolean };
+
+function VolumeTrendChart({ dark, compact = false }: ChartProps) {
+  const width = 600;
+  const height = 260;
+  const left = 42;
+  const right = 590;
+  const top = 14;
+  const bottom = 222;
+  const xAt = (index: number) => left + (right - left) * index / (volumeTrendData.length - 1);
+  const yAt = (value: number) => bottom - value / 260 * (bottom - top);
+  const pointsFor = (key: "totalCalls" | "completed") => volumeTrendData
+    .map((item, index) => [xAt(index), yAt(item[key])] as const);
+  const linePath = (key: "totalCalls" | "completed") => pointsFor(key)
+    .map(([x, y], index) => `${index === 0 ? "M" : "L"} ${x} ${y}`)
+    .join(" ");
+  const areaPath = (key: "totalCalls" | "completed") => {
+    const points = pointsFor(key);
+    return `M ${left} ${bottom} ${points.map(([x, y]) => `L ${x} ${y}`).join(" ")} L ${right} ${bottom} Z`;
+  };
+  const gradientSuffix = compact ? "embedded" : "panel";
+  const axisColor = dark ? "#71717a" : "#64748b";
+  const gridColor = dark ? "#27272a" : "#f1f5f9";
+  const yTicks = [0, 65, 130, 195, 260];
+  const xTicks = [0, 3, 6, 9, 12];
+
+  return (
+    <svg
+      aria-label="Call volume and completed calls over time"
+      role="img"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      style={{ width: "100%", height: compact ? 130 : 260 }}
+    >
+      <defs>
+        <linearGradient id={`totalCallsAreaGrad-${gradientSuffix}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#00b987" stopOpacity={dark ? 0.25 : 0.2} />
+          <stop offset="100%" stopColor="#00b987" stopOpacity={0.01} />
+        </linearGradient>
+        <linearGradient id={`completedAreaGrad-${gradientSuffix}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#6262ff" stopOpacity={dark ? 0.3 : 0.18} />
+          <stop offset="100%" stopColor="#6262ff" stopOpacity={0.02} />
+        </linearGradient>
+      </defs>
+      {yTicks.map((tick) => {
+        const y = yAt(tick);
+        return (
+          <g key={tick}>
+            <line x1={left} x2={right} y1={y} y2={y} stroke={gridColor} strokeDasharray="3 3" />
+            <text x={left - 7} y={y + 3} textAnchor="end" fill={axisColor} fontSize={compact ? 10 : 11}>{tick}</text>
+          </g>
+        );
+      })}
+      <path d={areaPath("totalCalls")} fill={`url(#totalCallsAreaGrad-${gradientSuffix})`} />
+      <path d={areaPath("completed")} fill={`url(#completedAreaGrad-${gradientSuffix})`} />
+      <path d={linePath("totalCalls")} fill="none" stroke="#00b987" strokeWidth="2" />
+      <path d={linePath("completed")} fill="none" stroke="#6262ff" strokeWidth="2" />
+      {xTicks.map((index) => (
+        <text key={index} x={xAt(index)} y={height - 8} textAnchor="middle" fill={axisColor} fontSize={compact ? 9 : 10}>
+          {volumeTrendData[index].date}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
+function HourlyDistributionChart({ dark, compact = false }: ChartProps) {
+  const width = 600;
+  const height = 260;
+  const left = 42;
+  const right = 590;
+  const top = 14;
+  const bottom = 222;
+  const axisColor = dark ? "#71717a" : "#64748b";
+  const gridColor = dark ? "#27272a" : "#f1f5f9";
+  const yAt = (value: number) => bottom - value / 8 * (bottom - top);
+  const slotWidth = (right - left) / hourlyDistributionData.length;
+  const barWidth = slotWidth * 0.52;
+  const xTicks = [0, 3, 6, 9, 10];
+
+  return (
+    <svg
+      aria-label="Call volume by hour"
+      role="img"
+      viewBox={`0 0 ${width} ${height}`}
+      preserveAspectRatio="none"
+      style={{ width: "100%", height: compact ? 130 : 260 }}
+    >
+      {[0, 2, 4, 6, 8].map((tick) => {
+        const y = yAt(tick);
+        return (
+          <g key={tick}>
+            <line x1={left} x2={right} y1={y} y2={y} stroke={gridColor} strokeDasharray="3 3" />
+            <text x={left - 7} y={y + 3} textAnchor="end" fill={axisColor} fontSize={compact ? 10 : 11}>{tick}</text>
+          </g>
+        );
+      })}
+      {hourlyDistributionData.map((item, index) => {
+        const barHeight = bottom - yAt(item.calls);
+        const x = left + index * slotWidth + (slotWidth - barWidth) / 2;
+        return <rect key={item.hour} x={x} y={yAt(item.calls)} width={barWidth} height={barHeight} rx="3" fill="#6262ff" />;
+      })}
+      {xTicks.map((index) => (
+        <text key={index} x={left + index * slotWidth + slotWidth / 2} y={height - 8} textAnchor="middle" fill={axisColor} fontSize={compact ? 9 : 10}>
+          {hourlyDistributionData[index].hour}
+        </text>
+      ))}
+    </svg>
+  );
+}
+
 function TrendHeatmap() {
   return (
     <div className="conversation-insights-heatmap" role="table" aria-label="Example daily scores for relevance, obedience, and latency over the last seven days">
@@ -134,11 +216,9 @@ function TrendHeatmap() {
 export function ConversationInsightsSection() {
   const [activeCall, setActiveCall] = useState(2);
   const [viewTab, setViewTab] = useState<"inspection" | "charts">("inspection");
-  const [mounted, setMounted] = useState(false);
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     const checkDark = () => {
       const html = document.documentElement;
       setIsDark(html.classList.contains("dark") || html.getAttribute("data-dashboard-theme") === "dark");
@@ -150,9 +230,6 @@ export function ConversationInsightsSection() {
   }, []);
 
   const call = calls[activeCall];
-  const activeTooltip = isDark ? tooltipDarkStyle : tooltipLightStyle;
-  const gridStroke = isDark ? "#27272a" : "#f1f5f9";
-  const axisColor = isDark ? "#71717a" : "#64748b";
 
   return (
     <section className="conversation-insights" aria-labelledby="conversation-insights-title">
@@ -361,67 +438,16 @@ export function ConversationInsightsSection() {
                   ))}
                 </div>
 
-                {/* Embedded Line Graph & Bar Chart Inside This Box (Maintains shape & size) */}
+                {/* Static SVGs avoid loading a charting library for marketing art. */}
                 <div className="ci-embedded-charts-row">
-                  {/* Line / Area Graph */}
                   <div className="ci-embedded-chart-card">
                     <div className="ci-embedded-chart-head">
                       <strong>Call Volume Trend</strong>
                       <span className="ci-chart-badge ci-badge-area">AREA CHART</span>
                     </div>
-
                     <div className="ci-embedded-chart-canvas">
-                      {mounted && (
-                        <ResponsiveContainer width="100%" height={130}>
-                          <AreaChart data={volumeTrendData} margin={{ top: 8, right: 10, left: -24, bottom: 0 }}>
-                            <defs>
-                              <linearGradient id="embTotalCallsGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#00b987" stopOpacity={isDark ? 0.3 : 0.22} />
-                                <stop offset="100%" stopColor="#00b987" stopOpacity={0.01} />
-                              </linearGradient>
-                              <linearGradient id="embCompletedGrad" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stopColor="#6262ff" stopOpacity={isDark ? 0.35 : 0.22} />
-                                <stop offset="100%" stopColor="#6262ff" stopOpacity={0.02} />
-                              </linearGradient>
-                            </defs>
-                            <CartesianGrid stroke={gridStroke} vertical={false} strokeDasharray="3 3" />
-                            <XAxis
-                              dataKey="date"
-                              tick={{ fill: axisColor, fontSize: 10 }}
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <YAxis
-                              ticks={[0, 65, 130, 195, 260]}
-                              domain={[0, 260]}
-                              tick={{ fill: axisColor, fontSize: 10 }}
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <Tooltip contentStyle={activeTooltip} />
-                            <Area
-                              type="monotone"
-                              dataKey="totalCalls"
-                              name="Total Calls"
-                              stroke="#00b987"
-                              strokeWidth={2}
-                              fill="url(#embTotalCallsGrad)"
-                              isAnimationActive={false}
-                            />
-                            <Area
-                              type="monotone"
-                              dataKey="completed"
-                              name="Completed"
-                              stroke="#6262ff"
-                              strokeWidth={2}
-                              fill="url(#embCompletedGrad)"
-                              isAnimationActive={false}
-                            />
-                          </AreaChart>
-                        </ResponsiveContainer>
-                      )}
+                      <VolumeTrendChart dark={isDark} compact />
                     </div>
-
                     <div className="ci-chart-custom-legend ci-legend-compact">
                       <span className="ci-legend-item">
                         <span className="ci-legend-line ci-line-purple" />
@@ -435,43 +461,13 @@ export function ConversationInsightsSection() {
                       </span>
                     </div>
                   </div>
-
-                  {/* Column / Bar Chart */}
                   <div className="ci-embedded-chart-card">
                     <div className="ci-embedded-chart-head">
                       <strong>Hourly Distribution</strong>
                       <span className="ci-chart-badge ci-badge-column">COLUMN CHART</span>
                     </div>
-
                     <div className="ci-embedded-chart-canvas">
-                      {mounted && (
-                        <ResponsiveContainer width="100%" height={130}>
-                          <BarChart data={hourlyDistributionData} margin={{ top: 8, right: 10, left: -26, bottom: 0 }}>
-                            <CartesianGrid stroke={gridStroke} vertical={false} strokeDasharray="3 3" />
-                            <XAxis
-                              dataKey="hour"
-                              tick={{ fill: axisColor, fontSize: 10 }}
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <YAxis
-                              ticks={[0, 2, 4, 6, 8]}
-                              domain={[0, 8]}
-                              tick={{ fill: axisColor, fontSize: 10 }}
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <Tooltip contentStyle={activeTooltip} />
-                            <Bar
-                              dataKey="calls"
-                              name="Calls"
-                              fill="#6262ff"
-                              radius={[2, 2, 0, 0]}
-                              isAnimationActive={false}
-                            />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      )}
+                      <HourlyDistributionChart dark={isDark} compact />
                     </div>
                     <div className="ci-embedded-chart-foot">
                       <span>Peak: 19:00 (8 calls)</span>
@@ -494,68 +490,14 @@ export function ConversationInsightsSection() {
               </div>
             </div>
           ) : (
-            /* VIEW 2: The Two Charts Side-By-Side (Matches Image 1, styled for both light and dark theme) */
             <div className="ci-charts-panel">
               <div className="ci-charts-grid-2">
-                {/* Chart 1: Call Volume Trend (Area Chart) */}
                 <div className="ci-chart-card">
                   <div className="ci-chart-card-header">
                     <h3 className="ci-chart-card-title">Call Volume Trend</h3>
                     <span className="ci-chart-badge ci-badge-area">AREA CHART</span>
                   </div>
-
-                  <div className="ci-chart-body">
-                    {mounted && (
-                      <ResponsiveContainer width="100%" height={260}>
-                        <AreaChart data={volumeTrendData} margin={{ top: 12, right: 16, left: -15, bottom: 0 }}>
-                          <defs>
-                            <linearGradient id="totalCallsAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#00b987" stopOpacity={isDark ? 0.25 : 0.2} />
-                              <stop offset="100%" stopColor="#00b987" stopOpacity={0.01} />
-                            </linearGradient>
-                            <linearGradient id="completedAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="0%" stopColor="#6262ff" stopOpacity={isDark ? 0.3 : 0.18} />
-                              <stop offset="100%" stopColor="#6262ff" stopOpacity={0.02} />
-                            </linearGradient>
-                          </defs>
-                          <CartesianGrid stroke={gridStroke} vertical={false} strokeDasharray="3 3" />
-                          <XAxis
-                            dataKey="date"
-                            tick={{ fill: axisColor, fontSize: 11 }}
-                            tickLine={false}
-                            axisLine={false}
-                          />
-                          <YAxis
-                            ticks={[0, 65, 130, 195, 260]}
-                            domain={[0, 260]}
-                            tick={{ fill: axisColor, fontSize: 11 }}
-                            tickLine={false}
-                            axisLine={false}
-                          />
-                          <Tooltip contentStyle={activeTooltip} />
-                          <Area
-                            type="monotone"
-                            dataKey="totalCalls"
-                            name="Total Calls"
-                            stroke="#00b987"
-                            strokeWidth={2}
-                            fill="url(#totalCallsAreaGrad)"
-                            isAnimationActive={false}
-                          />
-                          <Area
-                            type="monotone"
-                            dataKey="completed"
-                            name="Completed"
-                            stroke="#6262ff"
-                            strokeWidth={2}
-                            fill="url(#completedAreaGrad)"
-                            isAnimationActive={false}
-                          />
-                        </AreaChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-
+                  <div className="ci-chart-body"><VolumeTrendChart dark={isDark} /></div>
                   <div className="ci-chart-custom-legend">
                     <span className="ci-legend-item">
                       <span className="ci-legend-line ci-line-purple" />
@@ -569,44 +511,12 @@ export function ConversationInsightsSection() {
                     </span>
                   </div>
                 </div>
-
-                {/* Chart 2: Hourly Distribution (Column Chart) */}
                 <div className="ci-chart-card">
                   <div className="ci-chart-card-header">
                     <h3 className="ci-chart-card-title">Hourly Distribution</h3>
                     <span className="ci-chart-badge ci-badge-column">COLUMN CHART</span>
                   </div>
-
-                  <div className="ci-chart-body">
-                    {mounted && (
-                      <ResponsiveContainer width="100%" height={260}>
-                        <BarChart data={hourlyDistributionData} margin={{ top: 12, right: 16, left: -20, bottom: 0 }}>
-                          <CartesianGrid stroke={gridStroke} vertical={false} strokeDasharray="3 3" />
-                          <XAxis
-                            dataKey="hour"
-                            tick={{ fill: axisColor, fontSize: 11 }}
-                            tickLine={false}
-                            axisLine={false}
-                          />
-                          <YAxis
-                            ticks={[0, 2, 4, 6, 8]}
-                            domain={[0, 8]}
-                            tick={{ fill: axisColor, fontSize: 11 }}
-                            tickLine={false}
-                            axisLine={false}
-                          />
-                          <Tooltip contentStyle={activeTooltip} />
-                          <Bar
-                            dataKey="calls"
-                            name="Calls"
-                            fill="#6262ff"
-                            radius={[3, 3, 0, 0]}
-                            isAnimationActive={false}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
+                  <div className="ci-chart-body"><HourlyDistributionChart dark={isDark} /></div>
                   <div className="ci-chart-card-foot-space" />
                 </div>
               </div>

@@ -1,0 +1,205 @@
+/* ==========================================================================
+   Lead Analyzer — Clean Vozon Dashboard Theme + Semantic Accents
+   Matches AnalyticsShell / AdvancedAnalyticsCharts surfaces (#ffffff / #fafafa / #eaeaea)
+   while preserving restrained semantic colors on charts, status pills, and modals.
+   ========================================================================== */
+
+dialog.la-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.la-modal::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgb(15 23 42 / 0.42);
+  backdrop-filter: blur(3px);
+}
+
+.dashboard-home-theme.dashboard-home-theme dialog.la-modal[open] {
+  overflow: hidden;
+  background-color: #ffffff !important;
+  border: 1px solid #eaeaea !important;
+  border-radius: 14px !important;
+  color: #171717 !important;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.16) !important;
+}
+
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme dialog.la-modal[open] {
+  background-color: #121215 !important;
+  border-color: #27272a !important;
+  color: #fafafa !important;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.5) !important;
+}
+
+/* Reference Dashboard KPI card: 1px #eaeaea border + crisp 2px colored top border */
+.dashboard-home-theme.dashboard-home-theme .la-metric-card {
+  border: 1px solid #eaeaea !important;
+  border-top: 2px solid var(--metric-accent, #2563eb) !important;
+  background-color: #fafafa !important;
+  box-shadow: none !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-metric-card[data-interactive="true"]:hover,
+.dashboard-home-theme.dashboard-home-theme .la-metric-card[data-selected="true"] {
+  background-color: #ffffff !important;
+  border-color: #d4d4d8 !important;
+  border-top: 2px solid var(--metric-accent, #2563eb) !important;
+}
+
+/* Preserve active blue segmented pill inside dashboard-home-theme */
+html:not([data-brand-source="white_label"]) .dashboard-home-theme.dashboard-home-theme .la-seg-active {
+  background-color: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+/* Spacious Top Command & Filter Card (above Analytics) — full 38px–40px readable controls */
+.dashboard-home-theme.dashboard-home-theme .la-command-card {
+  background-color: #ffffff !important;
+  border: 1px solid #e4e4e7 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.03) !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-tablist-box {
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e4e4e7 !important;
+  background-color: #f8fafc !important;
+  border-radius: 9px !important;
+  padding: 3px !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-tablist-box::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-ctrl-lg {
+  height: 38px !important;
+  min-height: 38px !important;
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+  border: 1px solid #e4e4e7 !important;
+  background-color: #ffffff !important;
+  color: #171717 !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme select.la-ctrl-lg {
+  padding-left: 0.8rem !important;
+  padding-right: 2.2rem !important;
+  background-position: right 0.7rem center !important;
+  background-size: 0.9rem 0.9rem !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-ctrl-lg:hover:not(:disabled) {
+  border-color: #cbd5e1 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme button.la-ctrl-lg:hover:not(:disabled) {
+  background-color: #f8fafc !important;
+}
+
+/* Restrained semantic pills (immune to globals.css monochrome override) */
+.dashboard-home-theme.dashboard-home-theme .la-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-pill[data-tone="hot"] {
+  background-color: #fff1f2 !important;
+  border: 1px solid #fecdd3 !important;
+  color: #be123c !important;
+  -webkit-text-fill-color: #be123c !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-pill[data-tone="warm"] {
+  background-color: #fffbeb !important;
+  border: 1px solid #fde68a !important;
+  color: #b45309 !important;
+  -webkit-text-fill-color: #b45309 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-pill[data-tone="cold"] {
+  background-color: #f0f9ff !important;
+  border: 1px solid #bae6fd !important;
+  color: #0369a1 !important;
+  -webkit-text-fill-color: #0369a1 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-pill[data-tone="pending"] {
+  background-color: #f4f4f5 !important;
+  border: 1px solid #e4e4e7 !important;
+  color: #52525b !important;
+  -webkit-text-fill-color: #52525b !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-pill[data-tone="emerald"] {
+  background-color: #ecfdf5 !important;
+  border: 1px solid #d1fae5 !important;
+  color: #0f766e !important;
+  -webkit-text-fill-color: #0f766e !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-pill[data-tone="indigo"] {
+  background-color: #eef2ff !important;
+  border: 1px solid #e0e7ff !important;
+  color: #4f46e5 !important;
+  -webkit-text-fill-color: #4f46e5 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-pill[data-tone="violet"] {
+  background-color: #f5f3ff !important;
+  border: 1px solid #ddd6fe !important;
+  color: #6d28d9 !important;
+  -webkit-text-fill-color: #6d28d9 !important;
+}
+
+/* Soft callout boxes inside insight cards & lead dossier */
+.dashboard-home-theme.dashboard-home-theme .la-soft-box[data-tone="hot"] {
+  background-color: #fff1f2 !important;
+  border: 1px solid #fecdd3 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-soft-box[data-tone="emerald"] {
+  background-color: #ecfdf5 !important;
+  border: 1px solid #a7f3d0 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-soft-box[data-tone="sky"] {
+  background-color: #f0f9ff !important;
+  border: 1px solid #bae6fd !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-soft-box[data-tone="violet"] {
+  background-color: #f5f3ff !important;
+  border: 1px solid #ddd6fe !important;
+}
+
+/* Chat transcript bubbles */
+.dashboard-home-theme.dashboard-home-theme .la-bubble-caller {
+  background-color: #ffffff !important;
+  border: 1px solid #e4e4e7 !important;
+  color: #171717 !important;
+}
+
+.dashboard-home-theme.dashboard-home-theme .la-bubble-agent {
+  background-color: #eff6ff !important;
+  border: 1px solid #dbeafe !important;
+  color: #1e293b !important;
+}

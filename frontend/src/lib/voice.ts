@@ -813,6 +813,63 @@ export type AgentRuntimeSnapshot = {
   };
 };
 
+export type LeadTemperature = "hot" | "warm" | "cold";
+
+export type LeadAnalyzerAgent = {
+  _id: string;
+  name: string;
+  status: string;
+  leadAnalyzer: {
+    enabled: boolean;
+    systemPrompt: string;
+  };
+};
+
+export type LeadAnalysisInfo = {
+  temperature: LeadTemperature | "";
+  score?: number;
+  summary: string;
+  reason: string;
+  extractedDetails: Record<string, unknown>;
+  promptSnapshot?: string;
+  status: "" | "completed" | "skipped" | "failed";
+  error?: string;
+  analyzedAt?: string;
+};
+
+export type LeadAnalyzerRow = {
+  _id: string;
+  direction: "web" | "inbound" | "outbound";
+  status: string;
+  callerNumber: string;
+  calledNumber: string;
+  durationSeconds: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  leadAnalysis: LeadAnalysisInfo | null;
+  transcript: { role: "user" | "assistant"; text: string; timestamp?: string }[];
+};
+
+export type LeadAnalyzerResponse = {
+  defaultPrompt: string;
+  agents: LeadAnalyzerAgent[];
+  selectedAgent: LeadAnalyzerAgent | null;
+  counts: {
+    total: number;
+    analyzed: number;
+    hot: number;
+    warm: number;
+    cold: number;
+    unanalyzed: number;
+  };
+  dynamicColumns: string[];
+  leads: LeadAnalyzerRow[];
+  page: number;
+  limit: number;
+  total: number;
+};
+
 export type AnalyticsOverview = {
   range: { from: string; to: string };
   summary: {
@@ -1904,4 +1961,44 @@ export const voiceApi = {
       30_000,
     );
   },
+  leadAnalyzer: (input: {
+    agentId?: string;
+    temperature?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {}) => {
+    const query = new URLSearchParams();
+    if (input.agentId) query.set("agentId", input.agentId);
+    if (input.temperature) query.set("temperature", input.temperature);
+    if (input.search) query.set("search", input.search);
+    if (input.page) query.set("page", String(input.page));
+    if (input.limit) query.set("limit", String(input.limit));
+    return request<LeadAnalyzerResponse>(`/lead-analyzer?${query.toString()}`);
+  },
+  updateLeadAnalyzerPrompt: (input: {
+    agentId: string;
+    systemPrompt: string;
+    enabled?: boolean;
+  }) =>
+    request<{ agent: LeadAnalyzerAgent }>("/lead-analyzer/prompt", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+  runLeadAnalyzer: (input: {
+    agentId: string;
+    systemPrompt?: string;
+    reanalyzeAll?: boolean;
+    callId?: string;
+    limit?: number;
+  }) =>
+    request<{
+      agentId: string;
+      analyzedCount: number;
+      failedCount: number;
+      totalMatched: number;
+    }>("/lead-analyzer/analyze", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 };
