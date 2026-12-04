@@ -678,8 +678,8 @@ function CustomerConfigForm({
             <input className={fieldClass} max={overview.account.limits.concurrentCallsPerCustomer} min="0" type="number" value={config.concurrentCalls} onChange={(e) => setConfig((c) => ({ ...c, concurrentCalls: e.target.value }))} />
           </label>
           <label className={labelClass}>
-            <span>Monthly minutes (max {overview.account.limits.monthlyMinutesPerCustomer})</span>
-            <input className={fieldClass} max={overview.account.limits.monthlyMinutesPerCustomer} min="0" type="number" value={config.monthlyMinutes} onChange={(e) => setConfig((c) => ({ ...c, monthlyMinutes: e.target.value }))} />
+            <span>Monthly minutes ({overview.account.limits.monthlyMinutesPerCustomer > 0 ? `max ${overview.account.limits.monthlyMinutesPerCustomer}, ` : ""}0 = unlimited)</span>
+            <input className={fieldClass} max={overview.account.limits.monthlyMinutesPerCustomer > 0 ? overview.account.limits.monthlyMinutesPerCustomer : undefined} min="0" type="number" value={config.monthlyMinutes} onChange={(e) => setConfig((c) => ({ ...c, monthlyMinutes: e.target.value }))} />
           </label>
           <label className={labelClass}>
             <span>Knowledge sources</span>

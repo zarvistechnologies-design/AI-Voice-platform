@@ -199,7 +199,7 @@ function CustomerBillingModal({
                   ["Members", billing.subscription.limits?.members ?? "—"],
                   ["Phone numbers", billing.subscription.limits?.phoneNumbers ?? "—"],
                   ["Concurrent calls", billing.subscription.limits?.concurrentCalls ?? "—"],
-                  ["Monthly min", billing.subscription.limits?.monthlyMinutes ?? "—"],
+                  ["Monthly min", billing.subscription.effectiveBillingMode === "recharge" || !billing.subscription.limits?.monthlyMinutes ? "Unlimited" : billing.subscription.limits.monthlyMinutes],
                   ["Knowledge", billing.subscription.limits?.knowledgeSources ?? "—"],
                   ["API keys", billing.subscription.limits?.apiKeys ?? "—"],
                 ].map(([label, val]) => (
