@@ -1096,6 +1096,7 @@ export type CampaignLeadResult = {
   name: string;
   email: string;
   company: string;
+  customFields?: Record<string, string>;
   status: keyof CampaignStats;
   attemptCount: number;
   lastError: string;
@@ -1124,6 +1125,16 @@ export type CampaignLeadResult = {
   followUpStatus: "" | "scheduled" | "calling" | "completed" | "cancelled";
   followUpScheduledFor: string | null;
   attempts: number;
+  callHistory?: Array<{
+    _id: string;
+    attemptNumber: number;
+    status: CallRecord["status"];
+    durationSeconds: number;
+    endReason: string;
+    errorMessage: string;
+    createdAt: string;
+    startedAt: string | null;
+  }>;
   latestCall: null | {
     _id: string;
     status: CallRecord["status"];
@@ -1207,6 +1218,30 @@ export type CampaignResultTimelinePoint = {
   goals: number;
   classified: number;
   cost: number;
+};
+
+export type CampaignAttemptBreakdown = {
+  attemptNumber: number;
+  label: string;
+  totalCalls: number;
+  connected: number;
+  failed: number;
+  connectionRate: number;
+};
+
+export type CampaignFailureReason = {
+  reason: string;
+  count: number;
+};
+
+export type CampaignLeadStatusCounts = {
+  queued: number;
+  active: number;
+  retryWait: number;
+  completed: number;
+  failed: number;
+  suppressed: number;
+  cancelled: number;
 };
 
 export async function cloneVoice(formData: FormData): Promise<VoiceCloneResult> {
@@ -1610,10 +1645,13 @@ export const voiceApi = {
     request<{ campaign: BackendCampaign }>(`/campaigns/${campaignId}`),
   campaignResults: (campaignId: string) =>
     request<{
-      campaign: Pick<BackendCampaign, "_id" | "name" | "status" | "timezone"> & { scorecard: CampaignScorecard };
+      campaign: Pick<BackendCampaign, "_id" | "name" | "status" | "timezone" | "maxAttempts" | "retryGapSeconds"> & { scorecard: CampaignScorecard };
       summary: CampaignResultSummary;
       funnel: CampaignResultFunnel;
       timeline: CampaignResultTimelinePoint[];
+      attemptBreakdown?: CampaignAttemptBreakdown[];
+      failureReasons?: CampaignFailureReason[];
+      leadStatusCounts?: CampaignLeadStatusCounts;
     }>(`/campaigns/${campaignId}/results`),
   campaignLeads: (
     campaignId: string,
