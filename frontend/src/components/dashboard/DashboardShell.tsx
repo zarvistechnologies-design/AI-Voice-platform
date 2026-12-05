@@ -1,5 +1,7 @@
 "use client";
 
+import { availableModelIds } from "@/config/shutdownModels";
+
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1701,7 +1703,6 @@ const geminiRealtimeModels = [
   "gemini-3.1-pro-live-preview",
   "gemini-2.5-flash-native-audio",
   "gemini-2.5-pro-native-audio",
-  "gemini-2.0-flash-exp",
 ];
 const geminiRealtimeVoices = [
   "Puck",
@@ -1758,7 +1759,7 @@ const geminiRealtimeModelAliases: Record<string, string> = {
   "gemini-2.5-flash-exp-native-audio-thinking-dialog": "gemini-2.5-flash-native-audio",
   "gemini-live-2.5-flash-preview": "gemini-2.5-flash-native-audio",
   "gemini-live-2.5-flash-native-audio": "gemini-2.5-flash-native-audio",
-  "gemini-2.0-flash-live-001": "gemini-2.0-flash-exp",
+  "gemini-2.0-flash-live-001": defaultGeminiRealtimeModel,
 };
 const defaultGeminiLlmModel = "gemini-2.5-flash";
 const geminiLlmModels = [
@@ -1768,10 +1769,6 @@ const geminiLlmModels = [
   "gemini-2.5-flash",
   "gemini-2.5-pro",
   "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
-  "gemini-2.0-flash-lite",
-  "gemini-1.5-flash",
-  "gemini-1.5-pro",
 ];
 const defaultGeminiTtsModel = "gemini-2.5-flash-preview-tts";
 const geminiTtsModels = [
@@ -1833,16 +1830,16 @@ const openaiRealtimeModelAliases: Record<string, string> = {
   "gpt-realtime": "gpt-realtime-2.1",
   "gpt-realtime-2": "gpt-realtime-2.1",
   "gpt-realtime-mini": "gpt-realtime-2.1-mini",
-  "gpt-4o-realtime": "gpt-4o-realtime-preview",
-  "gpt-4o-mini-realtime": "gpt-4o-mini-realtime-preview",
+  "gpt-4o-realtime-preview": "gpt-realtime-2.1",
+  "gpt-4o-mini-realtime-preview": "gpt-realtime-2.1-mini",
+  "gpt-4o-realtime": "gpt-realtime-2.1",
+  "gpt-4o-mini-realtime": "gpt-realtime-2.1-mini",
 };
 
 const defaultOpenAIRealtimeModel = "gpt-realtime-2.1";
 const openaiRealtimeModels = [
   "gpt-realtime-2.1",
   "gpt-realtime-2.1-mini",
-  "gpt-4o-realtime-preview",
-  "gpt-4o-mini-realtime-preview",
 ];
 
 function normalizeRealtimeModel(provider: RealtimeProvider, model: string) {
@@ -1977,7 +1974,7 @@ const fallbackCatalog: ModelCatalog = {
       provider: "sarvam",
       label: "Sarvam",
       configured: true,
-      models: ["sarvam-30b"],
+      models: ["sarvam-105b-conversations", "sarvam-105b"],
     },
     {
       provider: "inception",
@@ -1989,7 +1986,7 @@ const fallbackCatalog: ModelCatalog = {
       provider: "azure",
       label: "Azure OpenAI",
       configured: true,
-      models: ["gpt-4o-mini", "gpt-4o", "gpt-4-turbo", "gpt-35-turbo"],
+      models: ["gpt-4o-mini", "gpt-4o"],
     },
   ],
   stt: [
@@ -2075,7 +2072,7 @@ const fallbackCatalog: ModelCatalog = {
       provider: "sarvam",
       label: "Sarvam",
       configured: true,
-      models: ["bulbul:v4", "bulbul:v3", "bulbul:v2"],
+      models: ["bulbul:v4", "bulbul:v3"],
       voices: fallbackSarvamVoices,
       voiceProfiles: fallbackSarvamVoiceProfiles,
       languages: fallbackLanguageCatalog.filter(
@@ -2199,7 +2196,9 @@ function enrichProvider(
 
 function enrichModelCatalog(catalog: ModelCatalog): ModelCatalog {
   const enrichLayer = (layer: keyof ModelCatalog) =>
-    catalog[layer].map((provider) =>
+    catalog[layer].map((provider) => ({ ...provider, models: availableModelIds(provider.provider, provider.models) }))
+    .filter((provider) => provider.models.length > 0)
+    .map((provider) =>
       enrichProvider(
         provider,
         fallbackCatalog[layer].find(
@@ -4652,7 +4651,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
     null,
   );
   const [modelCatalog, setModelCatalog] =
-    useState<ModelCatalog>(fallbackCatalog);
+    useState<ModelCatalog>(() => enrichModelCatalog(fallbackCatalog));
   const [languageCatalog, setLanguageCatalog] = useState<VoiceLanguageOption[]>(
     fallbackLanguageCatalog,
   );

@@ -1,3 +1,5 @@
+import { isShutdownModel } from "./shutdownModels";
+
 export type ModelPrice = {
   name: string;
   rate: string;
@@ -327,7 +329,13 @@ export const modelPricingCategories: readonly ModelPriceCategory[] = [
       },
     ],
   },
-] as const;
+].map((category) => ({
+  ...category,
+  providers: category.providers.map((provider) => ({
+    ...provider,
+    models: provider.models.filter((model) => !isShutdownModel(provider.name, model.name)),
+  })).filter((provider) => provider.models.length > 0),
+})) as readonly ModelPriceCategory[];
 
 export const minutePricingAssumptions = {
   llmInputTokens: 1_000,

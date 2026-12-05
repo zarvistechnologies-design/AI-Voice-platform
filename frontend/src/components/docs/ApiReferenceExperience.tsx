@@ -198,7 +198,7 @@ const ENDPOINTS: ApiEndpoint[] = [
               voice: "alloy",
               pipelineMode: "realtime",
               realtimeProvider: "openai",
-              realtimeModel: "gpt-4o-realtime-preview",
+              realtimeModel: "gpt-realtime-2.1",
             },
           ],
         },
