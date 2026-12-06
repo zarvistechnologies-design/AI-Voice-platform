@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 
 import { defaultBrand, type BrandConfig } from "@/lib/brand";
@@ -32,7 +33,7 @@ function unavailableBrand(hostname: string): BrandConfig {
   };
 }
 
-export async function requestBrandConfig() {
+export const requestBrandConfig = cache(async function requestBrandConfig() {
   const requestHeaders = await headers();
   const hostname = cleanRequestHostname(
     requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? defaultBrand.hostname,
@@ -56,4 +57,4 @@ export async function requestBrandConfig() {
   } catch {
     return unavailableBrand(hostname);
   }
-}
+});

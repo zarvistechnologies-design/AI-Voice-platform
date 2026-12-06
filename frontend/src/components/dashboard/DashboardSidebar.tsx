@@ -72,7 +72,6 @@ const sidebarGroups: { label: string; items: SidebarItem[] }[] = [
   },
 ];
 
-const prefetchedDashboardRoutes = new Set<string>();
 let dashboardSidebarExpanded = true;
 
 export function getDashboardSidebarInitialState() {
@@ -499,26 +498,6 @@ export function DashboardSidebar({
   );
 
   useEffect(() => {
-    const preloadTimer = window.setTimeout(() => {
-      for (const group of effectiveSidebarGroups) {
-        for (const item of group.items) {
-          if (prefetchedDashboardRoutes.has(item.href)) continue;
-          prefetchedDashboardRoutes.add(item.href);
-          router.prefetch(item.href);
-        }
-      }
-      if (!hideCustomerAutomationAndWhatsApp) {
-        for (const item of whatsAppSubItems) {
-          if (prefetchedDashboardRoutes.has(item.href)) continue;
-          prefetchedDashboardRoutes.add(item.href);
-          router.prefetch(item.href);
-        }
-      }
-    }, 250);
-    return () => window.clearTimeout(preloadTimer);
-  }, [router, effectiveSidebarGroups, hideCustomerAutomationAndWhatsApp]);
-
-  useEffect(() => {
     try {
       const savedPreference = localStorage.getItem("showUserSidebar");
       if (savedPreference !== null) {
@@ -568,10 +547,7 @@ export function DashboardSidebar({
   }
 
   function prefetchDashboardRoute(href: string) {
-    if (!prefetchedDashboardRoutes.has(href)) {
-      prefetchedDashboardRoutes.add(href);
-      router.prefetch(href);
-    }
+    router.prefetch(href);
     void import("@/lib/dashboardDataPrefetch")
       .then(({ prefetchDashboardData }) => prefetchDashboardData(href))
       .catch(() => undefined);
@@ -616,6 +592,7 @@ export function DashboardSidebar({
                   return;
                 if (!beginNavigation("/dashboard/agents")) event.preventDefault();
               }}
+              prefetch={false}
               onFocus={() => prefetchDashboardRoute("/dashboard/agents")}
               onMouseEnter={() => prefetchDashboardRoute("/dashboard/agents")}
               onPointerDown={() => prefetchDashboardRoute("/dashboard/agents")}
@@ -709,6 +686,7 @@ export function DashboardSidebar({
                         href={item.href}
                         key={item.label}
                         title={showUserSidebar ? undefined : item.label}
+                        prefetch={false}
                         onFocus={() => prefetchDashboardRoute(item.href)}
                         onMouseEnter={() => prefetchDashboardRoute(item.href)}
                         onPointerDown={() => prefetchDashboardRoute(item.href)}
@@ -791,6 +769,7 @@ export function DashboardSidebar({
                                       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                                       if (!beginNavigation(subItem.href)) event.preventDefault();
                                     }}
+                                    prefetch={false}
                                     onFocus={() => prefetchDashboardRoute(subItem.href)}
                                     onMouseEnter={() => prefetchDashboardRoute(subItem.href)}
                                     onPointerDown={() => prefetchDashboardRoute(subItem.href)}
@@ -917,6 +896,7 @@ export function DashboardSidebar({
                                     return;
                                   if (!beginNavigation(subItem.href)) event.preventDefault();
                                 }}
+                                prefetch={false}
                                 onFocus={() => prefetchDashboardRoute(subItem.href)}
                                 onMouseEnter={() => prefetchDashboardRoute(subItem.href)}
                                 onPointerDown={() => prefetchDashboardRoute(subItem.href)}

@@ -264,7 +264,9 @@ export function SiteHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const clickedMenu = useRef<MenuKey | null>(null);
   const closeAll = () => {
+    clickedMenu.current = null;
     if (timerRef.current) clearTimeout(timerRef.current);
     setActiveMenu(null);
     setMobileOpen(false);
@@ -272,12 +274,21 @@ export function SiteHeader() {
 
   const handleMenuEnter = (key: MenuKey) => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    if (clickedMenu.current !== key) clickedMenu.current = null;
     setActiveMenu(key);
+  };
+
+  const toggleMenu = (key: MenuKey) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    const next = clickedMenu.current === key ? null : key;
+    clickedMenu.current = next;
+    setActiveMenu(next);
   };
 
   const handleMenuLeave = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
+      clickedMenu.current = null;
       setActiveMenu(null);
     }, 180);
   };
@@ -289,6 +300,7 @@ export function SiteHeader() {
   const handleDropdownLeave = () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
+      clickedMenu.current = null;
       setActiveMenu(null);
     }, 180);
   };
@@ -358,7 +370,7 @@ export function SiteHeader() {
                 <button
                   aria-expanded={activeMenu === key}
                   className={`site-nav-btn ${activeMenu === key ? "is-active" : ""}`}
-                  onClick={() => setActiveMenu(activeMenu === key ? null : key)}
+                  onClick={() => toggleMenu(key)}
                   type="button"
                 >
                   <span>{menus[key].label}</span>
@@ -391,7 +403,7 @@ export function SiteHeader() {
               <button
                 aria-expanded={activeMenu === "company"}
                 className={`site-nav-btn ${activeMenu === "company" ? "is-active" : ""}`}
-                onClick={() => setActiveMenu(activeMenu === "company" ? null : "company")}
+                onClick={() => toggleMenu("company")}
                 type="button"
               >
                 <span>Company</span>
