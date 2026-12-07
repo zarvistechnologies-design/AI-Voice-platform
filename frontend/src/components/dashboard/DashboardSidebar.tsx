@@ -3,11 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useBrand } from "@/components/branding/BrandProvider";
 import { announceDashboardNavigation } from "@/components/dashboard/DashboardNavigationFeedback";
-import { getServerSession, getSession, subscribeToSession } from "@/lib/auth";
+import { getServerSession, getSession, logoutSession, subscribeToSession } from "@/lib/auth";
 import { prefetchDashboardData, warmCoreDashboardWorkspaceData } from "@/lib/dashboardDataPrefetch";
 
 type SidebarItem = {
@@ -75,7 +75,92 @@ const sidebarGroups: { label: string; items: SidebarItem[] }[] = [
 
 let dashboardSidebarExpanded = true;
 const warmedDashboardRoutes = new Set<string>();
-const MAX_WARMED_DASHBOARD_ROUTES = 20;
+const MAX_WARMED_DASHBOARD_ROUTES = 25;
+
+function sidebarInitials(name: string) {
+  return name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+}
+
+type DashboardSidebarChromeContextValue = {
+  showUserSidebar: boolean;
+  setShowUserSidebar: React.Dispatch<React.SetStateAction<boolean>>;
+  syncChildProps: (props: {
+    activeLabel: string;
+    onBeforeNavigate?: (href: string) => boolean;
+    hidden?: boolean;
+  }) => void;
+};
+
+const DashboardSidebarChromeContext = createContext<DashboardSidebarChromeContextValue | null>(null);
+
+export function DashboardSidebarProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
+  const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
+  const [activeLabel, setActiveLabel] = useState("Dashboard");
+  const [sidebarHidden, setSidebarHidden] = useState(false);
+  const beforeNavigateRef = useRef<((href: string) => boolean) | undefined>(undefined);
+
+  const syncChildProps = useMemo(
+    () =>
+      (props: {
+        activeLabel: string;
+        onBeforeNavigate?: (href: string) => boolean;
+        hidden?: boolean;
+      }) => {
+        beforeNavigateRef.current = props.onBeforeNavigate;
+        setActiveLabel((current) => (current === props.activeLabel ? current : props.activeLabel));
+        const nextHidden = Boolean(props.hidden);
+        setSidebarHidden((current) => (current === nextHidden ? current : nextHidden));
+      },
+    [],
+  );
+
+  useEffect(() => {
+    beforeNavigateRef.current = undefined;
+    const timer = window.setTimeout(() => setSidebarHidden(false), 0);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
+
+  const contextValue = useMemo<DashboardSidebarChromeContextValue>(
+    () => ({
+      showUserSidebar,
+      setShowUserSidebar,
+      syncChildProps,
+    }),
+    [showUserSidebar, syncChildProps],
+  );
+
+  const showPersistentSidebar =
+    Boolean(session) &&
+    !session?.organization?.businessDetailsRequired &&
+    pathname.startsWith("/dashboard") &&
+    !sidebarHidden;
+
+  return (
+    <DashboardSidebarChromeContext.Provider value={contextValue}>
+      {showPersistentSidebar && session ? (
+        <DashboardSidebarChrome
+          activeLabel={activeLabel}
+          userInitials={sidebarInitials(session.name)}
+          userName={session.name}
+          userEmail={session.email}
+          onLogout={() => void logoutSession().then(() => router.replace("/login"))}
+          onBeforeNavigate={(href) => (beforeNavigateRef.current ? beforeNavigateRef.current(href) : true)}
+          showUserSidebar={showUserSidebar}
+          setShowUserSidebar={setShowUserSidebar}
+        />
+      ) : null}
+      {children}
+    </DashboardSidebarChromeContext.Provider>
+  );
+}
 
 export function getDashboardSidebarInitialState() {
   return dashboardSidebarExpanded;
@@ -362,9 +447,40 @@ type DashboardSidebarProps = {
   onBeforeNavigate?: (href: string) => boolean;
   showUserSidebar: boolean;
   setShowUserSidebar: React.Dispatch<React.SetStateAction<boolean>>;
+  hidden?: boolean;
 };
 
-export function DashboardSidebar({
+export function DashboardSidebar(props: DashboardSidebarProps) {
+  const persistentChrome = useContext(DashboardSidebarChromeContext);
+  const { activeLabel = "Voice Agents", onBeforeNavigate, hidden, showUserSidebar, setShowUserSidebar } = props;
+
+  useEffect(() => {
+    if (!persistentChrome) return;
+    persistentChrome.syncChildProps({ activeLabel, onBeforeNavigate, hidden });
+  }, [activeLabel, hidden, onBeforeNavigate, persistentChrome]);
+
+  useEffect(() => {
+    if (!persistentChrome) return;
+    if (showUserSidebar !== persistentChrome.showUserSidebar) {
+      setShowUserSidebar(persistentChrome.showUserSidebar);
+    }
+  }, [persistentChrome, persistentChrome?.showUserSidebar, setShowUserSidebar, showUserSidebar]);
+
+  if (persistentChrome) {
+    if (hidden) return null;
+    const expanded = persistentChrome.showUserSidebar;
+    return (
+      <div
+        className={`hidden lg:block lg:h-dvh ${expanded ? "lg:w-[248px]" : "lg:w-16"}`}
+        aria-hidden="true"
+      />
+    );
+  }
+
+  return <DashboardSidebarChrome {...props} />;
+}
+
+function DashboardSidebarChrome({
   activeLabel = "Voice Agents",
   userInitials,
   userName,
@@ -405,22 +521,13 @@ export function DashboardSidebar({
   const sessionUserId = session?.id ?? "";
   const sessionOrgId = session?.organization?.id ?? "";
 
+  const [pendingHref, setPendingHref] = useState("");
+  const effectivePathname = pendingHref || pathname;
+
   useEffect(() => {
-    if (!sessionUserId) return undefined;
-    const runWarmup = () => {
-      void warmCoreDashboardWorkspaceData();
-    };
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(runWarmup, { timeout: 1200 });
-      return () => win.cancelIdleCallback?.(idleId);
-    }
-    const timer = window.setTimeout(runWarmup, 450);
+    const timer = window.setTimeout(() => setPendingHref(""), 0);
     return () => window.clearTimeout(timer);
-  }, [sessionOrgId, sessionUserId]);
+  }, [pathname]);
 
   const isSuperAdmin = session?.platformRole === "super_admin";
   const isWhiteLabelPartner = Boolean(session?.organization?.whiteLabelOwnerAccountId);
@@ -539,6 +646,39 @@ export function DashboardSidebar({
   );
 
   useEffect(() => {
+    if (!sessionUserId) return undefined;
+    const runWarmup = () => {
+      for (const group of effectiveSidebarGroups) {
+        for (const item of group.items) {
+          if (!warmedDashboardRoutes.has(item.href) && warmedDashboardRoutes.size < MAX_WARMED_DASHBOARD_ROUTES) {
+            warmedDashboardRoutes.add(item.href);
+            router.prefetch(item.href);
+          }
+        }
+      }
+      if (!hideCustomerAutomationAndWhatsApp) {
+        for (const subItem of whatsAppSubItems) {
+          if (!warmedDashboardRoutes.has(subItem.href) && warmedDashboardRoutes.size < MAX_WARMED_DASHBOARD_ROUTES) {
+            warmedDashboardRoutes.add(subItem.href);
+            router.prefetch(subItem.href);
+          }
+        }
+      }
+      void warmCoreDashboardWorkspaceData();
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(runWarmup, { timeout: 900 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(runWarmup, 250);
+    return () => window.clearTimeout(timer);
+  }, [effectiveSidebarGroups, hideCustomerAutomationAndWhatsApp, router, sessionOrgId, sessionUserId]);
+
+  useEffect(() => {
     try {
       const savedPreference = localStorage.getItem("showUserSidebar");
       if (savedPreference !== null) {
@@ -581,6 +721,7 @@ export function DashboardSidebar({
       if (targetPathname === "/dashboard/profile" || targetPathname.startsWith("/dashboard/settings")) {
         setSettingsExpanded(true);
       }
+      setPendingHref(targetPathname);
       announceDashboardNavigation(href, pathname);
     }
     return true;
@@ -625,7 +766,6 @@ export function DashboardSidebar({
                   return;
                 if (!beginNavigation("/dashboard/agents")) event.preventDefault();
               }}
-              prefetch={false}
               onMouseEnter={() => prefetchRouteOnIntent("/dashboard/agents")}
               onMouseLeave={cancelRoutePrefetch}
             >
@@ -697,13 +837,13 @@ export function DashboardSidebar({
                 ) : null}
                 <div className="contents lg:grid lg:gap-0.5">
                   {group.items.map((item) => {
-                    const isActive = pathname === "/dashboard"
+                    const isActive = effectivePathname === "/dashboard"
                       ? item.label === activeLabel
                       : item.href === "/dashboard/agents"
-                        ? pathname.startsWith(item.href)
+                        ? effectivePathname.startsWith(item.href)
                         : item.href === "/dashboard/automations"
-                          ? pathname === item.href || pathname.startsWith(`${item.href}/`)
-                          : pathname === item.href;
+                          ? effectivePathname === item.href || effectivePathname.startsWith(`${item.href}/`)
+                          : effectivePathname === item.href;
                     return (
                       <Link
                         className={`dashboard-sidebar-nav group/item relative flex size-9 shrink-0 items-center justify-center rounded-md outline-none transition duration-150 focus-visible:ring-2 focus-visible:ring-black/20 lg:h-9 lg:w-full ${showUserSidebar
@@ -718,7 +858,6 @@ export function DashboardSidebar({
                         href={item.href}
                         key={item.label}
                         title={showUserSidebar ? undefined : item.label}
-                        prefetch={false}
                         onMouseEnter={() => prefetchRouteOnIntent(item.href)}
                         onMouseLeave={cancelRoutePrefetch}
                         onClick={(event) => {
@@ -790,8 +929,8 @@ export function DashboardSidebar({
                           {settingsExpanded && (
                             <div className="mt-0.5 ml-3.5 pl-3 border-l border-[#eaeaea] space-y-0.5">
                               {visibleAccountMenuItems.map((subItem) => {
-                                const itemPath = subItem.href.split("#", 1)[0];
-                                const isSubActive = pathname === itemPath;
+                                  const itemPath = subItem.href.split("#", 1)[0];
+                                  const isSubActive = effectivePathname === itemPath;
                                 return (
                                   <Link
                                     key={subItem.label}
@@ -800,7 +939,6 @@ export function DashboardSidebar({
                                       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                                       if (!beginNavigation(subItem.href)) event.preventDefault();
                                     }}
-                                    prefetch={false}
                                     onMouseEnter={() => prefetchRouteOnIntent(subItem.href)}
                                     onMouseLeave={cancelRoutePrefetch}
                                     className={`dashboard-sidebar-subitem group/sub flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors ${isSubActive
@@ -909,9 +1047,9 @@ export function DashboardSidebar({
                         <div className="mt-0.5 ml-3.5 pl-3 border-l border-[#eaeaea] space-y-0.5">
                           {whatsAppSubItems.map((subItem) => {
                             const isSubActive =
-                              pathname === subItem.href ||
+                              effectivePathname === subItem.href ||
                               (subItem.href === "/dashboard/whatsapp/campaigns" &&
-                                pathname === "/dashboard/whatsapp");
+                                effectivePathname === "/dashboard/whatsapp");
                             return (
                               <Link
                                 key={subItem.label}
@@ -926,7 +1064,6 @@ export function DashboardSidebar({
                                     return;
                                   if (!beginNavigation(subItem.href)) event.preventDefault();
                                 }}
-                                prefetch={false}
                                 onMouseEnter={() => prefetchRouteOnIntent(subItem.href)}
                                 onMouseLeave={cancelRoutePrefetch}
                                 className={`dashboard-sidebar-subitem group/sub flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors ${isSubActive
@@ -1002,7 +1139,6 @@ export function DashboardSidebar({
                   key={item.href}
                   role="menuitem"
                   href={item.href}
-                  prefetch={false}
                   onClick={(event) => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                     if (!beginNavigation(item.href)) event.preventDefault();

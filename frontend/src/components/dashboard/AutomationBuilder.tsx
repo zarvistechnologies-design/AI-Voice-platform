@@ -601,7 +601,7 @@ async function copyWebhookUrl() {
   if (!session) return <main className="automation-loading">Loading workflow…</main>;
   if (!canRun) return <main className="automation-loading"><div><p>Workflow editing is available to workspace owners, admins, and members.</p><Link href="/dashboard/automations">Back to workflows</Link></div></main>;
   return <main className={`automation-layout dashboard-home-theme ${showSidebar ? "automation-sidebar-open" : ""} ${isFullscreen ? "automation-is-fullscreen" : ""}`}>
-    {!isFullscreen && <DashboardSidebar activeLabel="Automation Workflow" userInitials={initials(session.name)} userName={session.name} userEmail={session.email} onLogout={() => void logoutSession().then(() => router.replace("/login"))} showUserSidebar={showSidebar} setShowUserSidebar={setShowSidebar} />}
+    <DashboardSidebar activeLabel="Automation Workflow" userInitials={initials(session.name)} userName={session.name} userEmail={session.email} onLogout={() => void logoutSession().then(() => router.replace("/login"))} showUserSidebar={showSidebar} setShowUserSidebar={setShowSidebar} hidden={isFullscreen} />
     <section className={`automation-builder-shell ${isFullscreen ? "automation-fullscreen-shell" : ""}`}>{!isFullscreen && <DashboardPageHeader workspaceBarOnly />}
       {!flow || !graph ? <div className="automation-loading">{error || "Loading canvas…"}</div> : <>
         <div className="automation-builder-top">

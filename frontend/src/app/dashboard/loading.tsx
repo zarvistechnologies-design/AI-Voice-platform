@@ -5,17 +5,7 @@ export default function DashboardLoading() {
       aria-busy="true"
       aria-label="Loading dashboard view"
     >
-      <aside className="hidden border-r border-[#eaeaea] bg-white p-3 lg:block dark:border-zinc-800 dark:bg-zinc-950">
-        <div className="mb-5 h-8 w-28 animate-pulse rounded-md bg-[#f4f4f5] dark:bg-zinc-900" />
-        <div className="grid gap-1.5">
-          {Array.from({ length: 9 }, (_, index) => (
-            <div
-              key={index}
-              className="h-9 animate-pulse rounded-md bg-[#f4f4f5] dark:bg-zinc-900"
-            />
-          ))}
-        </div>
-      </aside>
+      <div className="hidden lg:block" aria-hidden="true" />
       <div className="min-w-0">
         <div className="h-12 border-b border-[#eaeaea] bg-white px-6 dark:border-zinc-800 dark:bg-zinc-950" />
         <div className="grid gap-4 p-6">
