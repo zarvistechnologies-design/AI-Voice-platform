@@ -6,22 +6,19 @@ import { DashboardAuthBoundary } from "@/components/dashboard/DashboardAuthBound
 import { getMcpConsent, respondToMcpConsent } from "@/lib/assistant";
 
 export function ClaudeConsentPage() {
-  const [requestId, setRequestId] = useState("");
+  const [requestId] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : new URLSearchParams(window.location.search).get("request_id") ?? "",
+  );
   const [clientName, setClientName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [scopes, setScopes] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(requestId));
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get("request_id") ?? "";
-    setRequestId(value);
-    if (!value) {
-      setError("The Claude connection request is missing. Go back to Claude and start connecting again.");
-      setLoading(false);
-    }
-  }, []);
+  const [error, setError] = useState(() =>
+    requestId ? "" : "The Claude connection request is missing. Go back to Claude and start connecting again.",
+  );
 
   useEffect(() => {
     if (!requestId) return;

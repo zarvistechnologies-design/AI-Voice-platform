@@ -78,7 +78,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
   const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
 
-  const [activeTab, setActiveTab] = useState<WhatsAppTab>(initialTab);
+  const activeTab = initialTab;
   // Only show loading spinner on the first cold mount if no cache exists yet
   const [loading, setLoading] = useState(() => !globalWhatsAppDataCache);
   const [connectionStatus, setConnectionStatus] = useState<WhatsAppConnectionStatus | null>(
@@ -117,26 +117,11 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
     () => globalWhatsAppDataCache?.publicWebhookBaseUrl || "",
   );
 
-  // Keep internal tab in sync if initialTab prop changes
-  useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
-
-  function switchTab(tab: WhatsAppTab) {
-    setActiveTab(tab);
-    router.push(`/dashboard/whatsapp/${tab}`);
-  }
-
   // Load WhatsApp data with cache & non-blocking background revalidation
   const loadData = async (force = false) => {
     // If cache is fresh (< 2 mins) and not a forced reload, keep current cache
     if (globalWhatsAppDataCache && !force && Date.now() - globalWhatsAppDataCache.fetchedAt < 120_000) {
       return;
-    }
-
-    // Only block the UI with a spinner if we don't have any data cached at all
-    if (!globalWhatsAppDataCache) {
-      setLoading(true);
     }
 
     try {
@@ -273,7 +258,8 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
   }
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => void loadData(), 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Keep webhook-delivered chats visible without requiring a manual page refresh.
@@ -539,7 +525,6 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
                     contacts={contacts}
                     onRefresh={() => void loadData(true)}
                     onNavigateToCampaign={(groupId) => {
-                      setActiveTab("campaigns");
                       router.push("/dashboard/whatsapp/campaigns");
                     }}
                   />

@@ -63,7 +63,8 @@ const PRESET_FORM_BLUEPRINTS = [
 ];
 
 export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsViewProps) {
-  const [selectedFormId, setSelectedFormId] = useState<string>(forms[0]?._id || "");
+  const [selectedFormOverride, setSelectedFormOverride] = useState("");
+  const selectedFormId = selectedFormOverride || forms[0]?._id || "";
   const [activeTab, setActiveTab] = useState<"fields" | "submissions">("fields");
   const [search, setSearch] = useState("");
 
@@ -71,14 +72,9 @@ export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsVie
     return forms.find((f) => f._id === selectedFormId) || forms[0] || null;
   }, [forms, selectedFormId]);
 
-  useEffect(() => {
-    if (!selectedFormId && forms.length > 0) {
-      setSelectedFormId(forms[0]._id);
-    }
-  }, [forms, selectedFormId]);
-
   const [submissions, setSubmissions] = useState<WhatsAppFormSubmission[]>([]);
-  const [loadingSubmissions, setLoadingSubmissions] = useState(false);
+  const [loadedSubmissionsFormId, setLoadedSubmissionsFormId] = useState("");
+  const loadingSubmissions = Boolean(selectedForm?._id && loadedSubmissionsFormId !== selectedForm._id);
   const [submissionsSearch, setSubmissionsSearch] = useState("");
 
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -100,14 +96,13 @@ export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsVie
 
   useEffect(() => {
     if (!selectedForm?._id) return;
-    setLoadingSubmissions(true);
     whatsappApi
       .getFormSubmissions(selectedForm._id)
       .then((res) => {
         if (res.ok) setSubmissions(res.submissions || []);
       })
       .catch((err) => console.warn("Failed to load submissions:", err))
-      .finally(() => setLoadingSubmissions(false));
+      .finally(() => setLoadedSubmissionsFormId(selectedForm._id));
   }, [selectedForm?._id]);
 
   const filteredForms = useMemo(() => {
@@ -167,7 +162,7 @@ export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsVie
         setNewDesc("");
         setNewKeyword("INTAKE");
         onRefresh();
-        setSelectedFormId(res.form._id);
+        setSelectedFormOverride(res.form._id);
       }
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to create form");
@@ -277,11 +272,11 @@ export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsVie
                     role="button"
                     tabIndex={0}
                     aria-pressed={isSelected}
-                    onClick={() => setSelectedFormId(form._id)}
+                    onClick={() => setSelectedFormOverride(form._id)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        setSelectedFormId(form._id);
+                        setSelectedFormOverride(form._id);
                       }
                     }}
                     className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${

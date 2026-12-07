@@ -249,15 +249,16 @@ export function WhatsAppTemplatesView({
     () => extractVars(inspectedTemplate?.bodyText || ""),
     [inspectedTemplate?.bodyText],
   );
+  const inspectedBodyText = inspectedTemplate?.bodyText ?? "";
 
   const interpolatedInspectedBody = useMemo(() => {
-    if (!inspectedTemplate?.bodyText) return "";
-    let rendered = inspectedTemplate.bodyText;
+    if (!inspectedBodyText) return "";
+    let rendered = inspectedBodyText;
     activeVars.forEach((v) => {
       rendered = rendered.replace(new RegExp(`\\{\\{${v}\\}\\}`, "g"), sampleVars[v] || `{{${v}}}`);
     });
     return rendered;
-  }, [inspectedTemplate?.bodyText, activeVars, sampleVars]);
+  }, [inspectedBodyText, activeVars, sampleVars]);
 
   const interpolatedCreateBody = useMemo(() => {
     let rendered = newBodyText || "";

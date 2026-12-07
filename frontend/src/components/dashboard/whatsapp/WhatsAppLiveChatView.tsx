@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { WhatsAppConversation, WhatsAppMessage, WhatsAppSupportCase, WhatsAppTemplate } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
 
@@ -20,12 +20,11 @@ function WhatsAppMediaAttachment({
   phoneNumberId?: string;
 }) {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
-  const [error, setError] = useState(false);
+  const [failedMediaId, setFailedMediaId] = useState("");
 
   useEffect(() => {
     let active = true;
     let createdUrl = "";
-    setError(false);
     whatsappApi
       .fetchMediaBlobUrl(mediaId, phoneNumberId)
       .then((url) => {
@@ -37,7 +36,7 @@ function WhatsAppMediaAttachment({
         setBlobUrl(url);
       })
       .catch(() => {
-        if (active) setError(true);
+        if (active) setFailedMediaId(mediaId);
       });
     return () => {
       active = false;
@@ -45,7 +44,7 @@ function WhatsAppMediaAttachment({
     };
   }, [mediaId, phoneNumberId]);
 
-  if (error) {
+  if (failedMediaId === mediaId) {
     return (
       <span className="mt-1.5 inline-block text-[11px] text-[#71717a] dark:text-zinc-400">
         Attachment preview unavailable
@@ -91,12 +90,24 @@ export function WhatsAppLiveChatView({
   templates,
   onRefresh,
 }: WhatsAppLiveChatViewProps) {
-  const [selectedConversation, setSelectedConversation] = useState<WhatsAppConversation | null>(
+  const [selectedConversationState, setSelectedConversation] = useState<WhatsAppConversation | null>(
     conversations[0] || null,
   );
+  const selectedConversation = useMemo(() => {
+    if (selectedConversationState) {
+      const currentConversation = conversations.find(
+        (conversation) => conversation._id === selectedConversationState._id,
+      );
+      if (currentConversation) return currentConversation;
+    }
+    return conversations[0] ?? null;
+  }, [conversations, selectedConversationState]);
   const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
   const [messageInput, setMessageInput] = useState("");
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadedConversationId, setLoadedConversationId] = useState("");
+  const loadingMessages = Boolean(
+    selectedConversation?._id && loadedConversationId !== selectedConversation._id,
+  );
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<"ALL" | "UNREAD" | "AI" | "HUMAN">("ALL");
@@ -116,28 +127,10 @@ export function WhatsAppLiveChatView({
   const [caseSubject, setCaseSubject] = useState("");
   const [caseCategory, setCaseCategory] = useState("Support");
 
-  useEffect(() => {
-    if (!selectedConversation && conversations.length > 0) {
-      setSelectedConversation(conversations[0]);
-    } else if (selectedConversation && conversations.length > 0) {
-      const updated = conversations.find((c) => c._id === selectedConversation._id);
-      if (
-        updated &&
-        (updated.mode !== selectedConversation.mode ||
-          updated.unreadCount !== selectedConversation.unreadCount ||
-          updated.lastMessageText !== selectedConversation.lastMessageText)
-      ) {
-        setSelectedConversation(updated);
-      }
-    }
-  }, [conversations, selectedConversation]);
-
   // Load message history & support cases when selected conversation changes
   useEffect(() => {
     if (!selectedConversation?._id) return;
     let cancelled = false;
-    setLoadingMessages(true);
-
     Promise.all([
       whatsappApi.getMessages(selectedConversation._id),
       whatsappApi.listConversationCases(selectedConversation._id).catch(() => ({ ok: false, cases: [] })),
@@ -152,7 +145,7 @@ export function WhatsAppLiveChatView({
       })
       .catch((err) => console.warn("Failed to load messages:", err))
       .finally(() => {
-        if (!cancelled) setLoadingMessages(false);
+        if (!cancelled) setLoadedConversationId(selectedConversation._id);
       });
 
     // The webhook writes inbound messages to the database. Refresh the open

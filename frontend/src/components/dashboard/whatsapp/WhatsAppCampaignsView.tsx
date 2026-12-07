@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { WhatsAppAccountItem, WhatsAppCampaign, WhatsAppContactGroup, WhatsAppTemplate } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
 
@@ -40,39 +40,20 @@ export function WhatsAppCampaignsView({
 
   // Create campaign form state
   const [campaignName, setCampaignName] = useState("");
-  const [selectedTemplateId, setSelectedTemplateId] = useState(templates[0]?._id || "");
-  const [selectedGroupId, setSelectedGroupId] = useState(defaultGroupId || groups[0]?._id || "");
-  const [selectedSenderNumberId, setSelectedSenderNumberId] = useState(
-    accounts.find((a) => a.isPrimary)?.accountId || accounts[0]?.accountId || "",
-  );
+  const [selectedTemplateOverride, setSelectedTemplateOverride] = useState("");
+  const selectedTemplateId = selectedTemplateOverride || templates[0]?._id || "";
+  const [selectedGroupOverride, setSelectedGroupOverride] = useState("");
+  const selectedGroupId = defaultGroupId || selectedGroupOverride || groups[0]?._id || "";
+  const [selectedSenderNumberOverride, setSelectedSenderNumberOverride] = useState("");
+  const selectedSenderNumberId = selectedSenderNumberOverride ||
+    accounts.find((a) => a.isPrimary)?.accountId || accounts[0]?.accountId || "";
   const [scheduleType, setScheduleType] = useState<"now" | "later">("now");
   const [scheduledDate, setScheduledDate] = useState("");
   const [sampleVar1, setSampleVar1] = useState("Alex Johnson");
   const [sampleVar2, setSampleVar2] = useState("Acme Corp");
-  const [variableMappings, setVariableMappings] = useState<Record<string, string>>({});
+  const [variableMappingsByTemplate, setVariableMappingsByTemplate] = useState<Record<string, Record<string, string>>>({});
   const [busyCreate, setBusyCreate] = useState(false);
   const [createNotice, setCreateNotice] = useState("");
-
-  useEffect(() => {
-    if (!selectedTemplateId && templates.length > 0) {
-      setSelectedTemplateId(templates[0]._id);
-    }
-  }, [templates, selectedTemplateId]);
-
-  useEffect(() => {
-    if (defaultGroupId) {
-      setSelectedGroupId(defaultGroupId);
-      setShowCreateModal(true);
-    } else if (!selectedGroupId && groups.length > 0) {
-      setSelectedGroupId(groups[0]._id);
-    }
-  }, [groups, selectedGroupId, defaultGroupId]);
-
-  useEffect(() => {
-    if (!selectedSenderNumberId && accounts.length > 0) {
-      setSelectedSenderNumberId(accounts.find((a) => a.isPrimary)?.accountId || accounts[0].accountId);
-    }
-  }, [accounts, selectedSenderNumberId]);
 
   const inspectedCampaign = useMemo(
     () => campaigns.find((c) => c._id === inspectCampaignId) || null,
@@ -100,12 +81,24 @@ export function WhatsAppCampaignsView({
       .sort((a, b) => Number(a) - Number(b));
   }, [composerTemplate?.bodyText]);
 
-  useEffect(() => {
-    setVariableMappings(Object.fromEntries(composerVariableIndices.map((index) => [
+  const variableMappings = useMemo(() => {
+    const defaults = Object.fromEntries(composerVariableIndices.map((index) => [
       index,
       index === "1" ? "name" : index === "2" ? "phone" : index === "3" ? "email" : "",
-    ])));
-  }, [composerTemplate?._id, composerVariableIndices]);
+    ]));
+    return {
+      ...defaults,
+      ...(variableMappingsByTemplate[composerTemplate?._id ?? ""] ?? {}),
+    };
+  }, [composerTemplate?._id, composerVariableIndices, variableMappingsByTemplate]);
+
+  function updateVariableMapping(index: string, value: string) {
+    const templateId = composerTemplate?._id ?? "";
+    setVariableMappingsByTemplate((current) => ({
+      ...current,
+      [templateId]: { ...current[templateId], [index]: value },
+    }));
+  }
 
   const filteredCampaigns = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -573,7 +566,7 @@ export function WhatsAppCampaignsView({
                     <label className="block text-[12px] font-medium text-[#171717]">Send From Number</label>
                     <select
                       value={selectedSenderNumberId}
-                      onChange={(e) => setSelectedSenderNumberId(e.target.value)}
+                      onChange={(e) => setSelectedSenderNumberOverride(e.target.value)}
                       className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[13px] text-[#171717] focus:border-[#171717] focus:outline-none"
                     >
                       {accounts.map((acc) => (
@@ -589,7 +582,7 @@ export function WhatsAppCampaignsView({
                   <label className="block text-[12px] font-medium text-[#171717]">Target Contact Group</label>
                   <select
                     value={selectedGroupId}
-                    onChange={(e) => setSelectedGroupId(e.target.value)}
+                    onChange={(e) => setSelectedGroupOverride(e.target.value)}
                     className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[13px] text-[#171717] focus:border-[#171717] focus:outline-none"
                   >
                     {groups.map((g) => (
@@ -604,7 +597,7 @@ export function WhatsAppCampaignsView({
                   <label className="block text-[12px] font-medium text-[#171717]">Approved Template</label>
                   <select
                     value={selectedTemplateId}
-                    onChange={(e) => setSelectedTemplateId(e.target.value)}
+                    onChange={(e) => setSelectedTemplateOverride(e.target.value)}
                     className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[13px] text-[#171717] focus:border-[#171717] focus:outline-none"
                   >
                     {templates.map((t) => (
@@ -649,7 +642,7 @@ export function WhatsAppCampaignsView({
                             value={mappingKind}
                             onChange={(e) => {
                               const kind = e.target.value;
-                              setVariableMappings((prev) => ({ ...prev, [index]: kind === "attribute" ? "attribute:" : kind === "static" ? "static:" : kind }));
+                              updateVariableMapping(index, kind === "attribute" ? "attribute:" : kind === "static" ? "static:" : kind);
                             }}
                             className="h-8 rounded border border-[#eaeaea] bg-white px-2 text-[11.5px] text-[#171717]"
                           >
@@ -665,7 +658,7 @@ export function WhatsAppCampaignsView({
                               type="text"
                               required
                               value={mapping.slice(mapping.indexOf(":") + 1)}
-                              onChange={(e) => setVariableMappings((prev) => ({ ...prev, [index]: `${mappingKind}:${e.target.value}` }))}
+                              onChange={(e) => updateVariableMapping(index, `${mappingKind}:${e.target.value}`)}
                               placeholder={mappingKind === "attribute" ? "Attribute key, e.g. appointmentDate" : "Value to send to every contact"}
                               maxLength={mappingKind === "static" ? 500 : 80}
                               className="col-start-2 h-8 rounded border border-[#eaeaea] bg-white px-2.5 text-[11.5px] text-[#171717]"

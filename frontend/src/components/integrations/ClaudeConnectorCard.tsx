@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 
 import { disconnectMcpClient, getMcpConnectionSetup, type McpConnection } from "@/lib/assistant";
@@ -43,23 +43,34 @@ export function ClaudeConnectorCard() {
     }
   })();
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
+    getMcpConnectionSetup()
+      .then((result) => {
+        if (!active) return;
+        setServerUrl(connectorServerUrl(result.serverUrl));
+        if (result.staticClientId) setStaticClientId(result.staticClientId);
+        setConnections(result.connections);
+        setError("");
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setError(caught instanceof Error ? caught.message : "Could not load Claude connection details.");
+      });
+    return () => { active = false; };
+  }, []);
+
+  async function load() {
     try {
       const result = await getMcpConnectionSetup();
       setServerUrl(connectorServerUrl(result.serverUrl));
-      if (result.staticClientId) {
-        setStaticClientId(result.staticClientId);
-      }
+      if (result.staticClientId) setStaticClientId(result.staticClientId);
       setConnections(result.connections);
       setError("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load Claude connection details.");
     }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  }
 
   async function copyUrl() {
     if (!serverUrl) return;

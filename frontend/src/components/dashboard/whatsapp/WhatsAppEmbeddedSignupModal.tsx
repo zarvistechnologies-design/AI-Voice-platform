@@ -38,18 +38,20 @@ export function WhatsAppEmbeddedSignupModal({
         ]
       : [];
 
-  const [activeTab, setActiveTab] = useState<"embedded" | "manual" | "test">("embedded");
-  const [showAddAnother, setShowAddAnother] = useState(!isConnected);
-  const [useCoexistence, setUseCoexistence] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [sdkStatus, setSdkStatus] = useState<"loading" | "ready" | "error">("loading");
-
   const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID?.trim();
   const metaConfigId = process.env.NEXT_PUBLIC_META_CONFIG_ID?.trim();
   const hasValidMetaIds = /^\d+$/.test(metaAppId ?? "") && /^\d+$/.test(metaConfigId ?? "");
   const canUseMetaSdk = typeof window === "undefined" ||
     window.location.protocol === "https:" ||
     ["localhost", "127.0.0.1"].includes(window.location.hostname);
+
+  const [activeTab, setActiveTab] = useState<"embedded" | "manual" | "test">("embedded");
+  const [showAddAnother, setShowAddAnother] = useState(!isConnected);
+  const [useCoexistence, setUseCoexistence] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [sdkStatus, setSdkStatus] = useState<"loading" | "ready" | "error">(
+    () => !hasValidMetaIds || !canUseMetaSdk ? "ready" : "loading",
+  );
 
   // Manual credentials state
   const [numberLabel, setNumberLabel] = useState("");
@@ -78,10 +80,7 @@ export function WhatsAppEmbeddedSignupModal({
 
   // Initialize FB SDK
   useEffect(() => {
-    if (!hasValidMetaIds || !canUseMetaSdk) {
-      setSdkStatus("ready");
-      return;
-    }
+    if (!hasValidMetaIds || !canUseMetaSdk) return;
 
     const initSdk = () => {
       if (!window.FB) {
