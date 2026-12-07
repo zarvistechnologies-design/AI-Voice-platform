@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import "./VoiceCloningExperience.css";
 
 interface VoiceScenario {
@@ -309,9 +310,9 @@ export function VoiceCloningExperience() {
                 </svg>
                 <span>{scenario.targetAgents}</span>
               </div>
-              <a href="/contact" className="vcl-deploy-link">
+              <Link href="/contact" className="vcl-deploy-link">
                 Deploy Voice &rarr;
-              </a>
+              </Link>
             </div>
           </div>
         </div>

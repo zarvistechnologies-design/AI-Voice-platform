@@ -13,6 +13,28 @@ import {
   reviewAssistantAction, sendAssistantMessage, type AssistantConversationSummary, type AssistantMessage,
 } from "@/lib/assistant";
 
+type SpeechRecognitionAlternativeLike = { transcript?: string };
+type SpeechRecognitionResultLike = ArrayLike<SpeechRecognitionAlternativeLike>;
+type SpeechRecognitionEventLike = Event & {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+};
+type SpeechRecognitionLike = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onstart: ((event: Event) => void) | null;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: Event) => void) | null;
+  onend: ((event: Event) => void) | null;
+  start(): void;
+  stop(): void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+type SpeechRecognitionWindow = Window & {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+};
+
 const suggestions = [
   {
     icon: "◈",
@@ -203,14 +225,15 @@ function AssistantChat() {
   const [activeMode, setActiveMode] = useState<"Manual" | "Auto" | "Grounded">("Manual");
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const recognitionRef = useRef<any>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   function toggleListening() {
     if (typeof window === "undefined") return;
+    const speechWindow = window as SpeechRecognitionWindow;
     const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
     if (!SpeechRecognition) {
       alert("Voice speech recognition is supported in modern browsers like Chrome, Edge, and Safari.");
       return;
@@ -229,7 +252,7 @@ function AssistantChat() {
       recognition.lang = "en-US";
 
       recognition.onstart = () => setIsListening(true);
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event) => {
         const transcript = event.results[0]?.[0]?.transcript;
         if (transcript) {
           setDraft((prev) => (prev ? `${prev} ${transcript}` : transcript));
@@ -380,6 +403,10 @@ function AssistantChat() {
     }
   }
 
+  useEffect(() => {
+    if (isWhiteLabelCustomer) router.replace("/dashboard/analytics");
+  }, [isWhiteLabelCustomer, router]);
+
   if (!session) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#f9f9f9] text-sm font-semibold text-[#7d7d7d]">
@@ -418,10 +445,6 @@ function AssistantChat() {
     if (hour < 17) return "Good afternoon";
     return "Good evening";
   })();
-
-  useEffect(() => {
-    if (isWhiteLabelCustomer) router.replace("/dashboard/analytics");
-  }, [isWhiteLabelCustomer, router]);
 
   if (isWhiteLabelCustomer) return null;
 

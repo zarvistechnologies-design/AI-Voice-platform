@@ -67,7 +67,7 @@ export function TalkToAgentWidget({ variant = "phone" }: { variant?: "phone" | "
 
   // Handle Outbound Phone Call "Initiate call"
   const handleInitiateCall = async () => {
-    let clean = phoneNumber.trim().replace(/[^\d+]/g, "");
+    const clean = phoneNumber.trim().replace(/[^\d+]/g, "");
     if (!clean) {
       setCallingState("error");
       setStatusMessage("Please enter your phone number.");
