@@ -17,9 +17,6 @@ import {
 import { announceDashboardNavigation } from "@/components/dashboard/DashboardNavigationFeedback";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
 import { resolveRetiredModelForProvider } from "@/components/white-label/ModelAccessPicker";
-import { ElevenLabsVoiceClonePanel } from "@/components/dashboard/ElevenLabsVoiceClonePanel";
-import { SarvamVoiceClonePanel } from "@/components/dashboard/SarvamVoiceClonePanel";
-import { NativeAppointmentsPanel } from "@/components/dashboard/NativeAppointmentsPanel";
 import {
   DashboardSidebar,
   getDashboardSidebarInitialState,

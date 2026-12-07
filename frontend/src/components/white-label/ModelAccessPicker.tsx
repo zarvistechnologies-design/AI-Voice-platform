@@ -102,7 +102,7 @@ const retiredModelReplacements: Record<WhiteLabelModelCategory, Record<string, s
 };
 
 export function resolveRetiredModelForProvider(
-  category: ModelCategory,
+  category: WhiteLabelModelCategory,
   provider: string,
   model: string,
 ): string {
