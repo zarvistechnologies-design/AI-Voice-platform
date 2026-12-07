@@ -70,6 +70,25 @@ function initials(name: string) {
     .toUpperCase();
 }
 
+function normalizeOverview(overview: AnalyticsOverview): AnalyticsOverview {
+  return {
+    ...overview,
+    summary: {
+      ...overview.summary,
+      costBreakdown:
+        overview.summary.costBreakdown ?? EMPTY.summary.costBreakdown,
+    },
+    timeSeries: overview.timeSeries.map((row) => ({
+      ...row,
+      cost: row.cost ?? 0,
+    })),
+    sentimentBreakdown: overview.sentimentBreakdown ?? [],
+    hourlyActivity: overview.hourlyActivity ?? [],
+    durationBreakdown: overview.durationBreakdown ?? [],
+    activeAgentIds: overview.activeAgentIds ?? [],
+  };
+}
+
 export function AnalyticsShell() {
   const router = useRouter();
   const session = useSyncExternalStore(
@@ -78,22 +97,31 @@ export function AnalyticsShell() {
     getServerSession,
   );
   const [days, setDays] = useState(30);
-  const [data, setData] = useState<AnalyticsOverview>(EMPTY);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [data, setData] = useState<AnalyticsOverview>(() => {
+    const cached = voiceApi.peekAnalytics({ days: 30 });
+    return cached ? normalizeOverview(cached) : EMPTY;
+  });
+  const [agents, setAgents] = useState<AgentSummary[]>(
+    () => voiceApi.peekAgentSummaries()?.agents ?? [],
+  );
   const activeAgentIds = data.activeAgentIds ?? [];
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !voiceApi.peekAnalytics({ days: 30 }));
   const [notice, setNotice] = useState("");
   const [showUserSidebar, setShowUserSidebar] = useState(
     getDashboardSidebarInitialState,
   );
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
 
   const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const sessionIdentity =
-        session?.organization?.id ?? session?.id ?? "signed-in";
-      const detailCacheKey = `vozon:analytics:${sessionIdentity}:${days}`;
-      let cachedEntry: { expiresAt: number; data: AnalyticsOverview } | null = null;
+    const sessionIdentity = sessionOrgId || sessionUserId || "signed-in";
+    const detailCacheKey = `vozon:analytics:${sessionIdentity}:${days}`;
+    const memoryCached = voiceApi.peekAnalytics({ days });
+    if (memoryCached) {
+      setData(normalizeOverview(memoryCached));
+      setLoading(false);
+      setNotice("");
+    } else {
       try {
         const cached = sessionStorage.getItem(detailCacheKey);
         if (cached) {
@@ -102,37 +130,24 @@ export function AnalyticsShell() {
             data: AnalyticsOverview;
           };
           if (entry.expiresAt > Date.now()) {
-            cachedEntry = entry;
+            setData(entry.data);
+            setLoading(false);
+            setNotice("");
           } else {
             sessionStorage.removeItem(detailCacheKey);
+            setLoading(true);
           }
+        } else {
+          setLoading(true);
         }
       } catch {
-        /* analytics still loads normally when browser storage is unavailable */
+        setLoading(true);
       }
-      if (cachedEntry) {
-        setData(cachedEntry.data);
-        setLoading(false);
-        setNotice("");
-        return;
-      }
+    }
+
+    try {
       const overview = await voiceApi.analytics({ days });
-      const detailedData: AnalyticsOverview = {
-        ...overview,
-        summary: {
-          ...overview.summary,
-          costBreakdown:
-            overview.summary.costBreakdown ?? EMPTY.summary.costBreakdown,
-        },
-        timeSeries: overview.timeSeries.map((row) => ({
-          ...row,
-          cost: row.cost ?? 0,
-        })),
-        sentimentBreakdown: overview.sentimentBreakdown ?? [],
-        hourlyActivity: overview.hourlyActivity ?? [],
-        durationBreakdown: overview.durationBreakdown ?? [],
-        activeAgentIds: overview.activeAgentIds ?? [],
-      };
+      const detailedData = normalizeOverview(overview);
       setData(detailedData);
       try {
         sessionStorage.setItem(
@@ -151,9 +166,9 @@ export function AnalyticsShell() {
     } finally {
       setLoading(false);
     }
-  }, [days, session]);
+  }, [days, sessionOrgId, sessionUserId]);
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/analytics");
       return undefined;
     }
@@ -163,7 +178,7 @@ export function AnalyticsShell() {
       .catch(() => setAgents([]));
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
-  }, [load, router, session]);
+  }, [load, router, sessionUserId]);
 
   if (!session)
     return (

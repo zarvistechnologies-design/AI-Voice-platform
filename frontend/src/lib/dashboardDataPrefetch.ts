@@ -1,9 +1,27 @@
+import { billingApi } from "@/lib/billing";
 import { developerApi } from "@/lib/developer";
 import { integrationsApi } from "@/lib/integrations";
 import { voiceApi } from "@/lib/voice";
 
 const recentPrefetches = new Map<string, number>();
 const PREFETCH_COOLDOWN_MS = 5_000;
+let lastWorkspaceWarmAt = 0;
+const WORKSPACE_WARM_COOLDOWN_MS = 20_000;
+
+/** Warms core dashboard reads once during idle time so tab switches open from memory cache (<50ms). */
+export async function warmCoreDashboardWorkspaceData() {
+  const now = Date.now();
+  if (now - lastWorkspaceWarmAt < WORKSPACE_WARM_COOLDOWN_MS) return;
+  lastWorkspaceWarmAt = now;
+
+  await Promise.allSettled([
+    voiceApi.agentSummaries(),
+    voiceApi.analytics({ days: 30 }),
+    voiceApi.calls({ page: 1, limit: 20 }),
+    voiceApi.campaigns(),
+    voiceApi.leadAnalyzer({ limit: 25 }),
+  ]);
+}
 
 /** Warms only idempotent dashboard reads after explicit navigation intent, with dedupe cooldown. */
 export async function prefetchDashboardData(href: string) {
@@ -14,7 +32,7 @@ export async function prefetchDashboardData(href: string) {
   recentPrefetches.set(path, now);
 
   if (path === "/dashboard/analytics") {
-    await Promise.allSettled([voiceApi.analytics({ days: 90 }), voiceApi.agentSummaries()]);
+    await Promise.allSettled([voiceApi.analytics({ days: 30 }), voiceApi.agentSummaries()]);
     return;
   }
   if (path === "/dashboard/agents") {
@@ -30,7 +48,15 @@ export async function prefetchDashboardData(href: string) {
     return;
   }
   if (path === "/dashboard/calls") {
-    await Promise.allSettled([voiceApi.calls(), voiceApi.agentSummaries()]);
+    await Promise.allSettled([voiceApi.calls({ page: 1, limit: 20 }), voiceApi.agentSummaries()]);
+    return;
+  }
+  if (path === "/dashboard/lead-analyzer") {
+    await voiceApi.leadAnalyzer({ limit: 25 });
+    return;
+  }
+  if (path === "/dashboard/billing") {
+    await billingApi.summary();
     return;
   }
   if (path === "/dashboard/knowledge") {

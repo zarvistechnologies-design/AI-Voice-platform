@@ -65,7 +65,7 @@ type AuthResponse = {
 
 const SESSION_KEY = "ai_voice_platform_session";
 const SESSION_EVENT = "ai-voice-platform-session";
-const SESSION_VALIDATION_TTL_MS = 30_000;
+const SESSION_VALIDATION_TTL_MS = 2 * 60_000;
 
 let cachedRawSession: string | null = null;
 let cachedSession: AuthSession | null = null;

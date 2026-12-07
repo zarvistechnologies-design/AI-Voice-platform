@@ -70,6 +70,12 @@ export function cachedApiRequest<T>(
   });
 }
 
+export function peekCachedApiRequest<T>(namespace: string, resource: string): T | undefined {
+  const queryKey = scopedKey(namespace, resource);
+  if (!queryKey) return undefined;
+  return getDashboardQueryClient().getQueryData<T>(queryKey);
+}
+
 export function invalidateApiCache(namespace: string, resourcePrefix = "") {
   const session = getSession();
   if (!session) return;

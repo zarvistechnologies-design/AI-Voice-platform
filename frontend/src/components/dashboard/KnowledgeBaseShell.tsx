@@ -235,15 +235,36 @@ export function KnowledgeBaseShell() {
     getSession,
     getServerSession,
   );
-  const [agents, setAgents] = useState<KnowledgeAgentSummary[]>([]);
-  const [selectedAgentId, setSelectedAgentId] = useState("");
-  const [sources, setSources] = useState<DisplayKnowledgeSource[]>([]);
-  const [maximumSources, setMaximumSources] = useState(50);
+  const [agents, setAgents] = useState<KnowledgeAgentSummary[]>(
+    () => voiceApi.peekWorkspaceKnowledge()?.agents ?? [],
+  );
+  const [selectedAgentId, setSelectedAgentId] = useState(() => {
+    const cached = voiceApi.peekWorkspaceKnowledge();
+    if (!cached) return "";
+    return (
+      cached.agents.find(
+        (agent) =>
+          (agent.knowledgeSourceCount ?? 0) > 0 ||
+          agent.knowledgeDocuments.length > 0,
+      )?._id ||
+      cached.agents[0]?._id ||
+      ""
+    );
+  });
+  const [sources, setSources] = useState<DisplayKnowledgeSource[]>(() => {
+    const cached = voiceApi.peekWorkspaceKnowledge();
+    return cached ? mergeWorkspaceKnowledge(cached.agents, cached.sources) : [];
+  });
+  const [maximumSources, setMaximumSources] = useState(
+    () => voiceApi.peekWorkspaceKnowledge()?.maximumSources ?? 50,
+  );
   const [query, setQuery] = useState("");
   const [url, setUrl] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !voiceApi.peekWorkspaceKnowledge());
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [busy, setBusy] = useState(false);
   const [showAddKnowledge, setShowAddKnowledge] = useState(false);
   const [editor, setEditor] = useState<KnowledgeEditor | null>(null);
@@ -278,18 +299,14 @@ export function KnowledgeBaseShell() {
   }, [applyWorkspaceKnowledge]);
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/knowledge");
       return;
     }
     let cancelled = false;
-    void Promise.all([validateStoredSession(), voiceApi.workspaceKnowledge()])
-      .then(([validated, result]) => {
+    void voiceApi.workspaceKnowledge()
+      .then((result) => {
         if (cancelled) return;
-        if (!validated) {
-          router.replace("/login?next=/dashboard/knowledge");
-          return;
-        }
         applyWorkspaceKnowledge(result);
         setLoading(false);
       })
@@ -298,10 +315,15 @@ export function KnowledgeBaseShell() {
         setError(errorMessage(caught));
         setLoading(false);
       });
+    void validateStoredSession().then((validated) => {
+      if (!cancelled && !validated) {
+        router.replace("/login?next=/dashboard/knowledge");
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [applyWorkspaceKnowledge, router, session]);
+  }, [applyWorkspaceKnowledge, router, sessionOrgId, sessionUserId]);
 
   const selectedAgent =
     agents.find((agent) => agent._id === selectedAgentId) ?? null;

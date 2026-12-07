@@ -452,13 +452,25 @@ export function DeveloperShell() {
     getSession,
     getServerSession,
   );
-  const [apiKeys, setApiKeys] = useState<ApiKeyRecord[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeyRecord[]>(
+    () => developerApi.peekApiKeys()?.apiKeys ?? [],
+  );
   const [scopeCatalog, setScopeCatalog] =
-    useState<ApiKeyScope[]>(defaultScopes);
-  const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>([]);
-  const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
+    useState<ApiKeyScope[]>(() => {
+      const cached = developerApi.peekApiKeys()?.scopeCatalog;
+      return cached?.length ? cached : defaultScopes;
+    });
+  const [webhooks, setWebhooks] = useState<WebhookEndpoint[]>(
+    () => developerApi.peekWebhooks()?.webhooks ?? [],
+  );
+  const [deliveries, setDeliveries] = useState<WebhookDelivery[]>(
+    () => developerApi.peekWebhooks()?.deliveries ?? [],
+  );
   const [eventCatalog, setEventCatalog] =
-    useState<WebhookEvent[]>(defaultEvents);
+    useState<WebhookEvent[]>(() => {
+      const cached = developerApi.peekWebhooks()?.eventCatalog;
+      return cached?.length ? cached : defaultEvents;
+    });
   const [keyName, setKeyName] = useState("External platform key");
   const [keyScopes, setKeyScopes] = useState<ApiKeyScope[]>(defaultScopes);
   const [keyExpiry, setKeyExpiry] = useState("");
@@ -468,7 +480,11 @@ export function DeveloperShell() {
   const [webhookEvents, setWebhookEvents] =
     useState<WebhookEvent[]>(defaultEvents);
   const [createdSecret, setCreatedSecret] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !(developerApi.peekApiKeys() && developerApi.peekWebhooks()),
+  );
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [notice, setNotice] = useState("");
   const [showUserSidebar, setShowUserSidebar] = useState(
     getDashboardSidebarInitialState,
@@ -494,7 +510,9 @@ export function DeveloperShell() {
   );
 
   const loadDeveloperData = useCallback(async () => {
-    setLoading(true);
+    if (!(developerApi.peekApiKeys() && developerApi.peekWebhooks())) {
+      setLoading(true);
+    }
     try {
       const [keys, hooks] = await Promise.all([
         developerApi.apiKeys(),
@@ -522,7 +540,7 @@ export function DeveloperShell() {
   }, []);
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/developers");
       return;
     }
@@ -531,7 +549,7 @@ export function DeveloperShell() {
       void loadDeveloperData();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadDeveloperData, router, session]);
+  }, [loadDeveloperData, router, sessionOrgId, sessionUserId]);
 
   useEffect(() => {
     if (!notice) return;

@@ -12,10 +12,26 @@ const backendUrl = (
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  compress: true,
   poweredByHeader: false,
   devIndicators: false,
+  experimental: {
+    optimizePackageImports: ["recharts", "@tanstack/react-query"],
+  },
   async headers() {
     return [
+      {
+        source: "/images/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
+      },
+      {
+        source: "/videos/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
+      },
+      {
+        source: "/_next/static/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
       {
         source: "/(dashboard|login|forgot-password|reset-password|verify-email|invite|agents/embedded)/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
@@ -41,6 +57,8 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 2_678_400,
     remotePatterns: [
       {
         protocol: "https",

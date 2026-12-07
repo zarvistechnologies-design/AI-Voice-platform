@@ -456,9 +456,15 @@ export function CampaignShell() {
     getSession,
     getServerSession,
   );
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
-  const [numbers, setNumbers] = useState<BackendPhoneNumber[]>([]);
-  const [campaigns, setCampaigns] = useState<BackendCampaign[]>([]);
+  const [agents, setAgents] = useState<AgentSummary[]>(
+    () => voiceApi.peekAgentSummaries()?.agents ?? [],
+  );
+  const [numbers, setNumbers] = useState<BackendPhoneNumber[]>(
+    () => voiceApi.peekPhoneNumbers()?.numbers ?? [],
+  );
+  const [campaigns, setCampaigns] = useState<BackendCampaign[]>(
+    () => voiceApi.peekCampaigns()?.campaigns ?? [],
+  );
   const [campaignName, setCampaignName] = useState("");
   const [selectedPhoneId, setSelectedPhoneId] = useState("");
   const [selectedAgentId, setSelectedAgentId] = useState("");
@@ -487,7 +493,11 @@ export function CampaignShell() {
   const [csvFields, setCsvFields] = useState<CampaignCsvField[]>([]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(
+    () => !(voiceApi.peekAgentSummaries() && voiceApi.peekPhoneNumbers() && voiceApi.peekCampaigns()),
+  );
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [launching, setLaunching] = useState(false);
   const [showCreateCampaign, setShowCreateCampaign] = useState(false);
   const [createStep, setCreateStep] = useState(1);
@@ -504,7 +514,7 @@ export function CampaignShell() {
   useEffect(() => () => csvParseAbortRef.current?.abort(), []);
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/campaign");
       return;
     }
@@ -559,7 +569,7 @@ export function CampaignShell() {
     return () => {
       cancelled = true;
     };
-  }, [router, session]);
+  }, [router, sessionOrgId, sessionUserId]);
 
   const hasLiveCampaigns = campaigns.some(
     (item) => item.status === "running" || item.status === "scheduled",

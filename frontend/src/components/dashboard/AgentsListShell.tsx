@@ -60,12 +60,16 @@ function statusTone(status: AgentSummary["status"]) {
 export function AgentsListShell() {
   const router = useRouter();
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [agents, setAgents] = useState<AgentSummary[]>(
+    () => voiceApi.peekAgentSummaries()?.agents ?? [],
+  );
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<AgentStatusFilter>("All");
   const [sortBy, setSortBy] = useState<AgentSort>("name-asc");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !voiceApi.peekAgentSummaries());
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -88,7 +92,7 @@ export function AgentsListShell() {
   }, [openMenuId]);
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/agents");
       return;
     }
@@ -97,7 +101,7 @@ export function AgentsListShell() {
       .then((result) => setAgents(result.agents))
       .catch((error: unknown) => setNotice(error instanceof Error ? error.message : "Could not load agents."))
       .finally(() => setLoading(false));
-  }, [router, session]);
+  }, [router, sessionOrgId, sessionUserId]);
 
   const filteredAgents = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();

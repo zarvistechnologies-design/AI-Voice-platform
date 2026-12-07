@@ -246,7 +246,11 @@ export function IntegrationsShell() {
     getSession,
     getServerSession,
   );
-  const [providers, setProviders] = useState<IntegrationProvider[]>([]);
+  const [providers, setProviders] = useState<IntegrationProvider[]>(
+    () => integrationsApi.peekList()?.providers ?? [],
+  );
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [selected, setSelected] = useState<Exclude<
     IntegrationProvider["id"],
     "vobiz"
@@ -310,14 +314,14 @@ export function IntegrationsShell() {
   }
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/integrations");
       return;
     }
     void validateStoredSession();
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
-  }, [load, router, session]);
+  }, [load, router, sessionOrgId, sessionUserId]);
 
   async function connect() {
     if (!selected || selected === "google") return;

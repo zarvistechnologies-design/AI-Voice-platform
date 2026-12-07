@@ -1,5 +1,5 @@
 import { getAuthHeaders, getSession } from "@/lib/auth";
-import { cachedApiRequest, invalidateApiCache } from "@/lib/apiCache";
+import { cachedApiRequest, invalidateApiCache, peekCachedApiRequest } from "@/lib/apiCache";
 import { API_URL } from "@/lib/apiBase";
 import { fetchDashboard } from "@/lib/fetchDashboard";
 
@@ -53,6 +53,8 @@ async function request<T>(path: string, init: RequestInit = {}) {
 export const developerApi = {
   webhooks: () => cachedApiRequest("developer", "/webhooks", 10_000, () =>
     request<{ webhooks: WebhookEndpoint[]; deliveries: WebhookDelivery[]; eventCatalog: WebhookEvent[] }>("/webhooks")),
+  peekWebhooks: () =>
+    peekCachedApiRequest<{ webhooks: WebhookEndpoint[]; deliveries: WebhookDelivery[]; eventCatalog: WebhookEvent[] }>("developer", "/webhooks"),
   createWebhook: async (input: { name: string; url: string; events: WebhookEvent[] }) => {
     const result = await request<{ webhook: WebhookEndpoint; secret: string }>("/webhooks", { method: "POST", body: JSON.stringify(input) });
     invalidateApiCache("developer", "/webhooks");
@@ -75,6 +77,8 @@ export const developerApi = {
   },
   apiKeys: () => cachedApiRequest("developer", "/api-keys", 10_000, () =>
     request<{ apiKeys: ApiKeyRecord[]; scopeCatalog: ApiKeyScope[] }>("/api-keys")),
+  peekApiKeys: () =>
+    peekCachedApiRequest<{ apiKeys: ApiKeyRecord[]; scopeCatalog: ApiKeyScope[] }>("developer", "/api-keys"),
   createApiKey: async (input: { name: string; scopes: ApiKeyScope[]; expiresAt?: string }) => {
     const result = await request<{ apiKey: ApiKeyRecord; key: string }>("/api-keys", { method: "POST", body: JSON.stringify(input) });
     invalidateApiCache("developer", "/api-keys");

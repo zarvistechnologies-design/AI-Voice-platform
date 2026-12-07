@@ -221,9 +221,17 @@ export function PhoneNumberShell() {
     getSession,
     getServerSession,
   );
-  const [numbers, setNumbers] = useState<BackendPhoneNumber[]>([]);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [numbers, setNumbers] = useState<BackendPhoneNumber[]>(
+    () => voiceApi.peekPhoneNumbers()?.numbers ?? [],
+  );
+  const [agents, setAgents] = useState<AgentSummary[]>(
+    () => voiceApi.peekAgentSummaries()?.agents ?? [],
+  );
+  const [loading, setLoading] = useState(
+    () => !(voiceApi.peekPhoneNumbers() && voiceApi.peekAgentSummaries()),
+  );
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -321,7 +329,7 @@ export function PhoneNumberShell() {
   }, [session]);
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/phone-number");
       return;
     }
@@ -333,7 +341,7 @@ export function PhoneNumberShell() {
       })
       .catch((caught: unknown) => setError(errorMessage(caught)))
       .finally(() => setLoading(false));
-  }, [router, session]);
+  }, [router, sessionOrgId, sessionUserId]);
 
   function showMessage(message: string, isError = false) {
     setNotice(isError ? "" : message);

@@ -245,8 +245,12 @@ export function CallLogsShell() {
     getSession,
     getServerSession,
   );
-  const [calls, setCalls] = useState<CallRecord[]>([]);
-  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [calls, setCalls] = useState<CallRecord[]>(
+    () => voiceApi.peekCalls({ page: 1, limit: 20 })?.calls ?? [],
+  );
+  const [agents, setAgents] = useState<AgentSummary[]>(
+    () => voiceApi.peekAgentSummaries()?.agents ?? [],
+  );
   const [selectedCall, setSelectedCall] = useState<CallRecord | null>(null);
   const [agentId, setAgentId] = useState("");
   const [status, setStatus] = useState<(typeof statusOptions)[number]>("");
@@ -262,9 +266,17 @@ export function CallLogsShell() {
   const [endTime, setEndTime] = useState("");
   const [minDuration, setMinDuration] = useState(0);
   const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [pages, setPages] = useState(() =>
+    Math.max(1, voiceApi.peekCalls({ page: 1, limit: 20 })?.pagination.pages ?? 1),
+  );
+  const [total, setTotal] = useState(
+    () => voiceApi.peekCalls({ page: 1, limit: 20 })?.pagination.total ?? 0,
+  );
+  const [loading, setLoading] = useState(
+    () => !voiceApi.peekCalls({ page: 1, limit: 20 }),
+  );
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [notice, setNotice] = useState("");
   const [inrPerUsd, setInrPerUsd] = useState(96.5);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -323,7 +335,7 @@ export function CallLogsShell() {
   ]);
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard/calls");
       return;
     }
@@ -335,15 +347,30 @@ export function CallLogsShell() {
     void billingApi.summary()
       .then((summary) => setInrPerUsd(summary.inrPerUsd ?? 96.5))
       .catch(() => undefined);
-  }, [router, session]);
+  }, [router, sessionOrgId, sessionUserId]);
 
   useEffect(() => {
-    if (!session) return;
+    if (!sessionUserId) return;
     const filtersSettled =
       search === debouncedSearch && phoneNumber === debouncedPhoneNumber;
+    const hasCached = Boolean(
+      voiceApi.peekCalls({
+        agentId,
+        status,
+        direction,
+        sentiment,
+        search: debouncedSearch,
+        phoneNumber: debouncedPhoneNumber,
+        from: queryDate(startTime),
+        to: queryDate(endTime),
+        minDuration,
+        page,
+        limit: 20,
+      }),
+    );
     const initialLoad = window.setTimeout(() => {
       if (filtersSettled && document.visibilityState === "visible")
-        void loadCalls(false);
+        void loadCalls(hasCached);
     }, 0);
     const refreshVisibleCalls = () => {
       if (filtersSettled && document.visibilityState === "visible")
@@ -358,12 +385,21 @@ export function CallLogsShell() {
       window.removeEventListener("focus", refreshVisibleCalls);
     };
   }, [
+    agentId,
     debouncedPhoneNumber,
     debouncedSearch,
+    direction,
+    endTime,
     loadCalls,
+    minDuration,
+    page,
     phoneNumber,
     search,
-    session,
+    sentiment,
+    sessionOrgId,
+    sessionUserId,
+    startTime,
+    status,
   ]);
 
   const advancedFilterCount =

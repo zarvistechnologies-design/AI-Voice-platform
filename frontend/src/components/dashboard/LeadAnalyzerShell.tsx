@@ -386,7 +386,9 @@ export function LeadAnalyzerShell() {
   const router = useRouter();
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
   const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
-  const [selectedAgentId, setSelectedAgentId] = useState("");
+  const [selectedAgentId, setSelectedAgentId] = useState(
+    () => voiceApi.peekLeadAnalyzer({ limit: 25 })?.selectedAgent?._id ?? "",
+  );
   const [temperature, setTemperature] = useState<TemperatureFilter>("");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [showInsights, setShowInsights] = useState(true);
@@ -394,14 +396,19 @@ export function LeadAnalyzerShell() {
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
 
-  const [data, setData] = useState<LeadAnalyzerResponse | null>(null);
+  const [data, setData] = useState<LeadAnalyzerResponse | null>(
+    () => voiceApi.peekLeadAnalyzer({ limit: 25 }) ?? null,
+  );
   const [customVisibleCols, setCustomVisibleCols] = useState<string[] | null>(null);
   const [showColumnPicker, setShowColumnPicker] = useState(false);
 
-  const [promptDraft, setPromptDraft] = useState("");
+  const [promptDraft, setPromptDraft] = useState(() => {
+    const cached = voiceApi.peekLeadAnalyzer({ limit: 25 });
+    return cached?.selectedAgent?.leadAnalyzer?.systemPrompt?.trim() || cached?.defaultPrompt || "";
+  });
   const [promptDirty, setPromptDirty] = useState(false);
   const [promptModalOpen, setPromptModalOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !voiceApi.peekLeadAnalyzer({ limit: 25 }));
   const [savingPrompt, setSavingPrompt] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [reanalyzingCallId, setReanalyzingCallId] = useState<string | null>(null);
@@ -438,7 +445,19 @@ export function LeadAnalyzerShell() {
     async (agentIdOverride?: string, syncPrompt = false) => {
       if (!getSession()) return;
       const activeAgentId = agentIdOverride ?? selectedAgentIdRef.current;
-      setLoading(true);
+      const cached = voiceApi.peekLeadAnalyzer({
+        agentId: activeAgentId || undefined,
+        temperature: temperature || undefined,
+        search: searchQuery || undefined,
+        page,
+        limit: 25,
+      });
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
       setError("");
       try {
         const result = await voiceApi.leadAnalyzer({
@@ -474,14 +493,15 @@ export function LeadAnalyzerShell() {
   );
 
   useEffect(() => {
+    if (!getSession()) {
+      router.replace("/login");
+      return;
+    }
+    const syncPrompt = !initialLoadedRef.current;
+    initialLoadedRef.current = true;
+    void loadAnalyzer(undefined, syncPrompt);
     void validateStoredSession().then((valid) => {
-      if (!valid) {
-        router.replace("/login");
-        return;
-      }
-      const syncPrompt = !initialLoadedRef.current;
-      initialLoadedRef.current = true;
-      void loadAnalyzer(undefined, syncPrompt);
+      if (!valid) router.replace("/login");
     });
   }, [router, loadAnalyzer]);
 

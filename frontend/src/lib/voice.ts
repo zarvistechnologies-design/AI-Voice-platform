@@ -1287,6 +1287,15 @@ function seedVoiceCache<T>(path: string, value: T) {
   });
 }
 
+function peekVoiceCache<T>(
+  path: string,
+  dependencies: readonly string[] = [path],
+): T | undefined {
+  const queryKey = voiceCacheKey(path, dependencies);
+  if (!queryKey) return undefined;
+  return getDashboardQueryClient().getQueryData<T>(queryKey);
+}
+
 function cachedRequest<T>(
   path: string,
   ttlMs: number,
@@ -1367,7 +1376,79 @@ export const voiceApi = {
   },
   agents: () => cachedRequest<{ agents: BackendAgent[] }>("/agents", 15_000),
   agentSummaries: () =>
-    cachedRequest<{ agents: AgentSummary[] }>("/agents?view=summary", 15_000),
+    cachedRequest<{ agents: AgentSummary[] }>("/agents?view=summary", 20_000),
+  peekAgentSummaries: () =>
+    peekVoiceCache<{ agents: AgentSummary[] }>("/agents?view=summary", ["/agents?view=summary"]),
+  peekWorkspaceKnowledge: () =>
+    peekVoiceCache<{
+      agents: KnowledgeAgentSummary[];
+      sources: WorkspaceKnowledgeSource[];
+      maximumSources: number;
+    }>("/knowledge", ["/knowledge", "/agents"]),
+  peekAgent: (agentId: string) =>
+    peekVoiceCache<{ agent: BackendAgent }>(`/agents/${encodeURIComponent(agentId)}`),
+  peekAgentDashboard: (agentId: string) =>
+    peekVoiceCache<{ agent: BackendAgent; config: VoiceConfigResponse }>(
+      `/agents/${encodeURIComponent(agentId)}/dashboard`,
+      [`/agents/${encodeURIComponent(agentId)}/dashboard`, "/config"],
+    ),
+  peekPhoneNumbers: () =>
+    peekVoiceCache<{ numbers: BackendPhoneNumber[] }>("/phone-numbers", ["/phone-numbers"]),
+  peekCampaigns: () =>
+    peekVoiceCache<{ campaigns: BackendCampaign[] }>("/campaigns", ["/campaigns"]),
+  peekCalls: (input: {
+    agentId?: string;
+    status?: CallRecord["status"] | "";
+    direction?: CallRecord["direction"] | "";
+    sentiment?: CallRecord["sentimentLabel"];
+    search?: string;
+    phoneNumber?: string;
+    from?: string;
+    to?: string;
+    minDuration?: number;
+    maxDuration?: number;
+    page?: number;
+    limit?: number;
+    recent?: boolean;
+  } = {}) => {
+    const query = new URLSearchParams();
+    if (input.agentId) query.set("agentId", input.agentId);
+    if (input.status) query.set("status", input.status);
+    if (input.direction) query.set("direction", input.direction);
+    if (input.sentiment) query.set("sentiment", input.sentiment);
+    if (input.search) query.set("search", input.search);
+    if (input.phoneNumber) query.set("phoneNumber", input.phoneNumber);
+    if (input.from) query.set("from", input.from);
+    if (input.to) query.set("to", input.to);
+    if (input.minDuration) query.set("minDuration", String(input.minDuration));
+    if (input.maxDuration) query.set("maxDuration", String(input.maxDuration));
+    query.set("page", String(input.page ?? 1));
+    query.set("limit", String(input.limit ?? 20));
+    if (input.recent) query.set("view", "recent");
+    const path = `/calls?${query.toString()}`;
+    return peekVoiceCache<CallsResponse>(path);
+  },
+  peekAnalytics: (input: { days?: number; agentId?: string } = {}) => {
+    const query = new URLSearchParams();
+    query.set("days", String(input.days ?? 30));
+    if (input.agentId) query.set("agentId", input.agentId);
+    return peekVoiceCache<AnalyticsOverview>(`/analytics/overview?${query.toString()}`);
+  },
+  peekLeadAnalyzer: (input: {
+    agentId?: string;
+    temperature?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  } = {}) => {
+    const query = new URLSearchParams();
+    if (input.agentId) query.set("agentId", input.agentId);
+    if (input.temperature) query.set("temperature", input.temperature);
+    if (input.search) query.set("search", input.search);
+    if (input.page) query.set("page", String(input.page));
+    if (input.limit) query.set("limit", String(input.limit));
+    return peekVoiceCache<LeadAnalyzerResponse>(`/lead-analyzer?${query.toString()}`, ["/lead-analyzer", "/agents"]);
+  },
   knowledgeAgents: () =>
     cachedRequest<{ agents: KnowledgeAgentSummary[] }>(
       "/agents?view=knowledge",
@@ -1639,7 +1720,7 @@ export const voiceApi = {
       }),
     }),
   campaigns: () =>
-    cachedRequest<{ campaigns: BackendCampaign[] }>("/campaigns", 3_000),
+    cachedRequest<{ campaigns: BackendCampaign[] }>("/campaigns", 12_000),
   campaign: (campaignId: string) =>
     request<{ campaign: BackendCampaign }>(`/campaigns/${campaignId}`),
   campaignResults: (campaignId: string) =>
@@ -1914,7 +1995,7 @@ export const voiceApi = {
     query.set("limit", String(input.limit ?? 20));
     if (input.recent) query.set("view", "recent");
     const path = `/calls?${query.toString()}`;
-    return cachedRequest<CallsResponse>(path, 3_000).then(
+    return cachedRequest<CallsResponse>(path, 15_000).then(
       sanitizeCallsResponse,
     );
   },
@@ -2011,17 +2092,25 @@ export const voiceApi = {
     if (input.search) query.set("search", input.search);
     if (input.page) query.set("page", String(input.page));
     if (input.limit) query.set("limit", String(input.limit));
-    return request<LeadAnalyzerResponse>(`/lead-analyzer?${query.toString()}`);
+    return cachedRequest<LeadAnalyzerResponse>(
+      `/lead-analyzer?${query.toString()}`,
+      15_000,
+      ["/lead-analyzer", "/agents"],
+    );
   },
   updateLeadAnalyzerPrompt: (input: {
     agentId: string;
     systemPrompt: string;
     enabled?: boolean;
   }) =>
-    request<{ agent: LeadAnalyzerAgent }>("/lead-analyzer/prompt", {
-      method: "PUT",
-      body: JSON.stringify(input),
-    }),
+    mutation<{ agent: LeadAnalyzerAgent }>(
+      "/lead-analyzer/prompt",
+      {
+        method: "PUT",
+        body: JSON.stringify(input),
+      },
+      ["/lead-analyzer", "/agents"],
+    ),
   runLeadAnalyzer: (input: {
     agentId: string;
     systemPrompt?: string;
@@ -2029,13 +2118,17 @@ export const voiceApi = {
     callId?: string;
     limit?: number;
   }) =>
-    request<{
+    mutation<{
       agentId: string;
       analyzedCount: number;
       failedCount: number;
       totalMatched: number;
-    }>("/lead-analyzer/analyze", {
-      method: "POST",
-      body: JSON.stringify(input),
-    }),
+    }>(
+      "/lead-analyzer/analyze",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+      ["/lead-analyzer", "/agents"],
+    ),
 };

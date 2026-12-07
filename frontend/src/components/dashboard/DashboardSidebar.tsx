@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useBrand } from "@/components/branding/BrandProvider";
 import { announceDashboardNavigation } from "@/components/dashboard/DashboardNavigationFeedback";
 import { getServerSession, getSession, subscribeToSession } from "@/lib/auth";
+import { prefetchDashboardData, warmCoreDashboardWorkspaceData } from "@/lib/dashboardDataPrefetch";
 
 type SidebarItem = {
   label: string;
@@ -74,7 +75,7 @@ const sidebarGroups: { label: string; items: SidebarItem[] }[] = [
 
 let dashboardSidebarExpanded = true;
 const warmedDashboardRoutes = new Set<string>();
-const MAX_WARMED_DASHBOARD_ROUTES = 4;
+const MAX_WARMED_DASHBOARD_ROUTES = 20;
 
 export function getDashboardSidebarInitialState() {
   return dashboardSidebarExpanded;
@@ -389,15 +390,37 @@ export function DashboardSidebar({
   function prefetchRouteOnIntent(href: string) {
     cancelRoutePrefetch();
     const path = href.split(/[?#]/, 1)[0];
-    if (warmedDashboardRoutes.has(path) || warmedDashboardRoutes.size >= MAX_WARMED_DASHBOARD_ROUTES) return;
     prefetchTimer.current = window.setTimeout(() => {
       prefetchTimer.current = null;
-      warmedDashboardRoutes.add(path);
-      router.prefetch(path);
-    }, 180);
+      if (!warmedDashboardRoutes.has(path) && warmedDashboardRoutes.size < MAX_WARMED_DASHBOARD_ROUTES) {
+        warmedDashboardRoutes.add(path);
+        router.prefetch(path);
+      }
+      void prefetchDashboardData(path);
+    }, 75);
   }
 
   useEffect(() => () => cancelRoutePrefetch(), []);
+
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
+
+  useEffect(() => {
+    if (!sessionUserId) return undefined;
+    const runWarmup = () => {
+      void warmCoreDashboardWorkspaceData();
+    };
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      const idleId = win.requestIdleCallback(runWarmup, { timeout: 1200 });
+      return () => win.cancelIdleCallback?.(idleId);
+    }
+    const timer = window.setTimeout(runWarmup, 450);
+    return () => window.clearTimeout(timer);
+  }, [sessionOrgId, sessionUserId]);
 
   const isSuperAdmin = session?.platformRole === "super_admin";
   const isWhiteLabelPartner = Boolean(session?.organization?.whiteLabelOwnerAccountId);

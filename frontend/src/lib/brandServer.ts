@@ -34,11 +34,11 @@ function unavailableBrand(hostname: string): BrandConfig {
 }
 
 export const requestBrandConfig = cache(async function requestBrandConfig() {
+  if (!whiteLabelFrontendEnabled()) return { ...defaultBrand };
   const requestHeaders = await headers();
   const hostname = cleanRequestHostname(
     requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? defaultBrand.hostname,
   ) || defaultBrand.hostname;
-  if (!whiteLabelFrontendEnabled()) return { ...defaultBrand, hostname };
   if (isPlatformHostname(hostname)) return { ...defaultBrand, hostname };
   const api = backendUrl();
   if (hostname === "localhost" || hostname === "127.0.0.1") {

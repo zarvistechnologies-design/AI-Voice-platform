@@ -1,5 +1,5 @@
 import { getAuthHeaders, getSession } from "@/lib/auth";
-import { cachedApiRequest, invalidateApiCache } from "@/lib/apiCache";
+import { cachedApiRequest, invalidateApiCache, peekCachedApiRequest } from "@/lib/apiCache";
 import { API_URL } from "@/lib/apiBase";
 import { fetchDashboard } from "@/lib/fetchDashboard";
 import { invalidateVoiceCache } from "@/lib/voiceCache";
@@ -66,6 +66,7 @@ async function request<T>(path: string, init: RequestInit = {}) {
 
 export const integrationsApi = {
   list: () => cachedApiRequest("integrations", "/", 15_000, () => request<{ providers: IntegrationProvider[] }>("/")),
+  peekList: () => peekCachedApiRequest<{ providers: IntegrationProvider[] }>("integrations", "/"),
   connect: async (provider: Exclude<IntegrationProvider["id"], "vobiz">, credential: string) => {
     const result = await request<IntegrationProvider>(`/${provider}`, {
       method: "PUT",

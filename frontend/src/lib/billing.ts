@@ -1,6 +1,6 @@
 import { API_URL } from "@/lib/apiBase";
 import { fetchDashboard } from "@/lib/fetchDashboard";
-import { cachedApiRequest, invalidateApiCache } from "@/lib/apiCache";
+import { cachedApiRequest, invalidateApiCache, peekCachedApiRequest } from "@/lib/apiCache";
 import { getAuthHeaders, getSession } from "@/lib/auth";
 
 export type PlanId = "free" | "starter" | "growth" | "enterprise";
@@ -252,6 +252,7 @@ export const billingApi = {
   summary: (force = false) => force
     ? request<BillingSummary>("/summary", { cache: "no-store" })
     : cachedApiRequest("billing", "/summary", 15_000, () => request<BillingSummary>("/summary")),
+  peekSummary: () => peekCachedApiRequest<BillingSummary>("billing", "/summary"),
   transactions: (limit = 50) => request<{ transactions: BillingTransaction[] }>("/transactions?limit=" + limit),
   topUp: (amountInr: number) =>
     request<RazorpayCheckoutPayload>("/top-up", {

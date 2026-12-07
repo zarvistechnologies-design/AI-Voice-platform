@@ -4609,6 +4609,8 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
   const [showUserSidebar, setShowUserSidebar] = useState(
     getDashboardSidebarInitialState,
   );
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
   const [agentList, setAgentList] = useState(agents);
   const [selectedAgentId, setSelectedAgentId] = useState(initialAgentId);
   const [agentNameDraft, setAgentNameDraft] = useState("");
@@ -4894,7 +4896,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
   }, [notice]);
 
   useEffect(() => {
-    if (!session) {
+    if (!sessionUserId) {
       router.replace("/login?next=/dashboard");
       return;
     }
@@ -4947,10 +4949,10 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
       cancelled = true;
       window.clearInterval(refreshTimer);
     };
-  }, [initialAgentId, router, session]);
+  }, [initialAgentId, router, sessionOrgId, sessionUserId]);
 
   useEffect(() => {
-    if (!session || !voiceConfigLoaded || modelCatalogReady === true) return;
+    if (!sessionUserId || !voiceConfigLoaded || modelCatalogReady === true) return;
 
     let cancelled = false;
     let retryTimer: number | undefined;
@@ -4983,11 +4985,11 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [initialAgentId, modelCatalogReady, session, voiceConfigLoaded]);
+  }, [initialAgentId, modelCatalogReady, sessionOrgId, sessionUserId, voiceConfigLoaded]);
 
   useEffect(() => {
     if (
-      !session ||
+      !sessionUserId ||
       !selectedAgentLoaded ||
       !selectedAgentId ||
       selectedAgentId === "loading" ||
@@ -5041,11 +5043,11 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
       stream.removeEventListener("runtime", handleRuntime);
       stream.close();
     };
-  }, [selectedAgentId, selectedAgentLoaded, session]);
+  }, [selectedAgentId, selectedAgentLoaded, sessionOrgId, sessionUserId]);
 
   useEffect(() => {
     if (
-      !session ||
+      !sessionUserId ||
       activeTab !== "calls" ||
       !selectedAgentId ||
       selectedAgentId === "loading" ||
@@ -5056,7 +5058,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
       .calls({ agentId: selectedAgentId, limit: 5, recent: true })
       .then((result) => setRecentCalls(result.calls))
       .catch(() => setRecentCalls([]));
-  }, [activeTab, selectedAgentId, session]);
+  }, [activeTab, selectedAgentId, sessionOrgId, sessionUserId]);
 
   function beginAgentMutation(kind: "syncing" | "cloning" | "deleting") {
     if (
