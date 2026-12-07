@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-import { ModelAccessPicker } from "@/components/white-label/ModelAccessPicker";
+import { ModelAccessPicker, sanitizeModelAccessToCatalog } from "@/components/white-label/ModelAccessPicker";
 import {
   documentId,
   partnerWhiteLabelApi,
@@ -50,11 +50,11 @@ function toDatetimeLocalValue(iso?: string) {
 }
 
 function defaultAccountModels(overview: PartnerOverview): WhiteLabelModelAccess {
-  return overview.account.modelAccess ?? {
+  return sanitizeModelAccessToCatalog(overview.account.modelAccess ?? {
     stt: overview.modelAccessCatalog.stt.map((item) => item.key),
     llm: overview.modelAccessCatalog.llm.map((item) => item.key),
     tts: overview.modelAccessCatalog.tts.map((item) => item.key),
-  };
+  }, overview.modelAccessCatalog);
 }
 
 function defaultAccountBillingMode(overview: PartnerOverview, gateway: WhiteLabelPaymentGateway | null): "manual" | "recharge" | "retail" {
@@ -67,7 +67,7 @@ function defaultAccountBillingMode(overview: PartnerOverview, gateway: WhiteLabe
 }
 
 function snapshotFormFromPlan(plan: WhiteLabelPlan | undefined, overview: PartnerOverview) {
-  const models = plan?.modelAccess ?? defaultAccountModels(overview);
+  const models = sanitizeModelAccessToCatalog(plan?.modelAccess ?? defaultAccountModels(overview), overview.modelAccessCatalog);
   return {
     currency: (plan?.price.currency ?? "INR") as "INR" | "USD",
     billingType: (plan?.price.billingType ?? "subscription") as "subscription" | "permanent",
@@ -179,7 +179,7 @@ function buildInitialFormState(
           advancedAnalytics: Boolean(s.features?.advancedAnalytics) && overview.account.entitlements.advancedAnalytics,
           developerApi: Boolean(s.features?.developerApi) && overview.account.entitlements.developerApi,
         } as Record<string, boolean>,
-        modelAccess: s.modelAccess ?? defaultAccountModels(overview),
+        modelAccess: sanitizeModelAccessToCatalog(s.modelAccess ?? defaultAccountModels(overview), overview.modelAccessCatalog),
       },
     };
   }
@@ -339,7 +339,7 @@ function CustomerConfigForm({
         apiKeys: Number(config.apiKeys || 0),
       },
       features: config.features,
-      modelAccess: config.modelAccess,
+      modelAccess: sanitizeModelAccessToCatalog(config.modelAccess, overview.modelAccessCatalog),
     };
 
     setSubmitting(true);

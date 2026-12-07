@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type C
 import { useRouter } from "next/navigation";
 
 import { BrandLogo } from "@/components/ui/BrandLogo";
-import { ModelAccessPicker as SharedModelAccessPicker } from "@/components/white-label/ModelAccessPicker";
+import { ModelAccessPicker as SharedModelAccessPicker, sanitizeModelAccessToCatalog } from "@/components/white-label/ModelAccessPicker";
 import { getServerSession, getSession, logoutSession, subscribeToSession, validateStoredSession } from "@/lib/auth";
 import { documentId, platformWhiteLabelApi, type PartnerOverview, type WhiteLabelAccount, type WhiteLabelModelAccess } from "@/lib/whiteLabel";
 
@@ -194,11 +194,7 @@ export function PlatformWhiteLabelConsole() {
         developerApi: loadedEntitlements.developerApi ?? true,
       });
       const initialModelAccess = result.account.modelAccess
-        ? {
-            stt: (result.account.modelAccess.stt ?? []).map((k) => k === "cartesia:ink-whisper" ? "cartesia:ink-2" : k),
-            llm: result.account.modelAccess.llm ?? [],
-            tts: result.account.modelAccess.tts ?? [],
-          }
+        ? sanitizeModelAccessToCatalog(result.account.modelAccess, result.modelAccessCatalog)
         : { stt: result.modelAccessCatalog.stt.map((item) => item.key), llm: result.modelAccessCatalog.llm.map((item) => item.key), tts: result.modelAccessCatalog.tts.map((item) => item.key) };
       setCommercialModelAccess(initialModelAccess);
     } finally { setDetailLoading(false); }
@@ -268,7 +264,7 @@ export function PlatformWhiteLabelConsole() {
       limits: { brands: Number(commercial.brands), customerOrganizations: Number(commercial.customerOrganizations), agentsPerCustomer: Number(commercial.agentsPerCustomer), membersPerCustomer: Number(commercial.membersPerCustomer), phoneNumbersPerCustomer: Number(commercial.phoneNumbersPerCustomer), concurrentCallsPerCustomer: Number(commercial.concurrentCallsPerCustomer), monthlyMinutesPerCustomer: Number(commercial.monthlyMinutesPerCustomer) },
       entitlements: commercialEntitlements,
       retailBilling: { enabled: commercial.retailBillingEnabled, provider: "razorpay", razorpayLinkedAccountId: commercial.linkedAccountId, transferMode: commercial.transferMode, taxRateBps: Math.round(Number(commercial.taxRate) * 100), taxLabel: commercial.taxLabel, taxRegistrationId: commercial.taxRegistrationId, gracePeriodDays: Number(commercial.graceDays) },
-      modelAccess: commercialModelAccess,
+      modelAccess: sanitizeModelAccessToCatalog(commercialModelAccess, detail.modelAccessCatalog),
     }), "Commercial terms and account access were updated.");
   }
 

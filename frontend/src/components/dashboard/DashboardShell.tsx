@@ -16,6 +16,7 @@ import {
 
 import { announceDashboardNavigation } from "@/components/dashboard/DashboardNavigationFeedback";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
+import { resolveRetiredModelForProvider } from "@/components/white-label/ModelAccessPicker";
 import { ElevenLabsVoiceClonePanel } from "@/components/dashboard/ElevenLabsVoiceClonePanel";
 import { SarvamVoiceClonePanel } from "@/components/dashboard/SarvamVoiceClonePanel";
 import { NativeAppointmentsPanel } from "@/components/dashboard/NativeAppointmentsPanel";
@@ -1401,27 +1402,16 @@ const fallbackSarvamV4Voices = [
   "sophia_en_conversational",
 ];
 
-const fallbackSarvamV2Voices = [
-  "anushka",
-  "manisha",
-  "vidya",
-  "arya",
-  "abhilash",
-  "karun",
-  "hitesh",
-];
-
 const fallbackSarvamVoices = [
   ...fallbackSarvamV4Voices,
   ...fallbackSarvamV3Voices,
-  ...fallbackSarvamV2Voices,
 ];
 
 function fallbackSarvamVoiceProfile(
   value: string,
   label: string,
   gender: "male" | "female",
-  model: "bulbul:v2" | "bulbul:v3" | "bulbul:v4",
+  model: "bulbul:v3" | "bulbul:v4",
   meta: {
     languageCodes?: readonly string[];
     useCase: string;
@@ -1639,34 +1629,6 @@ const fallbackSarvamVoiceProfiles: VoiceProfile[] = [
     tone: "gentle and attentive",
     qualityTier: "Tier 3 - Moderate",
   }),
-  fallbackSarvamVoiceProfile("anushka", "Anushka", "female", "bulbul:v2", {
-    useCase: "Classic support",
-    tone: "clear and professional",
-  }),
-  fallbackSarvamVoiceProfile("manisha", "Manisha", "female", "bulbul:v2", {
-    useCase: "Classic helpdesk",
-    tone: "warm and friendly",
-  }),
-  fallbackSarvamVoiceProfile("vidya", "Vidya", "female", "bulbul:v2", {
-    useCase: "Classic assistant",
-    tone: "articulate and precise",
-  }),
-  fallbackSarvamVoiceProfile("arya", "Arya", "female", "bulbul:v2", {
-    useCase: "Classic desk",
-    tone: "young and energetic",
-  }),
-  fallbackSarvamVoiceProfile("abhilash", "Abhilash", "male", "bulbul:v2", {
-    useCase: "Classic support",
-    tone: "deep and authoritative",
-  }),
-  fallbackSarvamVoiceProfile("karun", "Karun", "male", "bulbul:v2", {
-    useCase: "Classic operator",
-    tone: "natural and conversational",
-  }),
-  fallbackSarvamVoiceProfile("hitesh", "Hitesh", "male", "bulbul:v2", {
-    useCase: "Classic advisor",
-    tone: "professional and engaging",
-  }),
 ];
 
 const fallbackElevenLabsVoices = [
@@ -1770,11 +1732,9 @@ const geminiLlmModels = [
   "gemini-2.5-pro",
   "gemini-2.5-flash-lite",
 ];
-const defaultGeminiTtsModel = "gemini-2.5-flash-preview-tts";
+const defaultGeminiTtsModel = "gemini-3.1-flash-tts-preview";
 const geminiTtsModels = [
-  "gemini-2.5-flash-preview-tts",
-  "gemini-3.1-flash-tts-preview",
-  "gemini-2.5-pro-preview-tts",
+  defaultGeminiTtsModel,
 ];
 const voiceSpeedRange = { min: 0.5, max: 2, step: 0.05, fallback: 1 };
 const voicePitchRange = { min: -10, max: 10, step: 1, fallback: 0 };
@@ -1866,8 +1826,9 @@ function normalizeGeminiLlmModel(provider: PipelineProvider, model: string) {
 }
 
 function normalizeGeminiTtsModel(provider: PipelineProvider, model: string) {
-  if (provider !== "gemini") return model;
-  return geminiTtsModels.includes(model) ? model : defaultGeminiTtsModel;
+  const resolved = resolveRetiredModelForProvider("tts", provider, model);
+  if (provider !== "gemini") return resolved;
+  return geminiTtsModels.includes(resolved) ? resolved : defaultGeminiTtsModel;
 }
 
 const fallbackSarvamRecommendedVoicesByLanguageCode: Record<
@@ -2086,7 +2047,6 @@ const fallbackCatalog: ModelCatalog = {
       voicesByModel: {
         "bulbul:v4": fallbackSarvamV4Voices,
         "bulbul:v3": fallbackSarvamV3Voices,
-        "bulbul:v2": fallbackSarvamV2Voices,
       },
     },
     {
@@ -6833,27 +6793,23 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
                               updateSelectedAgent({ voiceSpeed: value })
                             }
                           />
-                          <SliderField
-                            label="Voice pitch"
-                            value={selectedAgent.voicePitch}
-                            min={voicePitchRange.min}
-                            max={voicePitchRange.max}
-                            step={voicePitchRange.step}
-                            valueText={
-                              selectedAgent.voicePitch > 0
-                                ? `+${selectedAgent.voicePitch}`
-                                : String(selectedAgent.voicePitch)
-                            }
-                            disabled={!voicePitchSupported}
-                            title={
-                              voicePitchSupported
-                                ? "Pitch applies to Sarvam bulbul:v2."
-                                : "Pitch is available only for Sarvam bulbul:v2."
-                            }
-                            onChange={(value) =>
-                              updateSelectedAgent({ voicePitch: value })
-                            }
-                          />
+                          {voicePitchSupported ? (
+                            <SliderField
+                              label="Voice pitch"
+                              value={selectedAgent.voicePitch}
+                              min={voicePitchRange.min}
+                              max={voicePitchRange.max}
+                              step={voicePitchRange.step}
+                              valueText={
+                                selectedAgent.voicePitch > 0
+                                  ? `+${selectedAgent.voicePitch}`
+                                  : String(selectedAgent.voicePitch)
+                              }
+                              onChange={(value) =>
+                                updateSelectedAgent({ voicePitch: value })
+                              }
+                            />
+                          ) : null}
                           <SliderField
                             label="Concurrent calls"
                             value={selectedAgent.maxConcurrentCalls}
@@ -9092,15 +9048,27 @@ function mapBackendAgent(agent: BackendAgent): VoiceAgent {
     realtimeProvider,
     realtimeModel: normalizeRealtimeModel(
       realtimeProvider,
-      agent.realtimeModel ?? defaultGeminiRealtimeModel,
+      resolveRetiredModelForProvider(
+        "llm",
+        realtimeProvider,
+        agent.realtimeModel ?? defaultGeminiRealtimeModel,
+      ),
     ),
     llmProvider,
     llmModel: normalizeGeminiLlmModel(
       llmProvider,
-      agent.llmModel ?? "gpt-4.1-mini",
+      resolveRetiredModelForProvider(
+        "llm",
+        llmProvider,
+        agent.llmModel ?? "gpt-4.1-mini",
+      ),
     ),
     sttProvider: agent.sttProvider ?? "openai",
-    sttModel: agent.sttModel ?? "gpt-4o-mini-transcribe",
+    sttModel: resolveRetiredModelForProvider(
+      "stt",
+      agent.sttProvider ?? "openai",
+      agent.sttModel ?? "gpt-4o-mini-transcribe",
+    ),
     ttsProvider,
     ttsModel: normalizeGeminiTtsModel(
       ttsProvider,

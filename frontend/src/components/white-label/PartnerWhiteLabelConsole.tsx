@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
 import { CustomerConfigModal } from "@/components/white-label/CustomerConfigModal";
-import { ModelAccessPicker } from "@/components/white-label/ModelAccessPicker";
+import { ModelAccessPicker, sanitizeModelAccessToCatalog } from "@/components/white-label/ModelAccessPicker";
 import { getServerSession, getSession, logoutSession, subscribeToSession, validateStoredSession } from "@/lib/auth";
 import { openRazorpayCheckout, type RazorpayCheckoutPayload } from "@/lib/razorpayCheckout";
 import {
@@ -847,7 +847,9 @@ export function PartnerWhiteLabelConsole() {
         developerApi: Boolean(plan.features.developerApi && overview?.account.entitlements.developerApi),
         advancedAnalytics: Boolean(plan.features.advancedAnalytics && overview?.account.entitlements.advancedAnalytics),
       },
-      modelAccess: plan.modelAccess,
+      modelAccess: overview?.modelAccessCatalog
+        ? sanitizeModelAccessToCatalog(plan.modelAccess, overview.modelAccessCatalog)
+        : plan.modelAccess,
     };
     await perform(async () => {
       if (editingPlanId) await partnerWhiteLabelApi.updatePlan(editingPlanId, body);
@@ -896,7 +898,9 @@ export function PartnerWhiteLabelConsole() {
         advancedAnalytics: item.features?.advancedAnalytics ?? false,
         teamAccess: item.features?.teamAccess ?? true,
       },
-      modelAccess: item.modelAccess ?? inheritedModels,
+      modelAccess: overview?.modelAccessCatalog
+        ? sanitizeModelAccessToCatalog(item.modelAccess ?? inheritedModels, overview.modelAccessCatalog)
+        : (item.modelAccess ?? inheritedModels),
     });
     setEditingPlanId(documentId(item));
   }
