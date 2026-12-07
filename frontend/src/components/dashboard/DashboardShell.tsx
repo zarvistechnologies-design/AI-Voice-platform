@@ -145,7 +145,7 @@ const defaultBehavior: AgentBehavior = {
   autoFillResponses: true,
   agentCanTerminate: true,
   voicemailHandling: true,
-  voicemailAction: "leave-message",
+  voicemailAction: "hangup",
   dtmfDial: false,
   dtmfSequence: "",
   endpointingMode: "fast",
@@ -2981,7 +2981,7 @@ const flowSettings = [
   {
     field: "voicemailHandling",
     title: "Voicemail handling",
-    detail: "Leave a configured voicemail and continue on voice activity.",
+    detail: "Detect voicemail on outbound calls and hang up immediately or leave a custom message.",
   },
   {
     field: "dtmfDial",
@@ -7149,7 +7149,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
                           .map(renderBehaviorToggle)}
                         <SelectField
                           label="Voicemail action"
-                          defaultValue="leave-message"
+                          defaultValue="hangup"
                           value={selectedAgent.behavior.voicemailAction}
                           options={voicemailActionOptions}
                           onChange={(value) =>

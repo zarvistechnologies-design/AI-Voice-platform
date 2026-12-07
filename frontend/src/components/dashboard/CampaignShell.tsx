@@ -1441,7 +1441,7 @@ export function CampaignShell() {
                             </span>
                             <span>
                               <strong className="block">Voicemail detection is enabled</strong>
-                              It can occasionally classify a live person as voicemail. Test it with your provider and campaign language before launch.
+                              Calls answered by voicemail are disconnected immediately, marked as failed, and excluded from connected counts.
                             </span>
                           </div>
                         ) : null}

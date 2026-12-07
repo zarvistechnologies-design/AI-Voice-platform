@@ -974,6 +974,7 @@ export type BackendCampaign = {
   retryGapSeconds: number;
   goal: string;
   successCriteria: string;
+  detectVoicemail?: boolean;
   automaticCallbacks: boolean;
   followUpEnabled: boolean;
   followUpDelaySeconds: number;

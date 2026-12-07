@@ -448,7 +448,7 @@ export function CampaignResultsView({ campaignId }: { campaignId: string }) {
         successCriteria: campaign.successCriteria || "",
         respectDnc: true,
         requireConsentLine: true,
-        detectVoicemail: false,
+        detectVoicemail: campaign.detectVoicemail ?? false,
         automaticCallbacks: campaign.automaticCallbacks ?? true,
         followUpEnabled: campaign.followUpEnabled ?? false,
         followUpDelaySeconds: campaign.followUpDelaySeconds ?? 86400,

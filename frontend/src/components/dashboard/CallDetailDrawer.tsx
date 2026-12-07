@@ -260,15 +260,15 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
   const costItems = isWhiteLabelCustomer
     ? providerCostItems
     : [
-        ...providerCostItems,
-        [
-          "Vozon platform",
-          "Vozon",
-          `${call.durationSeconds} sec`,
-          cost?.pricing?.platformFee,
-          cost?.platformFee ?? 0,
-        ] as const,
-      ];
+      ...providerCostItems,
+      [
+        "Vozon platform",
+        "Vozon",
+        `${call.durationSeconds} sec`,
+        cost?.pricing?.platformFee,
+        cost?.platformFee ?? 0,
+      ] as const,
+    ];
 
   useEffect(() => {
     let active = true;
@@ -408,7 +408,16 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
             <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">Configured stack</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{configuredCallStack(call)}</strong></div>
             <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">Tags</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{call.tags.length ? call.tags.join(", ") : "No tags"}</strong></div>
             <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">End reason</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{call.endReason || "—"}</strong></div>
-            {call.voicemailDetected ? <div className="col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/30"><strong className="block text-xs font-semibold text-amber-700 dark:text-amber-400">Voicemail detected</strong><span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-500">The agent left a voicemail message and ended the call.</span></div> : null}
+            {call.voicemailDetected ? (
+              <div className="col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/30">
+                <strong className="block text-xs font-semibold text-amber-700 dark:text-amber-400">Voicemail detected</strong>
+                <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-500">
+                  {call.status === "failed" || call.endReason === "voicemail_detected"
+                    ? "Voicemail was detected on this outbound call. The call was disconnected and marked as failed."
+                    : "The agent left a voicemail message and ended the call."}
+                </span>
+              </div>
+            ) : null}
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -544,10 +553,10 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
                 transcript.map((item) => (
                   <article
                     className={`call-transcript-message max-w-[88%] rounded-2xl border px-4 py-3 ${item.role === "assistant"
-                        ? "justify-self-start rounded-bl-md border-blue-100 bg-blue-50 text-[#30313a] dark:border-blue-950 dark:bg-[#111827] dark:text-zinc-100"
-                        : item.role === "user"
-                          ? "call-transcript-user-message justify-self-end rounded-br-md border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-600 dark:text-white"
-                          : "justify-self-center border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-400"
+                      ? "justify-self-start rounded-bl-md border-blue-100 bg-blue-50 text-[#30313a] dark:border-blue-950 dark:bg-[#111827] dark:text-zinc-100"
+                      : item.role === "user"
+                        ? "call-transcript-user-message justify-self-end rounded-br-md border-blue-600 bg-blue-600 text-white dark:border-blue-500 dark:bg-blue-600 dark:text-white"
+                        : "justify-self-center border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-400"
                       }`}
                     key={item.itemId}
                   >
