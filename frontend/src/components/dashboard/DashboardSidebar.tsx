@@ -155,6 +155,7 @@ export function DashboardSidebarProvider({ children }: { children: ReactNode }) 
           onBeforeNavigate={(href) => (beforeNavigateRef.current ? beforeNavigateRef.current(href) : true)}
           showUserSidebar={showUserSidebar}
           setShowUserSidebar={setShowUserSidebar}
+          includeSpacer={false}
         />
       ) : null}
       {children}
@@ -489,7 +490,8 @@ function DashboardSidebarChrome({
   onBeforeNavigate,
   showUserSidebar,
   setShowUserSidebar,
-}: DashboardSidebarProps) {
+  includeSpacer = true,
+}: DashboardSidebarProps & { includeSpacer?: boolean }) {
   const brand = useBrand();
   const pathname = usePathname();
   const router = useRouter();
@@ -1290,17 +1292,27 @@ function DashboardSidebarChrome({
         </div>
       ) : null}
 
-      <div
-        className={`dashboard-page-edge pointer-events-none fixed inset-y-0 z-[35] hidden w-px border-l border-[#eaeaea] transition-[left] duration-300 motion-reduce:transition-none lg:block ${showUserSidebar ? "left-[248px]" : "left-16"
-          }`}
-        aria-hidden="true"
-      />
+      {includeSpacer ? (
+        <>
+          <div
+            className={`dashboard-page-edge pointer-events-none fixed inset-y-0 z-[35] hidden w-px border-l border-[#eaeaea] transition-[left] duration-300 motion-reduce:transition-none lg:block ${showUserSidebar ? "left-[248px]" : "left-16"
+              }`}
+            aria-hidden="true"
+          />
 
-      <div
-        className={`hidden lg:block lg:h-dvh ${showUserSidebar ? "lg:w-[248px]" : "lg:w-16"
-          }`}
-        aria-hidden="true"
-      />
+          <div
+            className={`hidden lg:block lg:h-dvh ${showUserSidebar ? "lg:w-[248px]" : "lg:w-16"
+              }`}
+            aria-hidden="true"
+          />
+        </>
+      ) : (
+        <div
+          className={`dashboard-page-edge pointer-events-none fixed inset-y-0 z-[35] hidden w-px border-l border-[#eaeaea] transition-[left] duration-300 motion-reduce:transition-none lg:block ${showUserSidebar ? "left-[248px]" : "left-16"
+            }`}
+          aria-hidden="true"
+        />
+      )}
     </>
   );
 }

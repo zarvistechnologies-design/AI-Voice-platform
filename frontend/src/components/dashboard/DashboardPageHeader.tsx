@@ -47,7 +47,23 @@ export function DashboardWorkspaceBar() {
     balance: number;
     currency: string;
     includedMinutesRemaining: number | null;
-  } | null>(null);
+  } | null>(() => {
+    const summary = billingApi.peekSummary();
+    if (!summary) return null;
+    return {
+      balance: summary.whiteLabel
+        ? summary.wallet.balanceCredits
+        : summary.wallet.currency.toUpperCase() === "INR"
+        ? summary.wallet.balanceCredits
+        : summary.wallet.balanceCredits * (summary.inrPerUsd ?? 96.5),
+      currency: summary.whiteLabel ? summary.wallet.currency.toUpperCase() : "INR",
+      includedMinutesRemaining: summary.whiteLabel && (summary.currentPlan?.includedMinutes ?? 0) > 0
+        ? summary.periodUsage?.minutesRemaining ?? null
+        : null,
+    };
+  });
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
 
   useEffect(() => {
     document.documentElement.setAttribute("data-dashboard-theme", "light");
@@ -60,7 +76,7 @@ export function DashboardWorkspaceBar() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!sessionUserId) return;
     let cancelled = false;
     let lastRefreshAt = 0;
     const refreshCredit = (force = false) => {
@@ -97,7 +113,7 @@ export function DashboardWorkspaceBar() {
       window.removeEventListener("focus", refreshCreditOnFocus);
       document.removeEventListener("visibilitychange", refreshCreditOnFocus);
     };
-  }, [session]);
+  }, [sessionOrgId, sessionUserId]);
 
   if (!session) return null;
   const workspaceName =

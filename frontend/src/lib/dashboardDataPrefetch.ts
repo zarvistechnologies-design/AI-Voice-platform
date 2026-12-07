@@ -1,3 +1,5 @@
+import { warmWhatsAppWorkspaceData } from "@/components/dashboard/WhatsAppShell";
+import { automationsApi } from "@/lib/automations";
 import { billingApi } from "@/lib/billing";
 import { developerApi } from "@/lib/developer";
 import { integrationsApi } from "@/lib/integrations";
@@ -65,6 +67,14 @@ export async function prefetchDashboardData(href: string) {
   }
   if (path === "/dashboard/integrations") {
     await integrationsApi.list();
+    return;
+  }
+  if (path.startsWith("/dashboard/whatsapp")) {
+    await warmWhatsAppWorkspaceData(path);
+    return;
+  }
+  if (path === "/dashboard/automations") {
+    await automationsApi.list();
     return;
   }
   if (path === "/dashboard/developers") {

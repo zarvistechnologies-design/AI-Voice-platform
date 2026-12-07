@@ -1,4 +1,5 @@
 import { API_URL } from "@/lib/apiBase";
+import { cachedApiRequest, invalidateApiCache, peekCachedApiRequest } from "@/lib/apiCache";
 import { getAuthHeaders, getSession } from "@/lib/auth";
 
 export type BlockType = "trigger" | "call" | "whatsapp" | "decision" | "condition" | "wait" | "end" | "sms" | "crm" | "calendar" | "payment" | "case";
@@ -44,18 +45,42 @@ async function request<T>(path: string, init: RequestInit = {}) {
 }
 
 export const automationsApi = {
-  list: () => request<{ flows: AutomationSummary[] }>(""),
+  list: () => cachedApiRequest("automations", "/list", 15_000, () => request<{ flows: AutomationSummary[] }>("")),
+  peekList: () => peekCachedApiRequest<{ flows: AutomationSummary[] }>("automations", "/list"),
   get: (id: string) => request<{ flow: Automation }>(`/${encodeURIComponent(id)}`).then(normalizeFlowResponse),
-  create: (draft: { name: string; description: string; graph: FlowGraph }) => request<{ flow: Automation }>("", { method: "POST", body: JSON.stringify(draft) }).then(normalizeFlowResponse),
-  save: (id: string, draft: { name: string; description: string; graph: FlowGraph; revision: number }) => request<{ flow: Automation }>(`/${encodeURIComponent(id)}/draft`, { method: "PUT", body: JSON.stringify(draft) }).then(normalizeFlowResponse),
-  remove: (id: string) => request<void>(`/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  create: async (draft: { name: string; description: string; graph: FlowGraph }) => {
+    const result = await request<{ flow: Automation }>("", { method: "POST", body: JSON.stringify(draft) }).then(normalizeFlowResponse);
+    invalidateApiCache("automations");
+    return result;
+  },
+  save: async (id: string, draft: { name: string; description: string; graph: FlowGraph; revision: number }) => {
+    const result = await request<{ flow: Automation }>(`/${encodeURIComponent(id)}/draft`, { method: "PUT", body: JSON.stringify(draft) }).then(normalizeFlowResponse);
+    invalidateApiCache("automations");
+    return result;
+  },
+  remove: async (id: string) => {
+    await request<void>(`/${encodeURIComponent(id)}`, { method: "DELETE" });
+    invalidateApiCache("automations");
+  },
   validate: (id: string, graph: FlowGraph) => request<{ issues: FlowIssue[] }>(`/${encodeURIComponent(id)}/validate`, { method: "POST", body: JSON.stringify({ graph }) }),
   test: (id: string, outcome: string) => request<{ mode: "dry_run"; steps: Array<{ nodeId: string; title: string; type: string; detail: string }> }>(`/${encodeURIComponent(id)}/test`, { method: "POST", body: JSON.stringify({ outcome }) }),
-  publish: (id: string) => request<{ flow: Automation }>(`/${encodeURIComponent(id)}/publish`, { method: "POST" }).then(normalizeFlowResponse),
-  setStatus: (id: string, status: "live" | "paused") => request<{ flow: Automation }>(`/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify({ status }) }).then(normalizeFlowResponse),
+  publish: async (id: string) => {
+    const result = await request<{ flow: Automation }>(`/${encodeURIComponent(id)}/publish`, { method: "POST" }).then(normalizeFlowResponse);
+    invalidateApiCache("automations");
+    return result;
+  },
+  setStatus: async (id: string, status: "live" | "paused") => {
+    const result = await request<{ flow: Automation }>(`/${encodeURIComponent(id)}/status`, { method: "POST", body: JSON.stringify({ status }) }).then(normalizeFlowResponse);
+    invalidateApiCache("automations");
+    return result;
+  },
   runs: (id: string) => request<{ runs: AutomationRun[] }>(`/${encodeURIComponent(id)}/runs`),
   versions: (id: string) => request<{ versions: AutomationVersion[] }>(`/${encodeURIComponent(id)}/versions`),
-  restore: (id: string, version: number) => request<{ flow: Automation }>(`/${encodeURIComponent(id)}/versions/${version}/restore`, { method: "POST" }).then(normalizeFlowResponse),
+  restore: async (id: string, version: number) => {
+    const result = await request<{ flow: Automation }>(`/${encodeURIComponent(id)}/versions/${version}/restore`, { method: "POST" }).then(normalizeFlowResponse);
+    invalidateApiCache("automations");
+    return result;
+  },
   start: (id: string, phone: string, name: string, eventId: string) => request<{ run: AutomationRun }>(`/${encodeURIComponent(id)}/runs`, { method: "POST", body: JSON.stringify({ phone, name, eventId, consentConfirmed: true }) }),
   startBulk: (id: string, payload: { groupId?: string; rawText?: string; consentConfirmed: true }) =>
     request<{ ok: boolean; queued: number; skippedDuplicates: number; skippedDnc: number; skippedInvalid: number; capped: number; automationName: string }>(

@@ -15,21 +15,23 @@ export function AutomationsHome() {
   const router = useRouter();
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
   const [showSidebar, setShowSidebar] = useState(getDashboardSidebarInitialState);
-  const [flows, setFlows] = useState<AutomationSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [flows, setFlows] = useState<AutomationSummary[]>(() => automationsApi.peekList()?.flows ?? []);
+  const [loading, setLoading] = useState(() => !automationsApi.peekList());
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  const sessionUserId = session?.id ?? "";
+  const sessionOrgId = session?.organization?.id ?? "";
 
   useEffect(() => {
-    if (!session) return;
+    if (!sessionUserId) return;
     let active = true;
     automationsApi.list().then(({ flows }) => { if (active) setFlows(flows); }).catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Could not load workflows."); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [session]);
+  }, [sessionOrgId, sessionUserId]);
 
   const visible = useMemo(() => flows.filter((flow) =>
     (filter === "all" || flow.status === filter) && `${flow.name} ${flow.description}`.toLowerCase().includes(query.toLowerCase()),

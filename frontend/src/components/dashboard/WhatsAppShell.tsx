@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -20,14 +21,44 @@ import type {
 } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
 
-import { WhatsAppTemplatesView } from "@/components/dashboard/whatsapp/WhatsAppTemplatesView";
-import { WhatsAppContactGroupsView } from "@/components/dashboard/whatsapp/WhatsAppContactGroupsView";
-import { WhatsAppCampaignsView } from "@/components/dashboard/whatsapp/WhatsAppCampaignsView";
-import { WhatsAppAgentsView } from "@/components/dashboard/whatsapp/WhatsAppAgentsView";
-import { WhatsAppLiveChatView } from "@/components/dashboard/whatsapp/WhatsAppLiveChatView";
-import { WhatsAppMetaFormsView } from "@/components/dashboard/whatsapp/WhatsAppMetaFormsView";
-import { WhatsAppFlowMakerView } from "@/components/dashboard/whatsapp/WhatsAppFlowMakerView";
-import { WhatsAppEmbeddedSignupModal } from "@/components/dashboard/whatsapp/WhatsAppEmbeddedSignupModal";
+const WhatsAppTabFallback = () => (
+  <div className="grid h-48 place-items-center text-[12.5px] text-[#71717a]" role="status">
+    Loading section…
+  </div>
+);
+
+const WhatsAppTemplatesView = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppTemplatesView").then((m) => m.WhatsAppTemplatesView),
+  { ssr: false, loading: WhatsAppTabFallback },
+);
+const WhatsAppContactGroupsView = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppContactGroupsView").then((m) => m.WhatsAppContactGroupsView),
+  { ssr: false, loading: WhatsAppTabFallback },
+);
+const WhatsAppCampaignsView = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppCampaignsView").then((m) => m.WhatsAppCampaignsView),
+  { ssr: false, loading: WhatsAppTabFallback },
+);
+const WhatsAppAgentsView = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppAgentsView").then((m) => m.WhatsAppAgentsView),
+  { ssr: false, loading: WhatsAppTabFallback },
+);
+const WhatsAppLiveChatView = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppLiveChatView").then((m) => m.WhatsAppLiveChatView),
+  { ssr: false, loading: WhatsAppTabFallback },
+);
+const WhatsAppMetaFormsView = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppMetaFormsView").then((m) => m.WhatsAppMetaFormsView),
+  { ssr: false, loading: WhatsAppTabFallback },
+);
+const WhatsAppFlowMakerView = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppFlowMakerView").then((m) => m.WhatsAppFlowMakerView),
+  { ssr: false, loading: WhatsAppTabFallback },
+);
+const WhatsAppEmbeddedSignupModal = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppEmbeddedSignupModal").then((m) => m.WhatsAppEmbeddedSignupModal),
+  { ssr: false },
+);
 
 export type WhatsAppTab =
   | "templates"
@@ -43,6 +74,7 @@ interface WhatsAppShellProps {
 }
 
 interface WhatsAppDataCache {
+  scope: string;
   connectionStatus: WhatsAppConnectionStatus | null;
   templates: WhatsAppTemplate[];
   groups: WhatsAppContactGroup[];
@@ -58,6 +90,60 @@ interface WhatsAppDataCache {
 
 let globalWhatsAppDataCache: WhatsAppDataCache | null = null;
 let globalInFlightFetch: Promise<void> | null = null;
+
+function currentWhatsAppScope() {
+  const s = getSession();
+  return s ? `${s.id}:${s.organization?.id ?? ""}` : "";
+}
+
+function getScopedWhatsAppCache() {
+  const scope = currentWhatsAppScope();
+  if (!scope || globalWhatsAppDataCache?.scope !== scope) return null;
+  return globalWhatsAppDataCache;
+}
+
+export async function warmWhatsAppWorkspaceData(href = "") {
+  const scope = currentWhatsAppScope();
+  if (!scope) return;
+  const existing = getScopedWhatsAppCache();
+  if (existing && Date.now() - existing.fetchedAt < 120_000) return;
+
+  const isTemplates = href.endsWith("/templates");
+  const isGroups = href.endsWith("/contact-groups");
+  const isChat = href.endsWith("/live-chat");
+  const isAgents = href.endsWith("/agents");
+  const isForms = href.endsWith("/meta-forms");
+  const isFlows = href.endsWith("/flow-maker");
+
+  const [statusRes, templatesRes, groupsRes, contactsRes, campaignsRes, agentsRes, conversationsRes, formsRes, flowsRes] =
+    await Promise.allSettled([
+      whatsappApi.getStatus(),
+      isTemplates || href.endsWith("/campaigns") || isChat || !href ? whatsappApi.listTemplates() : Promise.resolve({ ok: false as const, templates: [] as WhatsAppTemplate[] }),
+      isGroups || href.endsWith("/campaigns") || !href ? whatsappApi.listContactGroups() : Promise.resolve({ ok: false as const, groups: [] as WhatsAppContactGroup[] }),
+      isGroups ? whatsappApi.listContacts() : Promise.resolve({ ok: false as const, contacts: [] as WhatsAppContact[] }),
+      href.endsWith("/campaigns") || !href ? whatsappApi.listCampaigns() : Promise.resolve({ ok: false as const, campaigns: [] as WhatsAppCampaign[] }),
+      isAgents ? whatsappApi.getAgentConfig() : Promise.resolve({ ok: false as const, config: defaultAgentConfig }),
+      isChat ? whatsappApi.listConversations() : Promise.resolve({ ok: false as const, conversations: [] as WhatsAppConversation[] }),
+      isForms ? whatsappApi.listForms() : Promise.resolve({ ok: false as const, forms: [] as WhatsAppForm[] }),
+      isFlows ? whatsappApi.listFlows() : Promise.resolve({ ok: false as const, flows: [] as WhatsAppFlow[], publicWebhookBaseUrl: "" }),
+    ]);
+
+  const base = getScopedWhatsAppCache();
+  globalWhatsAppDataCache = {
+    scope,
+    connectionStatus: statusRes.status === "fulfilled" ? statusRes.value : base?.connectionStatus || null,
+    templates: templatesRes.status === "fulfilled" && templatesRes.value.ok ? templatesRes.value.templates || [] : base?.templates || [],
+    groups: groupsRes.status === "fulfilled" && groupsRes.value.ok ? groupsRes.value.groups || [] : base?.groups || [],
+    contacts: contactsRes.status === "fulfilled" && contactsRes.value.ok ? contactsRes.value.contacts || [] : base?.contacts || [],
+    campaigns: campaignsRes.status === "fulfilled" && campaignsRes.value.ok ? campaignsRes.value.campaigns || [] : base?.campaigns || [],
+    agentConfig: agentsRes.status === "fulfilled" && agentsRes.value.ok ? agentsRes.value.config : base?.agentConfig || defaultAgentConfig,
+    conversations: conversationsRes.status === "fulfilled" && conversationsRes.value.ok ? conversationsRes.value.conversations || [] : base?.conversations || [],
+    forms: formsRes.status === "fulfilled" && formsRes.value.ok ? formsRes.value.forms || [] : base?.forms || [],
+    flows: flowsRes.status === "fulfilled" && flowsRes.value.ok ? flowsRes.value.flows || [] : base?.flows || [],
+    publicWebhookBaseUrl: flowsRes.status === "fulfilled" && flowsRes.value.ok ? flowsRes.value.publicWebhookBaseUrl || base?.publicWebhookBaseUrl || "" : base?.publicWebhookBaseUrl || "",
+    fetchedAt: Date.now(),
+  };
+}
 
 const defaultAgentConfig: WhatsAppAgentConfig = {
   name: "Vozon WhatsApp Assistant",
@@ -80,9 +166,9 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
 
   const activeTab = initialTab;
   // Only show loading spinner on the first cold mount if no cache exists yet
-  const [loading, setLoading] = useState(() => !globalWhatsAppDataCache);
+  const [loading, setLoading] = useState(() => !getScopedWhatsAppCache());
   const [connectionStatus, setConnectionStatus] = useState<WhatsAppConnectionStatus | null>(
-    () => globalWhatsAppDataCache?.connectionStatus || null,
+    () => getScopedWhatsAppCache()?.connectionStatus || null,
   );
   const [showConnectModal, setShowConnectModal] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -90,59 +176,124 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
 
   // Entities state - initialized instantly from module cache so switching tabs has 0ms lag
   const [templates, setTemplates] = useState<WhatsAppTemplate[]>(
-    () => globalWhatsAppDataCache?.templates || [],
+    () => getScopedWhatsAppCache()?.templates || [],
   );
   const [groups, setGroups] = useState<WhatsAppContactGroup[]>(
-    () => globalWhatsAppDataCache?.groups || [],
+    () => getScopedWhatsAppCache()?.groups || [],
   );
   const [contacts, setContacts] = useState<WhatsAppContact[]>(
-    () => globalWhatsAppDataCache?.contacts || [],
+    () => getScopedWhatsAppCache()?.contacts || [],
   );
   const [campaigns, setCampaigns] = useState<WhatsAppCampaign[]>(
-    () => globalWhatsAppDataCache?.campaigns || [],
+    () => getScopedWhatsAppCache()?.campaigns || [],
   );
   const [agentConfig, setAgentConfig] = useState<WhatsAppAgentConfig>(
-    () => globalWhatsAppDataCache?.agentConfig || defaultAgentConfig,
+    () => getScopedWhatsAppCache()?.agentConfig || defaultAgentConfig,
   );
   const [conversations, setConversations] = useState<WhatsAppConversation[]>(
-    () => globalWhatsAppDataCache?.conversations || [],
+    () => getScopedWhatsAppCache()?.conversations || [],
   );
   const [forms, setForms] = useState<WhatsAppForm[]>(
-    () => globalWhatsAppDataCache?.forms || [],
+    () => getScopedWhatsAppCache()?.forms || [],
   );
   const [flows, setFlows] = useState<WhatsAppFlow[]>(
-    () => globalWhatsAppDataCache?.flows || [],
+    () => getScopedWhatsAppCache()?.flows || [],
   );
   const [publicWebhookBaseUrl, setPublicWebhookBaseUrl] = useState<string>(
-    () => globalWhatsAppDataCache?.publicWebhookBaseUrl || "",
+    () => getScopedWhatsAppCache()?.publicWebhookBaseUrl || "",
   );
 
-  // Load WhatsApp data with cache & non-blocking background revalidation
+  // Load critical active-tab WhatsApp data first, then hydrate remaining tabs in background
   const loadData = async (force = false) => {
-    // If cache is fresh (< 2 mins) and not a forced reload, keep current cache
-    if (globalWhatsAppDataCache && !force && Date.now() - globalWhatsAppDataCache.fetchedAt < 120_000) {
+    const scope = currentWhatsAppScope();
+    if (!scope) return;
+    const scopedCache = getScopedWhatsAppCache();
+    if (scopedCache && !force && Date.now() - scopedCache.fetchedAt < 120_000) {
       return;
     }
 
     try {
       if (globalInFlightFetch && !force) {
         await globalInFlightFetch;
-        if (globalWhatsAppDataCache) {
-          setConnectionStatus(globalWhatsAppDataCache.connectionStatus);
-          setTemplates(globalWhatsAppDataCache.templates);
-          setGroups(globalWhatsAppDataCache.groups);
-          setContacts(globalWhatsAppDataCache.contacts);
-          setCampaigns(globalWhatsAppDataCache.campaigns);
-          setAgentConfig(globalWhatsAppDataCache.agentConfig);
-          setConversations(globalWhatsAppDataCache.conversations);
-          setForms(globalWhatsAppDataCache.forms);
-          setFlows(globalWhatsAppDataCache.flows);
+        const freshCache = getScopedWhatsAppCache();
+        if (freshCache) {
+          setConnectionStatus(freshCache.connectionStatus);
+          setTemplates(freshCache.templates);
+          setGroups(freshCache.groups);
+          setContacts(freshCache.contacts);
+          setCampaigns(freshCache.campaigns);
+          setAgentConfig(freshCache.agentConfig);
+          setConversations(freshCache.conversations);
+          setForms(freshCache.forms);
+          setFlows(freshCache.flows);
           setLoading(false);
           return;
         }
       }
 
       const fetchPromise = (async () => {
+        const statusPromise = whatsappApi.getStatus().then((res) => {
+          setConnectionStatus(res);
+          return res;
+        });
+
+        let templatesPromise: Promise<Awaited<ReturnType<typeof whatsappApi.listTemplates>>> | null = null;
+        let groupsPromise: Promise<Awaited<ReturnType<typeof whatsappApi.listContactGroups>>> | null = null;
+        let contactsPromise: Promise<Awaited<ReturnType<typeof whatsappApi.listContacts>>> | null = null;
+        let campaignsPromise: Promise<Awaited<ReturnType<typeof whatsappApi.listCampaigns>>> | null = null;
+        let agentsPromise: Promise<Awaited<ReturnType<typeof whatsappApi.getAgentConfig>>> | null = null;
+        let conversationsPromise: Promise<Awaited<ReturnType<typeof whatsappApi.listConversations>>> | null = null;
+        let formsPromise: Promise<Awaited<ReturnType<typeof whatsappApi.listForms>>> | null = null;
+        let flowsPromise: Promise<Awaited<ReturnType<typeof whatsappApi.listFlows>>> | null = null;
+
+        const getTemplates = () => (templatesPromise ??= whatsappApi.listTemplates().then((res) => {
+          if (res.ok) setTemplates(res.templates || []);
+          return res;
+        }));
+        const getGroups = () => (groupsPromise ??= whatsappApi.listContactGroups().then((res) => {
+          if (res.ok) setGroups(res.groups || []);
+          return res;
+        }));
+        const getContacts = () => (contactsPromise ??= whatsappApi.listContacts().then((res) => {
+          if (res.ok) setContacts(res.contacts || []);
+          return res;
+        }));
+        const getCampaigns = () => (campaignsPromise ??= whatsappApi.listCampaigns().then((res) => {
+          if (res.ok) setCampaigns(res.campaigns || []);
+          return res;
+        }));
+        const getAgentConfig = () => (agentsPromise ??= whatsappApi.getAgentConfig().then((res) => {
+          if (res.ok) setAgentConfig(res.config);
+          return res;
+        }));
+        const getConversations = () => (conversationsPromise ??= whatsappApi.listConversations().then((res) => {
+          if (res.ok) setConversations(res.conversations || []);
+          return res;
+        }));
+        const getForms = () => (formsPromise ??= whatsappApi.listForms().then((res) => {
+          if (res.ok) setForms(res.forms || []);
+          return res;
+        }));
+        const getFlows = () => (flowsPromise ??= whatsappApi.listFlows().then((res) => {
+          if (res.ok) {
+            setFlows(res.flows || []);
+            setPublicWebhookBaseUrl(res.publicWebhookBaseUrl || "");
+          }
+          return res;
+        }));
+
+        const primaryTasks: Promise<unknown>[] = [statusPromise];
+        if (activeTab === "templates") primaryTasks.push(getTemplates());
+        else if (activeTab === "contact-groups") primaryTasks.push(getGroups(), getContacts());
+        else if (activeTab === "campaigns") primaryTasks.push(getCampaigns(), getTemplates(), getGroups());
+        else if (activeTab === "agents") primaryTasks.push(getAgentConfig());
+        else if (activeTab === "live-chat") primaryTasks.push(getConversations(), getTemplates());
+        else if (activeTab === "meta-forms") primaryTasks.push(getForms());
+        else if (activeTab === "flow-maker") primaryTasks.push(getFlows());
+
+        await Promise.allSettled(primaryTasks);
+        setLoading(false);
+
         const [
           statusRes,
           templatesRes,
@@ -154,82 +305,32 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
           formsRes,
           flowsRes,
         ] = await Promise.allSettled([
-          whatsappApi.getStatus(),
-          whatsappApi.listTemplates(),
-          whatsappApi.listContactGroups(),
-          whatsappApi.listContacts(),
-          whatsappApi.listCampaigns(),
-          whatsappApi.getAgentConfig(),
-          whatsappApi.listConversations(),
-          whatsappApi.listForms(),
-          whatsappApi.listFlows(),
+          statusPromise,
+          getTemplates(),
+          getGroups(),
+          getContacts(),
+          getCampaigns(),
+          getAgentConfig(),
+          getConversations(),
+          getForms(),
+          getFlows(),
         ]);
 
-        const nextStatus =
-          statusRes.status === "fulfilled"
-            ? statusRes.value
-            : globalWhatsAppDataCache?.connectionStatus || null;
-        const nextTemplates =
-          templatesRes.status === "fulfilled" && templatesRes.value.ok
-            ? templatesRes.value.templates || []
-            : globalWhatsAppDataCache?.templates || [];
-        const nextGroups =
-          groupsRes.status === "fulfilled" && groupsRes.value.ok
-            ? groupsRes.value.groups || []
-            : globalWhatsAppDataCache?.groups || [];
-        const nextContacts =
-          contactsRes.status === "fulfilled" && contactsRes.value.ok
-            ? contactsRes.value.contacts || []
-            : globalWhatsAppDataCache?.contacts || [];
-        const nextCampaigns =
-          campaignsRes.status === "fulfilled" && campaignsRes.value.ok
-            ? campaignsRes.value.campaigns || []
-            : globalWhatsAppDataCache?.campaigns || [];
-        const nextAgentConfig =
-          agentsRes.status === "fulfilled" && agentsRes.value.ok
-            ? agentsRes.value.config
-            : globalWhatsAppDataCache?.agentConfig || defaultAgentConfig;
-        const nextConversations =
-          conversationsRes.status === "fulfilled" && conversationsRes.value.ok
-            ? conversationsRes.value.conversations || []
-            : globalWhatsAppDataCache?.conversations || [];
-        const nextForms =
-          formsRes.status === "fulfilled" && formsRes.value.ok
-            ? formsRes.value.forms || []
-            : globalWhatsAppDataCache?.forms || [];
-        const nextFlows =
-          flowsRes.status === "fulfilled" && flowsRes.value.ok
-            ? flowsRes.value.flows || []
-            : globalWhatsAppDataCache?.flows || [];
-        const nextWebhookBaseUrl =
-          flowsRes.status === "fulfilled" && flowsRes.value.ok
-            ? flowsRes.value.publicWebhookBaseUrl || globalWhatsAppDataCache?.publicWebhookBaseUrl || ""
-            : globalWhatsAppDataCache?.publicWebhookBaseUrl || "";
-
+        const base = getScopedWhatsAppCache();
         globalWhatsAppDataCache = {
-          connectionStatus: nextStatus,
-          templates: nextTemplates,
-          groups: nextGroups,
-          contacts: nextContacts,
-          campaigns: nextCampaigns,
-          agentConfig: nextAgentConfig,
-          conversations: nextConversations,
-          forms: nextForms,
-          flows: nextFlows,
-          publicWebhookBaseUrl: nextWebhookBaseUrl,
+          scope,
+          connectionStatus: statusRes.status === "fulfilled" ? statusRes.value : base?.connectionStatus || null,
+          templates: templatesRes.status === "fulfilled" && templatesRes.value?.ok ? templatesRes.value.templates || [] : base?.templates || [],
+          groups: groupsRes.status === "fulfilled" && groupsRes.value?.ok ? groupsRes.value.groups || [] : base?.groups || [],
+          contacts: contactsRes.status === "fulfilled" && contactsRes.value?.ok ? contactsRes.value.contacts || [] : base?.contacts || [],
+          campaigns: campaignsRes.status === "fulfilled" && campaignsRes.value?.ok ? campaignsRes.value.campaigns || [] : base?.campaigns || [],
+          agentConfig: agentsRes.status === "fulfilled" && agentsRes.value?.ok ? agentsRes.value.config : base?.agentConfig || defaultAgentConfig,
+          conversations: conversationsRes.status === "fulfilled" && conversationsRes.value?.ok ? conversationsRes.value.conversations || [] : base?.conversations || [],
+          forms: formsRes.status === "fulfilled" && formsRes.value?.ok ? formsRes.value.forms || [] : base?.forms || [],
+          flows: flowsRes.status === "fulfilled" && flowsRes.value?.ok ? flowsRes.value.flows || [] : base?.flows || [],
+          publicWebhookBaseUrl: flowsRes.status === "fulfilled" && flowsRes.value?.ok ? flowsRes.value.publicWebhookBaseUrl || base?.publicWebhookBaseUrl || "" : base?.publicWebhookBaseUrl || "",
           fetchedAt: Date.now(),
         };
-
-        setConnectionStatus(nextStatus);
-        setTemplates(nextTemplates);
-        setGroups(nextGroups);
-        setContacts(nextContacts);
-        setCampaigns(nextCampaigns);
-        setAgentConfig(nextAgentConfig);
-        setConversations(nextConversations);
-        setForms(nextForms);
-        setFlows(nextFlows);
-        setPublicWebhookBaseUrl(nextWebhookBaseUrl);
       })();
 
       globalInFlightFetch = fetchPromise;
