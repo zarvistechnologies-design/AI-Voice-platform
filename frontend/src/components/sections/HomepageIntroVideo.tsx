@@ -21,7 +21,7 @@ export function HomepageIntroVideo() {
             onPause={() => setPlaying(false)}
             onPlay={() => setPlaying(true)}
             playsInline
-            preload="metadata"
+            preload="none"
             ref={videoRef}
           >
             <source src="/videos/vozon-home-intro.mp4" type="video/mp4" />

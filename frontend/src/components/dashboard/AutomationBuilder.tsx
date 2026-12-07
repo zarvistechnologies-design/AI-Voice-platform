@@ -441,8 +441,9 @@ async function generateWithAi(customPrompt?: string) {
   }
 }
 
+const keydownHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
 useEffect(() => {
-  const handler = (event: KeyboardEvent) => {
+  keydownHandlerRef.current = (event: KeyboardEvent) => {
     const input = event.target instanceof HTMLElement && Boolean(event.target.closest("input,textarea,select,[contenteditable]"));
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
     if (input) return;
@@ -451,9 +452,13 @@ useEffect(() => {
     if (event.key === "Escape") setConnecting(null);
     if (event.key === "Delete" || event.key === "Backspace") deleteSelected();
   };
+});
+
+useEffect(() => {
+  const handler = (event: KeyboardEvent) => keydownHandlerRef.current(event);
   window.addEventListener("keydown", handler);
   return () => window.removeEventListener("keydown", handler);
-});
+}, []);
 
 useEffect(() => {
   const onMove = (event: PointerEvent) => {

@@ -18,6 +18,8 @@ export function GreenVoiceOrb({ isSpeaking, language }: { isSpeaking: boolean; l
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let size = 0;
     let frame = 0;
+    let isDisposed = false;
+    let isVisible = true;
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -62,6 +64,8 @@ export function GreenVoiceOrb({ isSpeaking, language }: { isSpeaking: boolean; l
     };
 
     const draw = (timestamp: number) => {
+      frame = 0;
+      if (isDisposed) return;
       const bounds = canvas.getBoundingClientRect();
       const width = bounds.width;
       const height = bounds.height;
@@ -122,16 +126,52 @@ export function GreenVoiceOrb({ isSpeaking, language }: { isSpeaking: boolean; l
       context.stroke();
       context.shadowBlur = 0;
 
-      if (!reducedMotion) frame = window.requestAnimationFrame(draw);
+      if (!reducedMotion && isVisible && !document.hidden) {
+        frame = window.requestAnimationFrame(draw);
+      }
+    };
+
+    const scheduleFrame = () => {
+      if (!reducedMotion && isVisible && !document.hidden && !frame) {
+        frame = window.requestAnimationFrame(draw);
+      }
     };
 
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    const intersection =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = Boolean(entries[0]?.isIntersecting);
+              if (isVisible) scheduleFrame();
+              else if (frame) {
+                window.cancelAnimationFrame(frame);
+                frame = 0;
+              }
+            },
+            { threshold: 0.02 },
+          )
+        : null;
+    intersection?.observe(canvas);
+    const onVisibilityChange = () => {
+      if (document.hidden && frame) {
+        window.cancelAnimationFrame(frame);
+        frame = 0;
+      } else {
+        scheduleFrame();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     resize();
     draw(0);
     return () => {
+      isDisposed = true;
       observer.disconnect();
-      window.cancelAnimationFrame(frame);
+      intersection?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (frame) window.cancelAnimationFrame(frame);
     };
   }, []);
 

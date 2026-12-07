@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { startTransition, useEffect, useMemo, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { useBrand } from "@/components/branding/BrandProvider";
 import { announceDashboardNavigation } from "@/components/dashboard/DashboardNavigationFeedback";
@@ -73,6 +73,8 @@ const sidebarGroups: { label: string; items: SidebarItem[] }[] = [
 ];
 
 let dashboardSidebarExpanded = true;
+const warmedDashboardRoutes = new Set<string>();
+const MAX_WARMED_DASHBOARD_ROUTES = 4;
 
 export function getDashboardSidebarInitialState() {
   return dashboardSidebarExpanded;
@@ -374,10 +376,28 @@ export function DashboardSidebar({
   const brand = useBrand();
   const pathname = usePathname();
   const router = useRouter();
+  const prefetchTimer = useRef<number | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [optimisticPathname, setOptimisticPathname] = useOptimistic(pathname);
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  function cancelRoutePrefetch() {
+    if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current);
+    prefetchTimer.current = null;
+  }
+
+  function prefetchRouteOnIntent(href: string) {
+    cancelRoutePrefetch();
+    const path = href.split(/[?#]/, 1)[0];
+    if (warmedDashboardRoutes.has(path) || warmedDashboardRoutes.size >= MAX_WARMED_DASHBOARD_ROUTES) return;
+    prefetchTimer.current = window.setTimeout(() => {
+      prefetchTimer.current = null;
+      warmedDashboardRoutes.add(path);
+      router.prefetch(path);
+    }, 180);
+  }
+
+  useEffect(() => () => cancelRoutePrefetch(), []);
 
   const isSuperAdmin = session?.platformRole === "super_admin";
   const isWhiteLabelPartner = Boolean(session?.organization?.whiteLabelOwnerAccountId);
@@ -398,40 +418,38 @@ export function DashboardSidebar({
   const [bugDescription, setBugDescription] = useState("");
   const [bugSubmitting, setBugSubmitting] = useState(false);
   const [bugSubmitted, setBugSubmitted] = useState(false);
+  const [bugSaveError, setBugSaveError] = useState("");
 
   async function handleBugSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!bugDescription.trim()) return;
     setBugSubmitting(true);
+    setBugSaveError("");
     try {
-      try {
-        const key = "vozon_bug_reports";
-        const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
-        existing.unshift({
-          title: bugTitle.trim() || "Bug report",
-          description: bugDescription.trim(),
-          page: pathname,
-          userEmail,
-          createdAt: new Date().toISOString(),
-        });
-        localStorage.setItem(key, JSON.stringify(existing.slice(0, 20)));
-      } catch {
-        /* localStorage may be unavailable */
-      }
+      const key = "vozon_bug_reports";
+      const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
+      existing.unshift({
+        title: bugTitle.trim() || "Bug report",
+        description: bugDescription.trim(),
+        page: pathname,
+        userEmail,
+        createdAt: new Date().toISOString(),
+      });
+      localStorage.setItem(key, JSON.stringify(existing.slice(0, 20)));
       setBugSubmitted(true);
-      setBugTitle("");
-      setBugDescription("");
+    } catch {
+      setBugSaveError("Could not save the report in this browser. Please email support directly.");
     } finally {
       setBugSubmitting(false);
     }
   }
 
-  const isWhatsAppRoute = optimisticPathname.startsWith("/dashboard/whatsapp");
+  const isWhatsAppRoute = pathname.startsWith("/dashboard/whatsapp");
   const [whatsAppExpanded, setWhatsAppExpanded] = useState(true);
 
   const isSettingsRoute =
-    optimisticPathname === "/dashboard/profile" ||
-    optimisticPathname.startsWith("/dashboard/settings");
+    pathname === "/dashboard/profile" ||
+    pathname.startsWith("/dashboard/settings");
   const [settingsExpanded, setSettingsExpanded] = useState(isSettingsRoute);
 
   const wlFeatures = session?.organization?.whiteLabelFeatures;
@@ -540,17 +558,9 @@ export function DashboardSidebar({
       if (targetPathname === "/dashboard/profile" || targetPathname.startsWith("/dashboard/settings")) {
         setSettingsExpanded(true);
       }
-      startTransition(() => setOptimisticPathname(targetPathname));
       announceDashboardNavigation(href, pathname);
     }
     return true;
-  }
-
-  function prefetchDashboardRoute(href: string) {
-    router.prefetch(href);
-    void import("@/lib/dashboardDataPrefetch")
-      .then(({ prefetchDashboardData }) => prefetchDashboardData(href))
-      .catch(() => undefined);
   }
 
   function toggleSidebar() {
@@ -593,9 +603,8 @@ export function DashboardSidebar({
                 if (!beginNavigation("/dashboard/agents")) event.preventDefault();
               }}
               prefetch={false}
-              onFocus={() => prefetchDashboardRoute("/dashboard/agents")}
-              onMouseEnter={() => prefetchDashboardRoute("/dashboard/agents")}
-              onPointerDown={() => prefetchDashboardRoute("/dashboard/agents")}
+              onMouseEnter={() => prefetchRouteOnIntent("/dashboard/agents")}
+              onMouseLeave={cancelRoutePrefetch}
             >
               <span className="dashboard-sidebar-brand-copy flex min-w-0 items-center">
                 <span className="dashboard-sidebar-logo-frame relative block h-[30px] w-[104px] shrink-0 overflow-hidden">
@@ -665,13 +674,13 @@ export function DashboardSidebar({
                 ) : null}
                 <div className="contents lg:grid lg:gap-0.5">
                   {group.items.map((item) => {
-                    const isActive = optimisticPathname === "/dashboard"
+                    const isActive = pathname === "/dashboard"
                       ? item.label === activeLabel
                       : item.href === "/dashboard/agents"
-                        ? optimisticPathname.startsWith(item.href)
+                        ? pathname.startsWith(item.href)
                         : item.href === "/dashboard/automations"
-                          ? optimisticPathname === item.href || optimisticPathname.startsWith(`${item.href}/`)
-                          : optimisticPathname === item.href;
+                          ? pathname === item.href || pathname.startsWith(`${item.href}/`)
+                          : pathname === item.href;
                     return (
                       <Link
                         className={`dashboard-sidebar-nav group/item relative flex size-9 shrink-0 items-center justify-center rounded-md outline-none transition duration-150 focus-visible:ring-2 focus-visible:ring-black/20 lg:h-9 lg:w-full ${showUserSidebar
@@ -687,9 +696,8 @@ export function DashboardSidebar({
                         key={item.label}
                         title={showUserSidebar ? undefined : item.label}
                         prefetch={false}
-                        onFocus={() => prefetchDashboardRoute(item.href)}
-                        onMouseEnter={() => prefetchDashboardRoute(item.href)}
-                        onPointerDown={() => prefetchDashboardRoute(item.href)}
+                        onMouseEnter={() => prefetchRouteOnIntent(item.href)}
+                        onMouseLeave={cancelRoutePrefetch}
                         onClick={(event) => {
                           if (
                             event.ctrlKey ||
@@ -760,7 +768,7 @@ export function DashboardSidebar({
                             <div className="mt-0.5 ml-3.5 pl-3 border-l border-[#eaeaea] space-y-0.5">
                               {visibleAccountMenuItems.map((subItem) => {
                                 const itemPath = subItem.href.split("#", 1)[0];
-                                const isSubActive = optimisticPathname === itemPath;
+                                const isSubActive = pathname === itemPath;
                                 return (
                                   <Link
                                     key={subItem.label}
@@ -770,9 +778,8 @@ export function DashboardSidebar({
                                       if (!beginNavigation(subItem.href)) event.preventDefault();
                                     }}
                                     prefetch={false}
-                                    onFocus={() => prefetchDashboardRoute(subItem.href)}
-                                    onMouseEnter={() => prefetchDashboardRoute(subItem.href)}
-                                    onPointerDown={() => prefetchDashboardRoute(subItem.href)}
+                                    onMouseEnter={() => prefetchRouteOnIntent(subItem.href)}
+                                    onMouseLeave={cancelRoutePrefetch}
                                     className={`dashboard-sidebar-subitem group/sub flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors ${isSubActive
                                       ? "bg-blue-600 text-white font-medium"
                                       : "text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
@@ -879,9 +886,9 @@ export function DashboardSidebar({
                         <div className="mt-0.5 ml-3.5 pl-3 border-l border-[#eaeaea] space-y-0.5">
                           {whatsAppSubItems.map((subItem) => {
                             const isSubActive =
-                              optimisticPathname === subItem.href ||
+                              pathname === subItem.href ||
                               (subItem.href === "/dashboard/whatsapp/campaigns" &&
-                                optimisticPathname === "/dashboard/whatsapp");
+                                pathname === "/dashboard/whatsapp");
                             return (
                               <Link
                                 key={subItem.label}
@@ -897,9 +904,8 @@ export function DashboardSidebar({
                                   if (!beginNavigation(subItem.href)) event.preventDefault();
                                 }}
                                 prefetch={false}
-                                onFocus={() => prefetchDashboardRoute(subItem.href)}
-                                onMouseEnter={() => prefetchDashboardRoute(subItem.href)}
-                                onPointerDown={() => prefetchDashboardRoute(subItem.href)}
+                                onMouseEnter={() => prefetchRouteOnIntent(subItem.href)}
+                                onMouseLeave={cancelRoutePrefetch}
                                 className={`dashboard-sidebar-subitem group/sub flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors ${isSubActive
                                   ? "bg-blue-600 text-white font-medium"
                                   : "text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
@@ -952,11 +958,53 @@ export function DashboardSidebar({
           ))}
         </nav>
 
+        <div className="relative shrink-0 lg:mb-2" ref={accountMenuRef}>
+          <button
+            type="button"
+            aria-label="Account menu"
+            aria-haspopup="menu"
+            aria-expanded={accountMenuOpen}
+            onClick={() => setAccountMenuOpen((open) => !open)}
+            className={`flex h-9 items-center gap-2 rounded-md border border-[#eaeaea] bg-white px-1.5 text-left text-[#171717] hover:bg-[#f4f4f5] ${showUserSidebar ? "w-full" : "w-9 justify-center"}`}
+          >
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-blue-600 text-[10px] font-semibold text-white">
+              {userInitials || "?"}
+            </span>
+            {showUserSidebar ? <span className="hidden min-w-0 lg:block"><strong className="block truncate text-xs">{userName}</strong><small className="block truncate text-[10px] text-[#71717a]">{userEmail}</small></span> : null}
+          </button>
+          {accountMenuOpen ? (
+            <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 min-w-52 rounded-lg border border-[#eaeaea] bg-white p-1.5 shadow-lg lg:bottom-[calc(100%+8px)] lg:left-0 lg:right-auto lg:top-auto">
+              {visibleAccountMenuItems.map((item) => (
+                <Link
+                  key={item.href}
+                  role="menuitem"
+                  href={item.href}
+                  prefetch={false}
+                  onClick={(event) => {
+                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+                    if (!beginNavigation(item.href)) event.preventDefault();
+                    else setAccountMenuOpen(false);
+                  }}
+                  className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs text-[#171717] hover:bg-[#f4f4f5]"
+                >
+                  <AccountMenuIcon icon={item.icon} />{item.label}
+                </Link>
+              ))}
+              <button role="menuitem" type="button" onClick={() => { setAccountMenuOpen(false); onLogout(); }} className="w-full rounded-md px-2.5 py-2 text-left text-xs text-rose-600 hover:bg-rose-50">
+                Sign out
+              </button>
+            </div>
+          ) : null}
+        </div>
+
         <div className="hidden lg:block lg:pt-2.5">
           <button
             type="button"
             onClick={() => {
               setBugSubmitted(false);
+              setBugSaveError("");
+              setBugTitle("");
+              setBugDescription("");
               setBugModalOpen(true);
             }}
             title="Report a bug"
@@ -1014,11 +1062,17 @@ export function DashboardSidebar({
                   </svg>
                 </div>
                 <strong className="block text-[14px] font-semibold text-[#171717] dark:text-white">
-                  Bug report submitted
+                  Report saved on this device
                 </strong>
                 <p className="mt-1 text-[12.5px] text-[#71717a] dark:text-zinc-400">
-                  Thanks for helping us improve Vozon.
+                  Send it to support so our team can investigate.
                 </p>
+                <a
+                  className="mt-2 inline-block text-xs font-semibold text-blue-600 underline"
+                  href={`mailto:${brand.support.email || "hello@vozon.ai"}?subject=${encodeURIComponent(bugTitle.trim() || "Dashboard bug report")}&body=${encodeURIComponent(`Page: ${pathname}\nAccount: ${userEmail}\n\n${bugDescription.trim()}`)}`}
+                >
+                  Email support
+                </a>
                 <button
                   type="button"
                   onClick={() => setBugModalOpen(false)}
@@ -1029,6 +1083,7 @@ export function DashboardSidebar({
               </div>
             ) : (
               <form className="mt-4 grid gap-3.5" onSubmit={(e) => void handleBugSubmit(e)}>
+                {bugSaveError ? <p role="alert" className="text-xs text-rose-600">{bugSaveError}</p> : null}
                 <label className="grid gap-1.5">
                   <span className="text-[12px] font-medium text-[#171717] dark:text-zinc-200">Summary</span>
                   <input
@@ -1067,7 +1122,7 @@ export function DashboardSidebar({
                     disabled={bugSubmitting || !bugDescription.trim()}
                     className="h-8 rounded-md bg-black px-4 text-[12.5px] font-medium text-white transition hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 disabled:opacity-50"
                   >
-                    {bugSubmitting ? "Submitting..." : "Submit report"}
+                    {bugSubmitting ? "Saving..." : "Save report"}
                   </button>
                 </div>
               </form>

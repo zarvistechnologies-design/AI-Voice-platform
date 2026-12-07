@@ -1,6 +1,7 @@
 import { getAuthHeaders, getSession } from "@/lib/auth";
 import { cachedApiRequest, invalidateApiCache } from "@/lib/apiCache";
 import { API_URL } from "@/lib/apiBase";
+import { fetchDashboard } from "@/lib/fetchDashboard";
 
 export type WebhookEvent = "call.started" | "call.ended" | "call.failed" | "transcript.ready";
 export type ApiKeyScope = "read" | "agents:write" | "calls:trigger" | "full-access";
@@ -39,7 +40,7 @@ export type ApiKeyRecord = {
 
 async function request<T>(path: string, init: RequestInit = {}) {
   if (!getSession()) throw new Error("Sign in before managing developer tools.");
-  const response = await fetch(`${API_URL}/api/developer${path}`, {
+  const response = await fetchDashboard(`${API_URL}/api/developer${path}`, {
     ...init,
     credentials: "include",
     headers: { "Content-Type": "application/json", ...getAuthHeaders(), ...init.headers },

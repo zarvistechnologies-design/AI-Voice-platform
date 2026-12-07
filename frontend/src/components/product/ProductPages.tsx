@@ -98,7 +98,7 @@ export function ProductHubPage() {
 
 const productHeroImages: Record<string, string | null> = {
   "ai-voice-agent": "/images/ai_voice.png",
-  "voice-cloning": "/images/ai_voice2.gif",
+  "voice-cloning": "/images/ai_voice2.webp",
   "whatsapp-api": null,
   "whatsapp-bot": null,
   "web-chatbot": "/images/one_platform.png",

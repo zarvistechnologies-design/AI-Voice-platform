@@ -234,15 +234,18 @@ export function CampaignResultsView({ campaignId }: { campaignId: string }) {
     };
   }, [campaignId, router, session]);
 
-  // Periodic visibility-aware refresh
+  // Periodic visibility-aware refresh while campaign is active
+  const campaignStatus = campaign?.status;
   useEffect(() => {
+    if (campaignStatus !== "running" && campaignStatus !== "scheduled") return undefined;
+    const intervalMs = campaignStatus === "running" ? 6000 : 30_000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         setRefreshVersion((v) => v + 1);
       }
-    }, 6000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [campaignStatus]);
 
   // Load analytics + filtered leads
   useEffect(() => {

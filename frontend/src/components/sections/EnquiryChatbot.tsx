@@ -28,7 +28,10 @@ const serviceReplies: Record<string, string> = {
 type Step = "service" | "name" | "phone" | "sending" | "done";
 
 function Time() {
-  return <small className={styles.time}>{new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>;
+  const [label] = useState(() =>
+    new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+  );
+  return <small className={styles.time}>{label}</small>;
 }
 function AryaMessage({ children }: { children: React.ReactNode }) {
   return <div className={styles.messageBlock}><span className={styles.sender}>Arya</span><div className={styles.botRow}><span className={styles.miniAvatar}><Image src="/images/support-agent.png" alt="" fill sizes="30px" /></span><div className={styles.botBubble}>{children}</div></div><Time /></div>;

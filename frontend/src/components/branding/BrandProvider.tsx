@@ -114,17 +114,30 @@ export function BrandProvider({ brand, children }: { brand: BrandConfig; childre
 
     if (isPartnerOrCustomer || effectiveBrand.source === "white_label") {
       // Scrub any accidental "Vozon" from browser tab title immediately and on dynamic page changes
+      const productName = (effectiveBrand.productName || "").trim();
+      const canReplaceBrand = Boolean(productName && !productName.includes("Vozon"));
+      let observer: MutationObserver | null = null;
+      let cleaningTitle = false;
+
       const cleanTitle = () => {
-        if (document.title.includes("Vozon")) {
-          document.title = document.title
-            .replace(/\s*\|\s*Vozon/g, "")
-            .replace(/Vozon/g, effectiveBrand.productName);
+        if (cleaningTitle || !document.title.includes("Vozon")) return;
+        let nextTitle = document.title.replace(/\s*\|\s*Vozon/g, "");
+        if (canReplaceBrand) {
+          nextTitle = nextTitle.replace(/Vozon/g, productName);
+        }
+        if (nextTitle !== document.title) {
+          cleaningTitle = true;
+          try {
+            document.title = nextTitle;
+          } finally {
+            observer?.takeRecords();
+            cleaningTitle = false;
+          }
         }
       };
       cleanTitle();
 
       const titleEl = document.querySelector("title");
-      let observer: MutationObserver | null = null;
       if (titleEl) {
         observer = new MutationObserver(cleanTitle);
         observer.observe(titleEl, { childList: true, characterData: true, subtree: true });

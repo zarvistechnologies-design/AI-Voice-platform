@@ -70,6 +70,30 @@ const TestCallPanel = dynamic(
   { ssr: false },
 );
 
+const ElevenLabsVoiceClonePanel = dynamic(
+  () =>
+    import("@/components/dashboard/ElevenLabsVoiceClonePanel").then(
+      (module) => module.ElevenLabsVoiceClonePanel,
+    ),
+  { ssr: false },
+);
+
+const SarvamVoiceClonePanel = dynamic(
+  () =>
+    import("@/components/dashboard/SarvamVoiceClonePanel").then(
+      (module) => module.SarvamVoiceClonePanel,
+    ),
+  { ssr: false },
+);
+
+const NativeAppointmentsPanel = dynamic(
+  () =>
+    import("@/components/dashboard/NativeAppointmentsPanel").then(
+      (module) => module.NativeAppointmentsPanel,
+    ),
+  { ssr: false },
+);
+
 type VoiceAgent = {
   id: string;
   name: string;
@@ -4661,10 +4685,14 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
   const agentMutationBusy =
     saving || renamingAgentSaving || Boolean(agentMutation);
   const voicePitchSupported = supportsVoicePitch(selectedAgent);
-  const languageOptions = getLanguageOptions(
-    modelCatalog,
-    selectedAgent,
-    languageCatalog,
+  const languageOptions = useMemo(
+    () =>
+      getLanguageOptions(
+        modelCatalog,
+        selectedAgent,
+        languageCatalog,
+      ),
+    [languageCatalog, modelCatalog, selectedAgent],
   );
   const selectedSchedule = selectedAgent.businessHours.schedule.length
     ? selectedAgent.businessHours.schedule
@@ -4863,197 +4891,6 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
   }, []);
 
   useEffect(() => {
-    const browserNavigation = (
-      window as unknown as {
-        navigation?: { currentEntry?: { index?: number } };
-      }
-    ).navigation;
-    const editorEntryIndex = browserNavigation?.currentEntry?.index;
-    const editorEntryStateKey = "__voiceAgentEditorEntry";
-    const forwardEntryStateKey = "__voiceAgentEditorForwardFrom";
-    type EditorHistoryState = Record<string, unknown> & {
-      [editorEntryStateKey]?: string;
-      [forwardEntryStateKey]?: string;
-    };
-    const currentState = (
-      window.history.state && typeof window.history.state === "object"
-        ? window.history.state
-        : {}
-    ) as EditorHistoryState;
-    const editorEntryKey =
-      currentState[editorEntryStateKey] ??
-      (typeof window.crypto.randomUUID === "function"
-        ? window.crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    const editorEntryState = { ...currentState };
-    delete editorEntryState[forwardEntryStateKey];
-    window.history.replaceState(
-      { ...editorEntryState, [editorEntryStateKey]: editorEntryKey },
-      "",
-      window.location.href,
-    );
-
-    // Keep a single lineage tracker installed for this browser document. It
-    // propagates the editor key through every later pushed descendant, even
-    // after this component unmounts, so multi-entry Forward traversals remain
-    // distinguishable on browsers without the Navigation API.
-    type TrackedHistory = History & {
-      __voiceAgentPushTracker?: History["pushState"];
-    };
-    const trackedHistory = window.history as TrackedHistory;
-    if (trackedHistory.__voiceAgentPushTracker !== trackedHistory.pushState) {
-      const originalPushState = trackedHistory.pushState;
-      const pushTracker: History["pushState"] =
-        function trackAgentEditorLineage(data, unused, url) {
-          const nextState =
-            data && typeof data === "object"
-              ? (data as EditorHistoryState)
-              : {};
-          const activeState = (
-            trackedHistory.state && typeof trackedHistory.state === "object"
-              ? trackedHistory.state
-              : {}
-          ) as EditorHistoryState;
-          const lineage =
-            nextState[forwardEntryStateKey] ??
-            activeState[editorEntryStateKey] ??
-            activeState[forwardEntryStateKey];
-          return originalPushState.call(
-            trackedHistory,
-            lineage
-              ? { ...nextState, [forwardEntryStateKey]: lineage }
-              : nextState,
-            unused,
-            url,
-          );
-        };
-      trackedHistory.pushState = pushTracker;
-      trackedHistory.__voiceAgentPushTracker = pushTracker;
-    }
-
-    const originalReplaceState = window.history.replaceState;
-    const taggedReplaceState: History["replaceState"] =
-      function taggedAgentEditorReplaceState(data, unused, url) {
-        const nextState = (
-          data && typeof data === "object" ? data : {}
-        ) as EditorHistoryState;
-        const cleanEditorState = { ...nextState };
-        delete cleanEditorState[forwardEntryStateKey];
-        return originalReplaceState.call(
-          window.history,
-          { ...cleanEditorState, [editorEntryStateKey]: editorEntryKey },
-          unused,
-          url,
-        );
-      };
-    window.history.replaceState = taggedReplaceState;
-    let restoringStep: -1 | 0 | 1 = 0;
-    let restoringTimeout: number | undefined;
-    let walkingRestoration = false;
-
-    const clearRestoration = () => {
-      restoringStep = 0;
-      if (restoringTimeout !== undefined) window.clearTimeout(restoringTimeout);
-      restoringTimeout = undefined;
-    };
-    const armRestorationTimeout = () => {
-      if (restoringTimeout !== undefined) window.clearTimeout(restoringTimeout);
-      restoringTimeout = window.setTimeout(clearRestoration, 2_000);
-    };
-    const walkHistoryToEditor = (step: -1 | 1) => {
-      walkingRestoration = true;
-      let walkTimeout: number | undefined;
-      const cleanupWalk = () => {
-        walkingRestoration = false;
-        if (walkTimeout !== undefined) window.clearTimeout(walkTimeout);
-        window.removeEventListener("popstate", continueWalk);
-      };
-      const armWalkTimeout = () => {
-        if (walkTimeout !== undefined) window.clearTimeout(walkTimeout);
-        walkTimeout = window.setTimeout(cleanupWalk, 2_000);
-      };
-      const continueWalk = (walkEvent: PopStateEvent) => {
-        const walkState = (
-          walkEvent.state && typeof walkEvent.state === "object"
-            ? walkEvent.state
-            : {}
-        ) as EditorHistoryState;
-        if (walkState[editorEntryStateKey] === editorEntryKey) {
-          cleanupWalk();
-          return;
-        }
-        armWalkTimeout();
-        window.history.go(step);
-      };
-      window.addEventListener("popstate", continueWalk);
-      armWalkTimeout();
-      window.history.go(step);
-    };
-
-    const guardBrowserBack = (event: PopStateEvent) => {
-      const traversedState = (
-        event.state && typeof event.state === "object" ? event.state : {}
-      ) as EditorHistoryState;
-      const traversedEntryIndex = browserNavigation?.currentEntry?.index;
-      const reachedEditorEntry =
-        traversedState[editorEntryStateKey] === editorEntryKey ||
-        (typeof editorEntryIndex === "number" &&
-          typeof traversedEntryIndex === "number" &&
-          editorEntryIndex === traversedEntryIndex);
-      if (restoringStep) {
-        if (reachedEditorEntry) {
-          clearRestoration();
-        } else {
-          armRestorationTimeout();
-          window.history.go(restoringStep);
-        }
-        return;
-      }
-      if (walkingRestoration) return;
-      const updateInProgress = Boolean(
-        savePromiseRef.current ||
-        agentMutationRef.current ||
-        renamingAgentSavingRef.current,
-      );
-      if (updateInProgress) {
-        setNotice("Please wait for the current agent update to finish.");
-      }
-      const canLeave =
-        !updateInProgress &&
-        (!unsavedChangesRef.current ||
-          window.confirm(
-            "Discard the unsaved agent changes and leave this page?",
-          ));
-      if (!canLeave) {
-        if (
-          typeof editorEntryIndex === "number" &&
-          typeof traversedEntryIndex === "number"
-        ) {
-          const restoreDelta = editorEntryIndex - traversedEntryIndex;
-          if (restoreDelta === 0) return;
-          restoringStep = restoreDelta < 0 ? -1 : 1;
-          armRestorationTimeout();
-          window.history.go(restoreDelta);
-        } else {
-          walkHistoryToEditor(
-            traversedState[forwardEntryStateKey] === editorEntryKey ? -1 : 1,
-          );
-        }
-        return;
-      }
-    };
-
-    window.addEventListener("popstate", guardBrowserBack);
-    return () => {
-      window.removeEventListener("popstate", guardBrowserBack);
-      clearRestoration();
-      if (window.history.replaceState === taggedReplaceState) {
-        window.history.replaceState = originalReplaceState;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     if (!notice) return undefined;
     const timeout = window.setTimeout(() => setNotice(""), 3000);
     return () => window.clearTimeout(timeout);
@@ -5163,19 +5000,27 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
     }
 
     const stream = voiceApi.agentRuntimeStream(selectedAgentId);
+    let lastRawSnapshot = "";
+    let consecutiveErrors = 0;
 
     const handleRuntime = (event: Event) => {
       try {
-        const snapshot = JSON.parse(
-          (event as MessageEvent<string>).data,
-        ) as AgentRuntimeSnapshot;
-        setRuntimeSnapshot(snapshot);
+        const rawData = (event as MessageEvent<string>).data;
+        consecutiveErrors = 0;
         setRuntimeStreamState("live");
+        if (rawData === lastRawSnapshot) return;
+        lastRawSnapshot = rawData;
+        const snapshot = JSON.parse(rawData) as AgentRuntimeSnapshot;
+        setRuntimeSnapshot(snapshot);
         if (snapshot.region) {
-          setRuntimeRegions((current) => ({
-            ...current,
-            [snapshot.agentId]: snapshot.region,
-          }));
+          setRuntimeRegions((current) =>
+            current[snapshot.agentId] === snapshot.region
+              ? current
+              : {
+                  ...current,
+                  [snapshot.agentId]: snapshot.region,
+                },
+          );
         }
       } catch {
         setRuntimeStreamState("reconnecting");
@@ -5183,8 +5028,17 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
     };
 
     stream.addEventListener("runtime", handleRuntime);
-    stream.onopen = () => setRuntimeStreamState("live");
-    stream.onerror = () => setRuntimeStreamState("reconnecting");
+    stream.onopen = () => {
+      consecutiveErrors = 0;
+      setRuntimeStreamState("live");
+    };
+    stream.onerror = () => {
+      consecutiveErrors += 1;
+      setRuntimeStreamState("reconnecting");
+      if (consecutiveErrors >= 3) {
+        stream.close();
+      }
+    };
 
     return () => {
       stream.removeEventListener("runtime", handleRuntime);
@@ -6240,20 +6094,25 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
   if (agentLoadError || !selectedAgentLoaded) {
     return (
       <main className="agents-home-palette grid min-h-screen place-items-center bg-[#f7f9f8] px-4 text-center">
-        <section className="grid max-w-lg gap-4 rounded-2xl border border-rose-300/20 bg-[#ffffff] p-6 shadow-[0_18px_46px_rgba(0,0,0,0.32)]">
-          <h1 className="app-page-title m-0 text-white">
+        <section className="grid max-w-lg gap-4 rounded-2xl border border-rose-200 bg-white p-6 shadow-sm">
+          <h1 className="app-page-title m-0 text-[#171717]">
             Could not load this agent
           </h1>
-          <p className="app-body m-0 text-rose-200">
+          <p className="app-body m-0 text-rose-700">
             {agentLoadError || "The requested agent was not found."}
           </p>
-          <button
-            className="app-button-text mx-auto min-h-10 rounded-xl bg-[#118778] px-4 text-[#ffffff] transition hover:bg-[#0e6f62]"
-            type="button"
-            onClick={() => window.location.reload()}
-          >
-            Try again
-          </button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              className="app-button-text min-h-10 rounded-xl bg-[#118778] px-4 text-[#ffffff] transition hover:bg-[#0e6f62]"
+              type="button"
+              onClick={() => window.location.reload()}
+            >
+              Try again
+            </button>
+            <Link href="/dashboard/agents" className="app-button-text inline-flex min-h-10 items-center rounded-xl border border-[#dbe2ea] bg-white px-4 text-[#171717] hover:bg-[#f4f4f5]">
+              Back to agents
+            </Link>
+          </div>
         </section>
       </main>
     );

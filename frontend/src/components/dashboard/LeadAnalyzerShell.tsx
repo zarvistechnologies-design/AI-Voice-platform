@@ -419,6 +419,17 @@ export function LeadAnalyzerShell() {
 
   const promptDialogRef = useRef<HTMLDialogElement>(null);
   const detailDialogRef = useRef<HTMLDialogElement>(null);
+  const selectedAgentIdRef = useRef(selectedAgentId);
+  const promptDirtyRef = useRef(promptDirty);
+  const initialLoadedRef = useRef(false);
+
+  useEffect(() => {
+    selectedAgentIdRef.current = selectedAgentId;
+  }, [selectedAgentId]);
+
+  useEffect(() => {
+    promptDirtyRef.current = promptDirty;
+  }, [promptDirty]);
 
   useDialogLightDismissFallback(promptDialogRef, promptModalOpen);
   useDialogLightDismissFallback(detailDialogRef, Boolean(activeLead));
@@ -426,11 +437,12 @@ export function LeadAnalyzerShell() {
   const loadAnalyzer = useCallback(
     async (agentIdOverride?: string, syncPrompt = false) => {
       if (!getSession()) return;
+      const activeAgentId = agentIdOverride ?? selectedAgentIdRef.current;
       setLoading(true);
       setError("");
       try {
         const result = await voiceApi.leadAnalyzer({
-          agentId: agentIdOverride ?? (selectedAgentId || undefined),
+          agentId: activeAgentId || undefined,
           temperature: temperature || undefined,
           search: searchQuery || undefined,
           page,
@@ -438,12 +450,14 @@ export function LeadAnalyzerShell() {
         });
         setData(result);
         const resolvedId = result.selectedAgent?._id ?? "";
-        if (resolvedId && resolvedId !== selectedAgentId) {
+        if (resolvedId && resolvedId !== selectedAgentIdRef.current) {
+          selectedAgentIdRef.current = resolvedId;
           setSelectedAgentId(resolvedId);
         }
-        if (syncPrompt || !promptDirty) {
+        if (syncPrompt || !promptDirtyRef.current) {
           const agentPrompt = result.selectedAgent?.leadAnalyzer?.systemPrompt?.trim() ?? "";
           setPromptDraft(agentPrompt || result.defaultPrompt);
+          promptDirtyRef.current = false;
           setPromptDirty(false);
         }
         setActiveLead((prev) => {
@@ -456,7 +470,7 @@ export function LeadAnalyzerShell() {
         setLoading(false);
       }
     },
-    [selectedAgentId, temperature, searchQuery, page, promptDirty],
+    [temperature, searchQuery, page],
   );
 
   useEffect(() => {
@@ -465,7 +479,9 @@ export function LeadAnalyzerShell() {
         router.replace("/login");
         return;
       }
-      void loadAnalyzer(undefined, true);
+      const syncPrompt = !initialLoadedRef.current;
+      initialLoadedRef.current = true;
+      void loadAnalyzer(undefined, syncPrompt);
     });
   }, [router, loadAnalyzer]);
 
@@ -493,17 +509,17 @@ export function LeadAnalyzerShell() {
   useEffect(() => {
     let active = true;
     let objectUrl = "";
-    setTranscriptSearch("");
 
-    if (!activeLead) {
-      setRecordingState({ callId: "", url: "", loading: false });
-      return undefined;
-    }
-
-    const leadId = activeLead._id;
-    setRecordingState({ callId: leadId, url: "", loading: true });
+    const leadId = activeLead?._id ?? "";
 
     void (async () => {
+      if (!leadId) {
+        setTranscriptSearch("");
+        setRecordingState({ callId: "", url: "", loading: false });
+        return;
+      }
+      setTranscriptSearch("");
+      setRecordingState({ callId: leadId, url: "", loading: true });
       try {
         const res = await voiceApi.call(leadId);
         if (!active) return;
@@ -740,17 +756,15 @@ export function LeadAnalyzerShell() {
     return allDynamicColumns.slice(0, 3);
   }, [allDynamicColumns, customVisibleCols]);
 
-  const sortedLeads = useMemo(() => {
-    const rows = [...(data?.leads ?? [])];
-    if (sortBy === "score_desc") {
-      rows.sort((a, b) => (b.leadAnalysis?.score ?? -1) - (a.leadAnalysis?.score ?? -1));
-    } else if (sortBy === "score_asc") {
-      rows.sort((a, b) => (a.leadAnalysis?.score ?? 999) - (b.leadAnalysis?.score ?? 999));
-    } else if (sortBy === "duration_desc") {
-      rows.sort((a, b) => b.durationSeconds - a.durationSeconds);
-    }
-    return rows;
-  }, [data?.leads, sortBy]);
+  const rows = [...(data?.leads ?? [])];
+  if (sortBy === "score_desc") {
+    rows.sort((a, b) => (b.leadAnalysis?.score ?? -1) - (a.leadAnalysis?.score ?? -1));
+  } else if (sortBy === "score_asc") {
+    rows.sort((a, b) => (a.leadAnalysis?.score ?? 999) - (b.leadAnalysis?.score ?? 999));
+  } else if (sortBy === "duration_desc") {
+    rows.sort((a, b) => b.durationSeconds - a.durationSeconds);
+  }
+  const sortedLeads = rows;
 
   // Analytics derived from workspace counts & current page sample
   const funnelDonutData = useMemo(

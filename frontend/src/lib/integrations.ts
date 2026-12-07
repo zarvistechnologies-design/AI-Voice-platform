@@ -1,6 +1,7 @@
 import { getAuthHeaders, getSession } from "@/lib/auth";
 import { cachedApiRequest, invalidateApiCache } from "@/lib/apiCache";
 import { API_URL } from "@/lib/apiBase";
+import { fetchDashboard } from "@/lib/fetchDashboard";
 import { invalidateVoiceCache } from "@/lib/voiceCache";
 
 export type IntegrationProvider = {
@@ -53,7 +54,7 @@ export type AgentSummary = {
 
 async function request<T>(path: string, init: RequestInit = {}) {
   if (!getSession()) throw new Error("Sign in before managing integrations.");
-  const response = await fetch(`${API_URL}/api/integrations${path}`, {
+  const response = await fetchDashboard(`${API_URL}/api/integrations${path}`, {
     ...init,
     credentials: "include",
     headers: { "Content-Type": "application/json", ...getAuthHeaders(), ...init.headers },

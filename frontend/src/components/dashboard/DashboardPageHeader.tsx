@@ -62,8 +62,12 @@ export function DashboardWorkspaceBar() {
   useEffect(() => {
     if (!session) return;
     let cancelled = false;
+    let lastRefreshAt = 0;
     const refreshCredit = (force = false) => {
       if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (!force && now - lastRefreshAt < 10_000) return;
+      lastRefreshAt = now;
       void billingApi
       .summary(force)
       .then((summary) => {
@@ -82,11 +86,11 @@ export function DashboardWorkspaceBar() {
       })
       .catch(() => undefined);
     };
-    refreshCredit();
-    const timer = window.setInterval(() => refreshCredit(true), 30_000);
+    refreshCredit(false);
+    const timer = window.setInterval(() => refreshCredit(true), 60_000);
     window.addEventListener("focus", refreshCreditOnFocus);
     document.addEventListener("visibilitychange", refreshCreditOnFocus);
-    function refreshCreditOnFocus() { refreshCredit(true); }
+    function refreshCreditOnFocus() { refreshCredit(false); }
     return () => {
       cancelled = true;
       window.clearInterval(timer);

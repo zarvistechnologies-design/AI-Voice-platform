@@ -1,4 +1,5 @@
 import { API_URL as API_BASE } from "@/lib/apiBase";
+import { fetchDashboard } from "@/lib/fetchDashboard";
 import { getAuthHeaders, getSession } from "@/lib/auth";
 
 export type WhatsAppTemplateButton = {
@@ -457,7 +458,7 @@ async function req<T>(path: string, options: RequestInit = {}): Promise<T> {
     if (val && !headers.has(key)) headers.set(key, val);
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetchDashboard(`${API_BASE}${path}`, {
     ...options,
     credentials: "include",
     headers,

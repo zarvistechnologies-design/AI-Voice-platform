@@ -1,4 +1,5 @@
 import { API_URL } from "@/lib/apiBase";
+import { fetchDashboard } from "@/lib/fetchDashboard";
 import { cachedApiRequest, invalidateApiCache } from "@/lib/apiCache";
 import { getAuthHeaders, getSession } from "@/lib/auth";
 
@@ -220,7 +221,7 @@ export type RazorpayCheckoutPayload = {
 };
 async function request<T>(path: string, init: RequestInit = {}) {
   if (!getSession()) throw new Error("Sign in before managing billing.");
-  const response = await fetch(`${API_URL}/api/billing${path}`, {
+  const response = await fetchDashboard(`${API_URL}/api/billing${path}`, {
     ...init,
     credentials: "include",
     headers: {

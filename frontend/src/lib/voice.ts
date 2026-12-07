@@ -1,4 +1,5 @@
 import { API_URL } from "@/lib/apiBase";
+import { fetchDashboard } from "@/lib/fetchDashboard";
 import { clearSession, getAuthHeaders, getSession } from "@/lib/auth";
 import { getDashboardQueryClient } from "@/lib/dashboardQueryClient";
 import {
@@ -1025,7 +1026,7 @@ async function request<T>(path: string, init: RequestInit = {}) {
     typeof FormData !== "undefined" && init.body instanceof FormData;
   if (init.body && !isFormData && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
-  const response = await fetch(`${API_URL}/api/voice${path}`, {
+  const response = await fetchDashboard(`${API_URL}/api/voice${path}`, {
     ...init,
     credentials: "include",
     headers,
@@ -1037,12 +1038,8 @@ async function request<T>(path: string, init: RequestInit = {}) {
     if (response.status === 401) clearSession();
     throw new Error(publicVoiceMessage(data?.message));
   }
-  if (response.status === 204) {
-    return {} as T;
-  }
-  if (!data) {
-    throw new Error("Voice service returned an empty response.");
-  }
+  if (response.status === 204) return {} as T;
+  if (!data) throw new Error("Voice service returned an empty response.");
   return data;
 }
 

@@ -281,9 +281,9 @@ export function CallLogsShell() {
     return () => window.clearTimeout(timer);
   }, [phoneNumber, search]);
 
-  const loadCalls = useCallback(async () => {
+  const loadCalls = useCallback(async (silent = false) => {
     const requestSequence = ++callRequestSequenceRef.current;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const result = await voiceApi.calls({
         agentId,
@@ -341,11 +341,14 @@ export function CallLogsShell() {
     if (!session) return;
     const filtersSettled =
       search === debouncedSearch && phoneNumber === debouncedPhoneNumber;
+    const initialLoad = window.setTimeout(() => {
+      if (filtersSettled && document.visibilityState === "visible")
+        void loadCalls(false);
+    }, 0);
     const refreshVisibleCalls = () => {
       if (filtersSettled && document.visibilityState === "visible")
-        void loadCalls();
+        void loadCalls(true);
     };
-    const initialLoad = window.setTimeout(refreshVisibleCalls, 0);
     const timer = window.setInterval(refreshVisibleCalls, 10000);
     window.addEventListener("focus", refreshVisibleCalls);
     return () => {

@@ -561,8 +561,11 @@ export function CampaignShell() {
     };
   }, [router, session]);
 
+  const hasLiveCampaigns = campaigns.some(
+    (item) => item.status === "running" || item.status === "scheduled",
+  );
   useEffect(() => {
-    if (!session) return;
+    if (!session || !hasLiveCampaigns) return;
     let cancelled = false;
     let refreshing = false;
     const refresh = () => {
@@ -591,7 +594,7 @@ export function CampaignShell() {
       window.removeEventListener("focus", refreshWhenVisible);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [session]);
+  }, [hasLiveCampaigns, session]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -2081,13 +2084,15 @@ function CampaignResultsWorkspace({
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   useEffect(() => {
+    if (campaign.status !== "running" && campaign.status !== "scheduled") return undefined;
+    const intervalMs = campaign.status === "running" ? 5000 : 30_000;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         setRefreshVersion((current) => current + 1);
       }
-    }, 5000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [campaign.status]);
 
   useEffect(() => {
     let active = true;

@@ -548,7 +548,7 @@ export function WhoWeAreSection() {
             aria-label="Evolution of AI voice technology"
           >
             <Image
-              src="/images/ai_voice2.gif"
+              src="/images/ai_voice2.webp"
               className="absolute inset-x-1/2 top-1/2 w-[600px] max-w-none -translate-x-1/2 -translate-y-[58%] scale-[1.55] mix-blend-multiply dark:mix-blend-lighten"
               alt="AI voice platform preview"
               width={600}

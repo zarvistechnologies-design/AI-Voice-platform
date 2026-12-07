@@ -24,6 +24,8 @@ export function AudioWaveHero() {
     let width = 0;
     let height = 0;
     let animationFrame = 0;
+    let isDisposed = false;
+    let isVisible = true;
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -45,6 +47,8 @@ export function AudioWaveHero() {
     };
 
     const draw = (timestamp: number) => {
+      animationFrame = 0;
+      if (isDisposed) return;
       const time = reducedMotion ? 2.4 : timestamp / 1000;
       context.clearRect(0, 0, width, height);
 
@@ -76,12 +80,8 @@ export function AudioWaveHero() {
         }
         context.closePath();
         context.fillStyle = gradient;
-        context.shadowColor = ribbonIndex === 2 ? "rgba(255,0,145,.32)" : "rgba(0,220,255,.25)";
-        context.shadowBlur = 24;
         context.fill();
       });
-      context.shadowBlur = 0;
-
 
       particles.forEach((particle) => {
         const x = particle.x * width + Math.sin(time * particle.drift + particle.phase) * 22;
@@ -93,17 +93,53 @@ export function AudioWaveHero() {
         context.fill();
       });
 
-      if (!reducedMotion) animationFrame = window.requestAnimationFrame(draw);
+      if (!reducedMotion && isVisible && !document.hidden) {
+        animationFrame = window.requestAnimationFrame(draw);
+      }
+    };
+
+    const scheduleFrame = () => {
+      if (!reducedMotion && isVisible && !document.hidden && !animationFrame) {
+        animationFrame = window.requestAnimationFrame(draw);
+      }
     };
 
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    const intersection =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = Boolean(entries[0]?.isIntersecting);
+              if (isVisible) scheduleFrame();
+              else if (animationFrame) {
+                window.cancelAnimationFrame(animationFrame);
+                animationFrame = 0;
+              }
+            },
+            { threshold: 0.02 },
+          )
+        : null;
+    intersection?.observe(canvas);
+    const onVisibilityChange = () => {
+      if (document.hidden && animationFrame) {
+        window.cancelAnimationFrame(animationFrame);
+        animationFrame = 0;
+      } else {
+        scheduleFrame();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     resize();
     draw(0);
 
     return () => {
+      isDisposed = true;
       observer.disconnect();
-      window.cancelAnimationFrame(animationFrame);
+      intersection?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
     };
   }, []);
 

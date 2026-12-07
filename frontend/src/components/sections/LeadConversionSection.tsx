@@ -494,7 +494,7 @@ export function LeadConversionSection() {
               onPause={() => setVideoPlaying(false)}
               onPlay={() => setVideoPlaying(true)}
               playsInline
-              preload="metadata"
+              preload="none"
               ref={videoRef}
             >
               <source src="/videos/vozon-home-intro.mp4" type="video/mp4" />

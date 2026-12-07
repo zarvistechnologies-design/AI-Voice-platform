@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
 import { DashboardSidebar, getDashboardSidebarInitialState } from "@/components/dashboard/DashboardSidebar";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
-import { GuidedAgentCreateDialog } from "@/components/dashboard/GuidedAgentCreateDialog";
 import {
   getServerSession,
   getSession,
@@ -19,21 +19,13 @@ type IconName = "agent" | "chevron" | "clone" | "edit" | "more" | "phone" | "plu
 type AgentStatusFilter = "All" | AgentSummary["status"];
 type AgentSort = "name-asc" | "name-desc" | "status";
 
-const prefetchedAgentRoutes = new Set<string>();
-const MAX_PREFETCHED_AGENT_ROUTES = 250;
+const GuidedAgentCreateDialog = dynamic(
+  () => import("@/components/dashboard/GuidedAgentCreateDialog").then((module) => module.GuidedAgentCreateDialog),
+  { ssr: false },
+);
 
 function getInitials(name: string) {
   return name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-}
-
-function getGreeting() {
-  const hour = new Date().getHours();
-  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-}
-
-function subscribeToGreeting(onChange: () => void) {
-  const timer = window.setInterval(onChange, 60_000);
-  return () => window.clearInterval(timer);
 }
 
 function Icon({ icon }: { icon: IconName }) {
@@ -81,43 +73,6 @@ export function AgentsListShell() {
   const [deleteBlockedAgent, setDeleteBlockedAgent] = useState<AgentSummary | null>(null);
   const [editAgentName, setEditAgentName] = useState("");
   const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
-  const greeting = useSyncExternalStore(subscribeToGreeting, getGreeting, () => "Welcome back");
-  const agentDataPrefetchTimersRef = useRef(new Map<string, number>());
-
-  function prefetchAgentRoute(agentId: string, includeData = true) {
-    const href = `/dashboard/agents/${encodeURIComponent(agentId)}`;
-    const prefetchKey = `${session?.id ?? ""}:${session?.signedInAt ?? ""}:${session?.organization?.id ?? ""}:${href}`;
-    if (!prefetchedAgentRoutes.has(prefetchKey)) {
-      if (prefetchedAgentRoutes.size >= MAX_PREFETCHED_AGENT_ROUTES) {
-        prefetchedAgentRoutes.clear();
-      }
-      prefetchedAgentRoutes.add(prefetchKey);
-      router.prefetch(href);
-    }
-    if (includeData) void voiceApi.agentDashboard(agentId).catch(() => undefined);
-  }
-
-  function cancelAgentDataPrefetch(agentId: string) {
-    const timer = agentDataPrefetchTimersRef.current.get(agentId);
-    if (timer !== undefined) window.clearTimeout(timer);
-    agentDataPrefetchTimersRef.current.delete(agentId);
-  }
-
-  function scheduleAgentDataPrefetch(agentId: string) {
-    prefetchAgentRoute(agentId, false);
-    cancelAgentDataPrefetch(agentId);
-    const timer = window.setTimeout(() => {
-      agentDataPrefetchTimersRef.current.delete(agentId);
-      prefetchAgentRoute(agentId);
-    }, 120);
-    agentDataPrefetchTimersRef.current.set(agentId, timer);
-  }
-
-  useEffect(() => () => {
-    for (const timer of agentDataPrefetchTimersRef.current.values()) window.clearTimeout(timer);
-    agentDataPrefetchTimersRef.current.clear();
-  }, []);
-
   useEffect(() => {
     if (!openMenuId) return;
     const closeMenu = () => setOpenMenuId(null);
@@ -239,8 +194,6 @@ export function AgentsListShell() {
     return <main className="grid min-h-screen place-items-center bg-[#fafafa] text-[12.5px] font-medium text-[#666666]" role="status">Loading agents...</main>;
   }
 
-  const liveCount = agents.filter((a) => a.status === "Live").length;
-  const routedCount = agents.filter((a) => Boolean(a.phone)).length;
 
   return (
     <main className={`agents-home-palette dashboard-home-theme grid min-h-screen w-full min-w-0 overflow-x-clip bg-[#f7f9f8] dark:bg-[#09090b] text-[#171717] dark:text-white ${
@@ -369,13 +322,6 @@ export function AgentsListShell() {
                         className="flex min-w-0 flex-1 items-center gap-3 rounded outline-none"
                         href={`/dashboard/agents/${encodeURIComponent(agent._id)}`}
                         prefetch={false}
-                        onFocus={() => prefetchAgentRoute(agent._id)}
-                        onMouseEnter={() => scheduleAgentDataPrefetch(agent._id)}
-                        onMouseLeave={() => cancelAgentDataPrefetch(agent._id)}
-                        onPointerDown={() => {
-                          cancelAgentDataPrefetch(agent._id);
-                          prefetchAgentRoute(agent._id);
-                        }}
                       >
                         <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600 transition dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 group-hover:border-blue-300 dark:group-hover:border-blue-500">
                           <Icon icon="agent" />
