@@ -56,6 +56,7 @@ const EMPTY: AnalyticsOverview = {
   sentimentBreakdown: [],
   hourlyActivity: [],
   durationBreakdown: [],
+  activeAgentIds: [],
   agentPerformance: [],
   providerUsage: [],
 };
@@ -76,10 +77,10 @@ export function AnalyticsShell() {
     getSession,
     getServerSession,
   );
-  const [days, setDays] = useState(90);
+  const [days, setDays] = useState(30);
   const [data, setData] = useState<AnalyticsOverview>(EMPTY);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
-  const [activeAgentIds, setActiveAgentIds] = useState<string[]>([]);
+  const activeAgentIds = data.activeAgentIds ?? [];
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [showUserSidebar, setShowUserSidebar] = useState(
@@ -130,6 +131,7 @@ export function AnalyticsShell() {
         sentimentBreakdown: overview.sentimentBreakdown ?? [],
         hourlyActivity: overview.hourlyActivity ?? [],
         durationBreakdown: overview.durationBreakdown ?? [],
+        activeAgentIds: overview.activeAgentIds ?? [],
       };
       setData(detailedData);
       try {
@@ -156,23 +158,9 @@ export function AnalyticsShell() {
       return undefined;
     }
     void validateStoredSession();
-    void Promise.all([
-      voiceApi.agentSummaries(),
-      voiceApi.calls({ status: "active", limit: 100 }),
-    ])
-      .then(([agentResult, activeResult]) => {
-        setAgents(agentResult.agents);
-        setActiveAgentIds(
-          activeResult.calls.flatMap((call) => {
-            if (typeof call.agentId === "string") return [call.agentId];
-            return call.agentId?._id ? [call.agentId._id] : [];
-          }),
-        );
-      })
-      .catch(() => {
-        setAgents([]);
-        setActiveAgentIds([]);
-      });
+    void voiceApi.agentSummaries()
+      .then((result) => setAgents(result.agents))
+      .catch(() => setAgents([]));
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
   }, [load, router, session]);

@@ -906,6 +906,7 @@ export type AnalyticsOverview = {
   sentimentBreakdown: { label: string; value: number }[];
   hourlyActivity: { hour: number; calls: number; completed: number }[];
   durationBreakdown: { label: string; value: number }[];
+  activeAgentIds?: string[];
   agentPerformance: {
     agentId: string;
     name: string;
