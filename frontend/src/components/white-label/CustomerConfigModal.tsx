@@ -368,7 +368,7 @@ function CustomerConfigForm({
           externalCustomerId: externalCustomerId.trim(),
           brandId,
           planId,
-          availablePlanIds,
+          availablePlanIds: effectiveBillingMode === "manual" ? (planId ? [planId] : []) : availablePlanIds,
           billingMode,
           initialCredits: initialCredits === "" ? undefined : Number(initialCredits),
           ...snapshotPayload,
@@ -396,7 +396,7 @@ function CustomerConfigForm({
           lifecycleStatus,
           billingMode,
           planId: planId || undefined,
-          availablePlanIds,
+          availablePlanIds: effectiveBillingMode === "manual" ? (planId ? [planId] : []) : availablePlanIds,
           migrateWalletCurrency: currencyWillChange ? migrateCurrencyConfirmed : false,
           subscriptionStatus,
           currentPeriodEnd: currentPeriodEnd ? new Date(currentPeriodEnd).toISOString() : undefined,
@@ -588,7 +588,7 @@ function CustomerConfigForm({
             </div>
           )}
         </div>
-        {(() => {
+        {effectiveBillingMode !== "manual" ? (() => {
           const sameCurrencyPlans = publishedPlans.filter(
             (p) => String(p.price.currency || "INR").toUpperCase() === String(config.currency || "INR").toUpperCase(),
           );
@@ -650,7 +650,7 @@ function CustomerConfigForm({
               </div>
             </div>
           );
-        })()}
+        })() : null}
         {effectiveBillingMode === "retail" || effectiveBillingMode === "recharge" ? (
           <div className="grid gap-3 rounded-lg border border-[#b9ddd4] bg-[#f1f9f7] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
