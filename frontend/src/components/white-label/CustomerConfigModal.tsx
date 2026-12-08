@@ -237,6 +237,7 @@ function CustomerConfigForm({
   );
 
   const [localError, setLocalError] = useState("");
+  const [showAdvancedOverrides, setShowAdvancedOverrides] = useState(false);
   const [organizationName, setOrganizationName] = useState(initial.organizationName);
   const [ownerName, setOwnerName] = useState(initial.ownerName);
   const [ownerEmail, setOwnerEmail] = useState(initial.ownerEmail);
@@ -461,27 +462,30 @@ function CustomerConfigForm({
       ) : null}
 
       <section className="grid gap-4 rounded-xl border border-[#dce5e2] bg-[#f9fbfa] p-4">
-        <h2 className="text-sm font-bold text-[#1d342e]">1. Identity &amp; Workspace Status</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-[#1d342e]">1. Client Details</h2>
+          {mode === "add" && publishedBrands.length === 1 ? (
+            <span className="rounded-full bg-[#eff5f3] px-2.5 py-1 text-[11px] font-semibold text-[#40564f]">
+              Brand: {publishedBrands[0].branding.productName}
+            </span>
+          ) : null}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
           <label className={labelClass}>
             <span>Organization name</span>
-            <input autoFocus className={fieldClass} required value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} />
+            <input autoFocus className={fieldClass} placeholder="e.g. Acme Clinic" required value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} />
           </label>
           <label className={labelClass}>
             <span>Owner name</span>
-            <input className={fieldClass} disabled={mode === "edit"} required={mode === "add"} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+            <input className={fieldClass} disabled={mode === "edit"} placeholder="e.g. Rahul Sharma" required={mode === "add"} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
           </label>
           <label className={labelClass}>
             <span>Owner email</span>
-            <input className={fieldClass} disabled={mode === "edit"} required={mode === "add"} type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} />
-          </label>
-          <label className={labelClass}>
-            <span>External customer ID</span>
-            <input className={fieldClass} placeholder="Optional CRM ID" value={externalCustomerId} onChange={(e) => setExternalCustomerId(e.target.value)} />
+            <input className={fieldClass} disabled={mode === "edit"} placeholder="owner@company.com" required={mode === "add"} type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} />
           </label>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {mode === "add" ? (
+        {mode === "add" && publishedBrands.length > 1 ? (
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className={labelClass}>
               <span>Published brand</span>
               <select className={fieldClass} required value={brandId} onChange={(e) => setBrandId(e.target.value)}>
@@ -490,51 +494,72 @@ function CustomerConfigForm({
                 ))}
               </select>
             </label>
-          ) : (
-            <>
-              <label className={labelClass}>
-                <span>Workspace status</span>
-                <select className={fieldClass} disabled={customerRow?.lifecycleStatus === "archived"} value={lifecycleStatus} onChange={(e) => setLifecycleStatus(e.target.value as "active" | "suspended")}>
-                  <option value="active">Active</option>
-                  <option value="suspended">Suspended</option>
-                </select>
-              </label>
-              <label className={labelClass}>
-                <span>Subscription status</span>
-                <select className={fieldClass} value={subscriptionStatus} onChange={(e) => setSubscriptionStatus(e.target.value)}>
-                  <option value="active">Active</option>
-                  <option value="trialing">Trialing</option>
-                  <option value="past_due">Past due</option>
-                  <option value="paused">Paused</option>
-                  <option value="cancelled">Cancelled</option>
-                </select>
-              </label>
-              <label className={labelClass}>
-                <span>Current period ends</span>
-                <input className={fieldClass} type="datetime-local" value={currentPeriodEnd} onChange={(e) => setCurrentPeriodEnd(e.target.value)} />
-              </label>
-            </>
-          )}
-        </div>
+          </div>
+        ) : null}
+        {mode === "edit" ? (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className={labelClass}>
+              <span>Workspace status</span>
+              <select className={fieldClass} disabled={customerRow?.lifecycleStatus === "archived"} value={lifecycleStatus} onChange={(e) => setLifecycleStatus(e.target.value as "active" | "suspended")}>
+                <option value="active">Active</option>
+                <option value="suspended">Suspended</option>
+              </select>
+            </label>
+            <label className={labelClass}>
+              <span>Subscription status</span>
+              <select className={fieldClass} value={subscriptionStatus} onChange={(e) => setSubscriptionStatus(e.target.value)}>
+                <option value="active">Active</option>
+                <option value="trialing">Trialing</option>
+                <option value="past_due">Past due</option>
+                <option value="paused">Paused</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </label>
+            <label className={labelClass}>
+              <span>Current period ends</span>
+              <input className={fieldClass} type="datetime-local" value={currentPeriodEnd} onChange={(e) => setCurrentPeriodEnd(e.target.value)} />
+            </label>
+          </div>
+        ) : null}
       </section>
 
       <section className="grid gap-4 rounded-xl border border-[#dce5e2] bg-[#f9fbfa] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-[#1d342e]">2. Assign Billing Mode &amp; Plan</h2>
+          <h2 className="text-sm font-bold text-[#1d342e]">2. Plan, Billing &amp; Wallet</h2>
           <span className="rounded-full bg-[#e6f4f1] px-2.5 py-1 text-[11px] font-bold uppercase text-[#11695c]">
-            Client sees: {effectiveBillingMode === "manual" ? "Manual credits only (no Razorpay box)" : effectiveBillingMode === "recharge" ? "Plan + Partner Razorpay recharge packs" : "Full Razorpay checkout + recharge packs"}
+            {effectiveBillingMode === "manual" ? "Manual credits" : effectiveBillingMode === "recharge" ? "Razorpay recharge" : "Full Razorpay"}
           </span>
         </div>
+
+        <div className="grid gap-2">
+          <span className="text-xs font-semibold text-[#40564f]">How will this client pay?</span>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {([
+              { value: "manual", title: "Manual Credits", desc: "You add credits offline; no Razorpay box shown" },
+              { value: "recharge", title: "Razorpay Recharge", desc: "Client buys your Razorpay wallet packs" },
+              { value: "retail", title: "Full Razorpay", desc: "Automated plan invoices + Razorpay recharge" },
+            ] as const).map((option) => {
+              const selected = effectiveBillingMode === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setBillingMode(option.value)}
+                  className={`flex flex-col items-start rounded-xl border p-3 text-left transition ${
+                    selected
+                      ? "border-[#168a78] bg-[#eff8f5] ring-2 ring-[#168a78]/15"
+                      : "border-[#d8e2df] bg-white hover:border-[#b6cbc5]"
+                  }`}
+                >
+                  <span className={`text-xs font-bold ${selected ? "text-[#125d51]" : "text-[#29423b]"}`}>{option.title}</span>
+                  <span className="mt-1 text-[11px] leading-snug text-[#647771]">{option.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className={labelClass}>
-            <span>Billing assignment for this client</span>
-            <select className={fieldClass} value={billingMode} onChange={(e) => setBillingMode(e.target.value as CustomerBillingMode)}>
-              <option value="manual">Manual / Offline credits (Partner assigns plan &amp; credits manually)</option>
-              <option value="recharge">Plan + Client Razorpay Self-Serve Recharge (Uses your Razorpay &amp; packs)</option>
-              <option value="retail">Full Razorpay Retail Checkout (Invoices + Razorpay recharge)</option>
-              <option value="inherit">Auto / Inherit account default (currently {fallbackMode})</option>
-            </select>
-          </label>
           <label className={labelClass}>
             <span>Assigned plan</span>
             <select className={fieldClass} required={mode === "add"} value={planId} onChange={(e) => handlePlanSelection(e.target.value)}>
@@ -545,6 +570,27 @@ function CustomerConfigForm({
               ))}
             </select>
           </label>
+          {mode === "add" ? (
+            <label className={labelClass}>
+              <span>Starting wallet credits ({config.currency})</span>
+              <input className={fieldClass} min="0" placeholder={config.includedCredits} step="0.01" type="number" value={initialCredits} onChange={(e) => setInitialCredits(e.target.value)} />
+            </label>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <label className={labelClass}>
+                <span>Wallet ({money(Number(customerDetails?.wallet.balanceCredits ?? customerRow?.wallet?.balanceCredits ?? 0) * 100, currentWalletCurrency)})</span>
+                <select className={fieldClass} value={walletMode} onChange={(e) => setWalletMode(e.target.value as "none" | "set" | "add")}>
+                  <option value="none">No change</option>
+                  <option value="add">Add credits</option>
+                  <option value="set">Set balance</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Amount ({currencyWillChange ? nextPlanCurrency : currentWalletCurrency})</span>
+                <input className={fieldClass} disabled={walletMode === "none"} min={walletMode === "set" ? "0" : "0.01"} placeholder="e.g. 2000" step="0.01" type="number" value={walletAmount} onChange={(e) => setWalletAmount(e.target.value)} />
+              </label>
+            </div>
+          )}
         </div>
         {(() => {
           const sameCurrencyPlans = publishedPlans.filter(
@@ -675,176 +721,15 @@ function CustomerConfigForm({
       </section>
 
       <section className="grid gap-4 rounded-xl border border-[#dce5e2] bg-[#f9fbfa] p-4">
-        <h2 className="text-sm font-bold text-[#1d342e]">
-          3. {mode === "add" ? "Starting Wallet Credits & Pricing" : "Wallet Credits, Usage Pricing & Allowances"}
-        </h2>
-        {mode === "add" ? (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className={labelClass}>
-              <span>Starting wallet credits ({config.currency})</span>
-              <input className={fieldClass} min="0" placeholder={config.includedCredits} step="0.01" type="number" value={initialCredits} onChange={(e) => setInitialCredits(e.target.value)} />
-            </label>
-            <label className={labelClass}>
-              <span>Plan included credits ({config.currency})</span>
-              <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.includedCredits} onChange={(e) => setConfig((c) => ({ ...c, includedCredits: e.target.value }))} />
-            </label>
-            <label className={labelClass}>
-              <span>Included minutes</span>
-              <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" type="number" value={config.includedMinutes} onChange={(e) => setConfig((c) => ({ ...c, includedMinutes: e.target.value }))} />
-            </label>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-[#1d342e]">3. Allowed AI Models</h2>
+            <p className="mt-0.5 text-xs text-[#647771]">Restrict which STT, LLM/Realtime, and TTS models this client can use.</p>
           </div>
-        ) : (
-          <div className="grid gap-4 rounded-lg border border-[#e3ebe9] bg-white p-3.5 sm:grid-cols-4 sm:items-end">
-            <div>
-              <span className="block text-[11px] text-[#71817d]">Current wallet</span>
-              <strong className="mt-0.5 block text-base text-[#1d342e]">
-                {money(Number(customerDetails?.wallet.balanceCredits ?? customerRow?.wallet?.balanceCredits ?? 0) * 100, currentWalletCurrency)}
-              </strong>
-            </div>
-            <label className={labelClass}>
-              <span>Wallet action</span>
-              <select className={fieldClass} value={walletMode} onChange={(e) => setWalletMode(e.target.value as "none" | "set" | "add")}>
-                <option value="none">No wallet adjustment</option>
-                <option value="set">Set exact wallet balance</option>
-                <option value="add">Add credits to wallet</option>
-              </select>
-            </label>
-            <label className={labelClass}>
-              <span>Credit amount ({currencyWillChange ? nextPlanCurrency : currentWalletCurrency})</span>
-              <input className={fieldClass} disabled={walletMode === "none"} min={walletMode === "set" ? "0" : "0.01"} placeholder="e.g. 2000" step="0.01" type="number" value={walletAmount} onChange={(e) => setWalletAmount(e.target.value)} />
-              {currencyWillChange && walletMode !== "none" ? (
-                <span className="text-[10px] font-medium text-amber-800">Applied in {nextPlanCurrency} after currency conversion</span>
-              ) : null}
-            </label>
-            <label className={labelClass}>
-              <span>Plan included credits ({config.currency})</span>
-              <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.includedCredits} onChange={(e) => setConfig((c) => ({ ...c, includedCredits: e.target.value }))} />
-            </label>
-          </div>
-        )}
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className={labelClass}>
-            <span>Plan currency</span>
-            <select className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} value={config.currency} onChange={(e) => setConfig((c) => ({ ...c, currency: e.target.value as "INR" | "USD" }))}>
-              <option value="INR">INR</option>
-              <option value="USD">USD</option>
-            </select>
-          </label>
-          <label className={labelClass}>
-            <span>Billing cycle</span>
-            <select
-              className={fieldClass}
-              disabled={!overview.account.entitlements.customCustomerPricing}
-              value={config.billingType === "permanent" ? "permanent" : config.interval}
-              onChange={(e) => {
-                const val = e.target.value;
-                setConfig((c) => val === "permanent" ? { ...c, billingType: "permanent" } : { ...c, billingType: "subscription", interval: val as "month" | "year" });
-              }}
-            >
-              <option value="month">Monthly</option>
-              <option value="year">Yearly</option>
-              <option value="permanent">One-time / Permanent</option>
-            </select>
-          </label>
-          <label className={labelClass}>
-            <span>{config.billingType === "permanent" ? "One-time price" : config.interval === "year" ? "Yearly price" : "Monthly price"} ({config.currency})</span>
-            <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.billingType === "permanent" ? config.setupFee : config.recurringPrice} onChange={(e) => setConfig((c) => c.billingType === "permanent" ? { ...c, setupFee: e.target.value } : { ...c, recurringPrice: e.target.value })} />
-          </label>
-          <label className={labelClass}>
-            <span>Included minutes</span>
-            <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" type="number" value={config.includedMinutes} onChange={(e) => setConfig((c) => ({ ...c, includedMinutes: e.target.value }))} />
-          </label>
-          <label className={labelClass}>
-            <span>Usage charging</span>
-            <select className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} value={config.usageMode} onChange={(e) => setConfig((c) => ({ ...c, usageMode: e.target.value as "cost_markup" | "fixed_per_minute" | "included_only" }))}>
-              <option value="cost_markup">Provider cost + markup</option>
-              <option value="fixed_per_minute">Fixed per minute</option>
-              <option value="included_only">Included minutes only</option>
-            </select>
-          </label>
-          <label className={labelClass}>
-            <span>{config.usageMode === "fixed_per_minute" ? `Price per minute (${config.currency})` : "Usage markup %"}</span>
-            <input
-              className={fieldClass}
-              disabled={!overview.account.entitlements.customCustomerPricing || config.usageMode === "included_only"}
-              min="0"
-              step="0.01"
-              type="number"
-              value={config.usageMode === "fixed_per_minute" ? config.perMinutePrice : config.markupPercent}
-              onChange={(e) => setConfig((c) => c.usageMode === "fixed_per_minute" ? { ...c, perMinutePrice: e.target.value } : { ...c, markupPercent: e.target.value })}
-            />
-          </label>
-          <label className={labelClass}>
-            <span>Min charge per call ({config.currency})</span>
-            <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.minimumCall} onChange={(e) => setConfig((c) => ({ ...c, minimumCall: e.target.value }))} />
-          </label>
-          <label className="flex items-center gap-2 self-end rounded-lg border border-[#d8e2df] bg-white px-3 py-2.5 text-xs font-semibold text-[#344b45]">
-            <input checked={config.overageEnabled} className="size-4 accent-[#168a78]" disabled={!overview.account.entitlements.customCustomerPricing} onChange={(e) => setConfig((c) => ({ ...c, overageEnabled: e.target.checked }))} type="checkbox" />
-            <span>Allow wallet overage after included minutes</span>
-          </label>
+          <span className="rounded-full bg-[#eff5f3] px-2.5 py-1 text-[11px] font-semibold text-[#40564f]">
+            {config.modelAccess.stt.length} STT · {config.modelAccess.llm.length} LLM · {config.modelAccess.tts.length} TTS
+          </span>
         </div>
-      </section>
-
-      <section className="grid gap-4 rounded-xl border border-[#dce5e2] bg-[#f9fbfa] p-4">
-        <h2 className="text-sm font-bold text-[#1d342e]">4. Quotas, Features &amp; Allowed AI Models</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className={labelClass}>
-            <span>Agent limit (max {overview.account.limits.agentsPerCustomer})</span>
-            <input className={fieldClass} max={overview.account.limits.agentsPerCustomer} min="0" type="number" value={config.agents} onChange={(e) => setConfig((c) => ({ ...c, agents: e.target.value }))} />
-          </label>
-          <label className={labelClass}>
-            <span>Member limit (max {overview.account.limits.membersPerCustomer})</span>
-            <input className={fieldClass} max={overview.account.limits.membersPerCustomer} min="1" type="number" value={config.members} onChange={(e) => setConfig((c) => ({ ...c, members: e.target.value }))} />
-          </label>
-          <label className={labelClass}>
-            <span>Phone numbers (max {overview.account.limits.phoneNumbersPerCustomer})</span>
-            <input className={fieldClass} max={overview.account.limits.phoneNumbersPerCustomer} min="0" type="number" value={config.phoneNumbers} onChange={(e) => setConfig((c) => ({ ...c, phoneNumbers: e.target.value }))} />
-          </label>
-          <label className={labelClass}>
-            <span>Concurrent calls (max {overview.account.limits.concurrentCallsPerCustomer})</span>
-            <input className={fieldClass} max={overview.account.limits.concurrentCallsPerCustomer} min="0" type="number" value={config.concurrentCalls} onChange={(e) => setConfig((c) => ({ ...c, concurrentCalls: e.target.value }))} />
-          </label>
-          <label className={labelClass}>
-            <span>Monthly minutes ({overview.account.limits.monthlyMinutesPerCustomer > 0 ? `max ${overview.account.limits.monthlyMinutesPerCustomer}, ` : ""}0 = unlimited)</span>
-            <input className={fieldClass} max={overview.account.limits.monthlyMinutesPerCustomer > 0 ? overview.account.limits.monthlyMinutesPerCustomer : undefined} min="0" type="number" value={config.monthlyMinutes} onChange={(e) => setConfig((c) => ({ ...c, monthlyMinutes: e.target.value }))} />
-          </label>
-          <label className={labelClass}>
-            <span>Knowledge sources</span>
-            <input className={fieldClass} min="0" type="number" value={config.knowledgeSources} onChange={(e) => setConfig((c) => ({ ...c, knowledgeSources: e.target.value }))} />
-          </label>
-          <label className={labelClass}>
-            <span>API keys</span>
-            <input className={fieldClass} min="0" type="number" value={config.apiKeys} onChange={(e) => setConfig((c) => ({ ...c, apiKeys: e.target.value }))} />
-          </label>
-        </div>
-
-        <fieldset className="rounded-lg border border-[#e3ebe9] bg-white p-3.5">
-          <legend className="px-1 text-xs font-bold text-[#1d342e]">Workspace features (immediately enforced for client)</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
-            {featureItems.map(([key, label]) => {
-              const blocked = (key === "developerApi" && !overview.account.entitlements.developerApi)
-                || (key === "advancedAnalytics" && !overview.account.entitlements.advancedAnalytics);
-              const checked = Boolean(config.features[key]) && !blocked;
-              return (
-                <label
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${blocked ? "cursor-not-allowed border-[#e6ecea] bg-[#f1f4f3] text-[#8b9894]" : checked ? "cursor-pointer border-[#b9ddd4] bg-[#eff8f5] text-[#215e51]" : "cursor-pointer border-[#e0e7e5] bg-white text-[#647771]"}`}
-                  key={key}
-                >
-                  <input
-                    checked={checked}
-                    className="size-4 accent-[#168a78]"
-                    disabled={submitting || blocked}
-                    onChange={(e) => setConfig((c) => ({ ...c, features: { ...c.features, [key]: e.target.checked } }))}
-                    type="checkbox"
-                  />
-                  <span>{label}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-
         <ModelAccessPicker
           catalog={overview.modelAccessCatalog}
           disabled={submitting}
@@ -852,6 +737,157 @@ function CustomerConfigForm({
           value={config.modelAccess}
         />
       </section>
+
+      <div className="rounded-xl border border-[#dce5e2] bg-[#f9fbfa]">
+        <button
+          type="button"
+          onClick={() => setShowAdvancedOverrides((prev) => !prev)}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
+        >
+          <div>
+            <span className="block text-sm font-bold text-[#1d342e]">
+              Advanced Plan Overrides <span className="font-normal text-[#71817d]">(Optional)</span>
+            </span>
+            <span className="block text-xs text-[#647771]">
+              Defaults are inherited from the assigned plan ({config.agents} agents · {config.concurrentCalls} concurrent calls · {config.includedMinutes} included min). Click to customize limits, features, or pricing.
+            </span>
+          </div>
+          <span className="shrink-0 rounded-lg border border-[#d8e2df] bg-white px-3 py-1.5 text-xs font-semibold text-[#344b45]">
+            {showAdvancedOverrides ? "Hide" : "Customize"}
+          </span>
+        </button>
+
+        {showAdvancedOverrides ? (
+          <div className="grid gap-4 border-t border-[#e3ebe9] p-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <label className={labelClass}>
+                <span>External customer ID</span>
+                <input className={fieldClass} placeholder="Optional CRM ID" value={externalCustomerId} onChange={(e) => setExternalCustomerId(e.target.value)} />
+              </label>
+              <label className={labelClass}>
+                <span>Plan currency</span>
+                <select className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} value={config.currency} onChange={(e) => setConfig((c) => ({ ...c, currency: e.target.value as "INR" | "USD" }))}>
+                  <option value="INR">INR</option>
+                  <option value="USD">USD</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Billing cycle</span>
+                <select
+                  className={fieldClass}
+                  disabled={!overview.account.entitlements.customCustomerPricing}
+                  value={config.billingType === "permanent" ? "permanent" : config.interval}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setConfig((c) => val === "permanent" ? { ...c, billingType: "permanent" } : { ...c, billingType: "subscription", interval: val as "month" | "year" });
+                  }}
+                >
+                  <option value="month">Monthly</option>
+                  <option value="year">Yearly</option>
+                  <option value="permanent">One-time / Permanent</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>{config.billingType === "permanent" ? "One-time price" : config.interval === "year" ? "Yearly price" : "Monthly price"} ({config.currency})</span>
+                <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.billingType === "permanent" ? config.setupFee : config.recurringPrice} onChange={(e) => setConfig((c) => c.billingType === "permanent" ? { ...c, setupFee: e.target.value } : { ...c, recurringPrice: e.target.value })} />
+              </label>
+              <label className={labelClass}>
+                <span>Plan included credits ({config.currency})</span>
+                <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.includedCredits} onChange={(e) => setConfig((c) => ({ ...c, includedCredits: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>Included minutes</span>
+                <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" type="number" value={config.includedMinutes} onChange={(e) => setConfig((c) => ({ ...c, includedMinutes: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>Usage charging</span>
+                <select className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} value={config.usageMode} onChange={(e) => setConfig((c) => ({ ...c, usageMode: e.target.value as "cost_markup" | "fixed_per_minute" | "included_only" }))}>
+                  <option value="cost_markup">Provider cost + markup</option>
+                  <option value="fixed_per_minute">Fixed per minute</option>
+                  <option value="included_only">Included minutes only</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>{config.usageMode === "fixed_per_minute" ? `Price per minute (${config.currency})` : "Usage markup %"}</span>
+                <input
+                  className={fieldClass}
+                  disabled={!overview.account.entitlements.customCustomerPricing || config.usageMode === "included_only"}
+                  min="0"
+                  step="0.01"
+                  type="number"
+                  value={config.usageMode === "fixed_per_minute" ? config.perMinutePrice : config.markupPercent}
+                  onChange={(e) => setConfig((c) => c.usageMode === "fixed_per_minute" ? { ...c, perMinutePrice: e.target.value } : { ...c, markupPercent: e.target.value })}
+                />
+              </label>
+              <label className={labelClass}>
+                <span>Min charge per call ({config.currency})</span>
+                <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.minimumCall} onChange={(e) => setConfig((c) => ({ ...c, minimumCall: e.target.value }))} />
+              </label>
+              <label className="flex items-center gap-2 self-end rounded-lg border border-[#d8e2df] bg-white px-3 py-2.5 text-xs font-semibold text-[#344b45]">
+                <input checked={config.overageEnabled} className="size-4 accent-[#168a78]" disabled={!overview.account.entitlements.customCustomerPricing} onChange={(e) => setConfig((c) => ({ ...c, overageEnabled: e.target.checked }))} type="checkbox" />
+                <span>Allow wallet overage after included minutes</span>
+              </label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <label className={labelClass}>
+                <span>Agent limit (max {overview.account.limits.agentsPerCustomer})</span>
+                <input className={fieldClass} max={overview.account.limits.agentsPerCustomer} min="0" type="number" value={config.agents} onChange={(e) => setConfig((c) => ({ ...c, agents: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>Member limit (max {overview.account.limits.membersPerCustomer})</span>
+                <input className={fieldClass} max={overview.account.limits.membersPerCustomer} min="1" type="number" value={config.members} onChange={(e) => setConfig((c) => ({ ...c, members: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>Phone numbers (max {overview.account.limits.phoneNumbersPerCustomer})</span>
+                <input className={fieldClass} max={overview.account.limits.phoneNumbersPerCustomer} min="0" type="number" value={config.phoneNumbers} onChange={(e) => setConfig((c) => ({ ...c, phoneNumbers: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>Concurrent calls (max {overview.account.limits.concurrentCallsPerCustomer})</span>
+                <input className={fieldClass} max={overview.account.limits.concurrentCallsPerCustomer} min="0" type="number" value={config.concurrentCalls} onChange={(e) => setConfig((c) => ({ ...c, concurrentCalls: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>Monthly minutes ({overview.account.limits.monthlyMinutesPerCustomer > 0 ? `max ${overview.account.limits.monthlyMinutesPerCustomer}, ` : ""}0 = unlimited)</span>
+                <input className={fieldClass} max={overview.account.limits.monthlyMinutesPerCustomer > 0 ? overview.account.limits.monthlyMinutesPerCustomer : undefined} min="0" type="number" value={config.monthlyMinutes} onChange={(e) => setConfig((c) => ({ ...c, monthlyMinutes: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>Knowledge sources</span>
+                <input className={fieldClass} min="0" type="number" value={config.knowledgeSources} onChange={(e) => setConfig((c) => ({ ...c, knowledgeSources: e.target.value }))} />
+              </label>
+              <label className={labelClass}>
+                <span>API keys</span>
+                <input className={fieldClass} min="0" type="number" value={config.apiKeys} onChange={(e) => setConfig((c) => ({ ...c, apiKeys: e.target.value }))} />
+              </label>
+            </div>
+
+            <fieldset className="rounded-lg border border-[#e3ebe9] bg-white p-3.5">
+              <legend className="px-1 text-xs font-bold text-[#1d342e]">Workspace features (immediately enforced for client)</legend>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                {featureItems.map(([key, label]) => {
+                  const blocked = (key === "developerApi" && !overview.account.entitlements.developerApi)
+                    || (key === "advancedAnalytics" && !overview.account.entitlements.advancedAnalytics);
+                  const checked = Boolean(config.features[key]) && !blocked;
+                  return (
+                    <label
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${blocked ? "cursor-not-allowed border-[#e6ecea] bg-[#f1f4f3] text-[#8b9894]" : checked ? "cursor-pointer border-[#b9ddd4] bg-[#eff8f5] text-[#215e51]" : "cursor-pointer border-[#e0e7e5] bg-white text-[#647771]"}`}
+                      key={key}
+                    >
+                      <input
+                        checked={checked}
+                        className="size-4 accent-[#168a78]"
+                        disabled={submitting || blocked}
+                        onChange={(e) => setConfig((c) => ({ ...c, features: { ...c.features, [key]: e.target.checked } }))}
+                        type="checkbox"
+                      />
+                      <span>{label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          </div>
+        ) : null}
+      </div>
 
       {mode === "edit" ? (
         <label className={labelClass}>
