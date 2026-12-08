@@ -126,6 +126,16 @@ function withRequestTimeout(signal?: AbortSignal | null, timeoutMs = 15_000) {
     : undefined;
 }
 
+class AuthRequestError extends Error {
+  status?: number;
+
+  constructor(message: string, status?: number) {
+    super(message);
+    this.name = "AuthRequestError";
+    this.status = status;
+  }
+}
+
 async function requestAuth(path: string, init: RequestInit) {
   let response: Response;
   try {
@@ -147,7 +157,7 @@ async function requestAuth(path: string, init: RequestInit) {
     | null;
 
   if (!response.ok) {
-    throw new Error(data?.message ?? "Authentication failed.");
+    throw new AuthRequestError(data?.message ?? "Authentication failed.", response.status);
   }
 
   if (!data?.user) {
@@ -278,13 +288,20 @@ async function validateSessionWithServer(session: AuthSession) {
   }
 
   if (!response.ok) {
+    if (response.status !== 401 && response.status !== 403) {
+      // Preserve local session on transient 429/5xx responses rather than signing out.
+      return session;
+    }
     try {
       const refreshed = await requestAuth("/api/auth/refresh", { method: "POST" });
       saveSession(refreshed);
       return refreshed;
-    } catch {
-      clearSession();
-      return null;
+    } catch (error) {
+      if (error instanceof AuthRequestError && (error.status === 401 || error.status === 403)) {
+        clearSession();
+        return null;
+      }
+      return session;
     }
   }
 
@@ -476,6 +493,11 @@ export const accountApi = {
   verifyEmail: (token: string) =>
     accountRequest<Record<string, never>>("/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
   resendVerification: () => accountRequest<{ sent: boolean; verificationUrl?: string }>("/resend-verification", { method: "POST" }),
+  resendVerificationByEmail: (email: string) =>
+    accountRequest<{ sent: boolean; verificationUrl?: string }>("/resend-verification-email", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
   refresh: refreshStoredSession,
   changePassword: (currentPassword: string, password: string) =>
     accountRequest<Record<string, never>>("/change-password", { method: "POST", body: JSON.stringify({ currentPassword, password }) }),

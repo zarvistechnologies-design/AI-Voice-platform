@@ -45,6 +45,8 @@ export function LoginForm() {
   const [rememberMe, setRememberMe] = useState(true);
   const [twoFactorCode, setTwoFactorCode] = useState("");
   const [needsTwoFactor, setNeedsTwoFactor] = useState(false);
+  const [needsEmailVerification, setNeedsEmailVerification] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
   const [error, setError] = useState("");
   const [recoveryNotice, setRecoveryNotice] = useState("");
   const [developmentResetUrl, setDevelopmentResetUrl] = useState("");
@@ -68,6 +70,7 @@ export function LoginForm() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setNeedsEmailVerification(false);
     setRecoveryNotice("");
     setDevelopmentResetUrl("");
 
@@ -84,7 +87,7 @@ export function LoginForm() {
       return;
     }
 
-    if (mode !== "forgot" && password.trim().length < 8) {
+    if (mode !== "forgot" && password.length < 8) {
       setError("Password must be at least 8 characters.");
       return;
     }
@@ -111,7 +114,7 @@ export function LoginForm() {
       if (mode === "register") {
         await registerWithPassword(normalizedName, normalizedEmail, password, business, referralCode, acceptedTerms);
       } else {
-        await loginWithPassword(normalizedEmail, password, twoFactorCode);
+        await loginWithPassword(normalizedEmail, password, twoFactorCode.replace(/\s+/g, ""));
       }
 
       const session = await validateStoredSession();
@@ -128,13 +131,35 @@ export function LoginForm() {
       }
       router.push(session.organization?.businessDetailsRequired ? `/signup/business?next=${encodeURIComponent(nextPath)}` : nextPath);
     } catch (authError) {
-      setError(
-        authError instanceof Error
-          ? authError.message
-          : "Could not authenticate. Try again.",
-      );
-      if (authError instanceof Error && authError.message.includes("Two-factor code required")) setNeedsTwoFactor(true);
+      const message = authError instanceof Error
+        ? authError.message
+        : "Could not authenticate. Try again.";
+      setError(message);
+      if (message.includes("Two-factor code required")) setNeedsTwoFactor(true);
+      if (message.includes("Verify your email")) setNeedsEmailVerification(true);
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleResendVerification() {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!emailPattern.test(normalizedEmail)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    setResendingVerification(true);
+    setRecoveryNotice("");
+    setDevelopmentResetUrl("");
+    try {
+      const result = await accountApi.resendVerificationByEmail(normalizedEmail);
+      setError("");
+      setNeedsEmailVerification(false);
+      setRecoveryNotice("If an unverified account exists for this email, a verification link has been sent.");
+      setDevelopmentResetUrl(result.verificationUrl ?? "");
+    } catch (resendError) {
+      setError(resendError instanceof Error ? resendError.message : "Could not resend verification email.");
+    } finally {
+      setResendingVerification(false);
     }
   }
 
@@ -259,15 +284,25 @@ export function LoginForm() {
       ) : null}
 
       {error ? (
-        <p className="m-0 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-700">
-          {error}
-        </p>
+        <div className="grid gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-xs font-semibold text-rose-700">
+          <p className="m-0">{error}</p>
+          {mode === "login" && needsEmailVerification ? (
+            <button
+              className="w-fit border-0 bg-transparent p-0 text-left font-bold text-rose-900 underline underline-offset-2 hover:text-black disabled:opacity-60"
+              disabled={resendingVerification}
+              onClick={() => void handleResendVerification()}
+              type="button"
+            >
+              {resendingVerification ? "Sending verification email..." : "Resend verification email"}
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {recoveryNotice ? (
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-5 text-slate-800">
           <p className="m-0">{recoveryNotice}</p>
-          {developmentResetUrl ? <a className="mt-2 block break-all font-bold text-[#0f172a] underline underline-offset-2 hover:text-black" href={developmentResetUrl}>Open development reset link</a> : null}
+          {developmentResetUrl ? <a className="mt-2 block break-all font-bold text-[#0f172a] underline underline-offset-2 hover:text-black" href={developmentResetUrl}>Open development link</a> : null}
         </div>
       ) : null}
 
@@ -281,6 +316,7 @@ export function LoginForm() {
             className="border-0 bg-transparent p-0 font-semibold text-slate-600 transition hover:text-slate-900"
             onClick={() => {
               setError("");
+              setNeedsEmailVerification(false);
               setRecoveryNotice("");
               setMode("forgot");
             }}
@@ -319,6 +355,7 @@ export function LoginForm() {
           disabled={isSubmitting}
           onClick={() => {
             setError("");
+            setNeedsEmailVerification(false);
             setRecoveryNotice("");
             setDevelopmentResetUrl("");
             setMode((current) => (current === "login" ? "register" : "login"));
