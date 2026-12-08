@@ -6,9 +6,11 @@ import { getAuthHeaders, getSession } from "@/lib/auth";
 export type PlanId = "free" | "starter" | "growth" | "enterprise";
 
 export type BillingPlan = {
+  planId?: string;
   id: string;
   name: string;
   version?: number;
+  isCurrent?: boolean;
   monthlyPrice: number | null;
   priceAmount?: number;
   setupFeeMinor?: number;
@@ -277,6 +279,22 @@ export const billingApi = {
   },
   verifyWhiteLabelCheckout: async (result: { razorpay_order_id?: string; razorpay_payment_id: string; razorpay_signature: string }) => {
     const verified = await request<{ success: boolean; invoice: BillingSummary["currentInvoice"] }>("/white-label/verify", {
+      method: "POST",
+      body: JSON.stringify(result),
+    });
+    invalidateApiCache("billing");
+    return verified;
+  },
+  whiteLabelPlanCheckout: async (planId: string) => {
+    const checkout = await request<(RazorpayCheckoutPayload & { settled: false }) | { settled: true; planName: string }>("/white-label/plan-checkout", {
+      method: "POST",
+      body: JSON.stringify({ planId }),
+    });
+    if (checkout.settled) invalidateApiCache("billing");
+    return checkout;
+  },
+  verifyWhiteLabelPlanCheckout: async (result: { razorpay_order_id?: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+    const verified = await request<{ success: boolean; planId: string; planName: string }>("/white-label/plan-checkout/verify", {
       method: "POST",
       body: JSON.stringify(result),
     });

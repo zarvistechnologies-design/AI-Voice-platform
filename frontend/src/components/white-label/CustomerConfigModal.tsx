@@ -123,6 +123,7 @@ function buildInitialFormState(
       externalCustomerId: "",
       brandId: firstBrand ? documentId(firstBrand) : "",
       planId: firstPlan ? documentId(firstPlan) : "",
+      availablePlanIds: firstPlan ? [documentId(firstPlan)] : [],
       billingMode: "inherit" as CustomerBillingMode,
       lifecycleStatus: "active" as "active" | "suspended",
       subscriptionStatus: "active",
@@ -141,6 +142,9 @@ function buildInitialFormState(
       externalCustomerId: customerDetails.customer.externalCustomerId ?? customerRow?.externalCustomerId ?? "",
       brandId: customerDetails.customer.brandId ?? "",
       planId: s.planId ?? customerRow?.subscription?.planId ?? "",
+      availablePlanIds: Array.isArray(s.availablePlanIds) && s.availablePlanIds.length > 0
+        ? s.availablePlanIds.slice(0, 4)
+        : (s.planId ? [s.planId] : []),
       billingMode: (s.billingMode ?? customerRow?.subscription?.billingMode ?? "inherit") as CustomerBillingMode,
       lifecycleStatus: (customerDetails.customer.lifecycleStatus === "suspended" ? "suspended" : "active") as "active" | "suspended",
       subscriptionStatus: s.status || "active",
@@ -192,6 +196,7 @@ function buildInitialFormState(
     externalCustomerId: customerRow?.externalCustomerId ?? "",
     brandId: "",
     planId: customerRow?.subscription?.planId ?? "",
+    availablePlanIds: customerRow?.subscription?.planId ? [customerRow.subscription.planId] : [],
     billingMode: (customerRow?.subscription?.billingMode ?? "inherit") as CustomerBillingMode,
     lifecycleStatus: (customerRow?.lifecycleStatus === "suspended" ? "suspended" : "active") as "active" | "suspended",
     subscriptionStatus: customerRow?.subscription?.status ?? "active",
@@ -238,6 +243,7 @@ function CustomerConfigForm({
   const [externalCustomerId, setExternalCustomerId] = useState(initial.externalCustomerId);
   const [brandId, setBrandId] = useState(initial.brandId);
   const [planId, setPlanId] = useState(initial.planId);
+  const [availablePlanIds, setAvailablePlanIds] = useState<string[]>(initial.availablePlanIds);
   const [billingMode, setBillingMode] = useState<CustomerBillingMode>(initial.billingMode);
   const [lifecycleStatus, setLifecycleStatus] = useState<"active" | "suspended">(initial.lifecycleStatus);
   const [subscriptionStatus, setSubscriptionStatus] = useState<string>(initial.subscriptionStatus);
@@ -253,6 +259,15 @@ function CustomerConfigForm({
     setPlanId(nextPlanId);
     const chosen = publishedPlans.find((item) => documentId(item) === nextPlanId);
     if (!chosen) return;
+    const chosenCurrency = String(chosen.price.currency || "INR").toUpperCase();
+    setAvailablePlanIds((current) => {
+      const sameCurrency = current.filter((id) => {
+        if (id === nextPlanId) return false;
+        const p = publishedPlans.find((item) => documentId(item) === id);
+        return p && String(p.price.currency || "INR").toUpperCase() === chosenCurrency;
+      });
+      return [nextPlanId, ...sameCurrency].slice(0, 4);
+    });
     setConfig(snapshotFormFromPlan(chosen, overview));
     if (mode === "add") {
       setInitialCredits(String(chosen.allowances.includedCredits));
@@ -352,6 +367,7 @@ function CustomerConfigForm({
           externalCustomerId: externalCustomerId.trim(),
           brandId,
           planId,
+          availablePlanIds,
           billingMode,
           initialCredits: initialCredits === "" ? undefined : Number(initialCredits),
           ...snapshotPayload,
@@ -379,6 +395,7 @@ function CustomerConfigForm({
           lifecycleStatus,
           billingMode,
           planId: planId || undefined,
+          availablePlanIds,
           migrateWalletCurrency: currencyWillChange ? migrateCurrencyConfirmed : false,
           subscriptionStatus,
           currentPeriodEnd: currentPeriodEnd ? new Date(currentPeriodEnd).toISOString() : undefined,
@@ -529,6 +546,117 @@ function CustomerConfigForm({
             </select>
           </label>
         </div>
+        {(() => {
+          const sameCurrencyPlans = publishedPlans.filter(
+            (p) => String(p.price.currency || "INR").toUpperCase() === String(config.currency || "INR").toUpperCase(),
+          );
+          if (sameCurrencyPlans.length <= 1) return null;
+          const selectedSet = new Set(availablePlanIds.length ? availablePlanIds : (planId ? [planId] : []));
+          return (
+            <div className="grid gap-2 rounded-lg border border-[#dce5e2] bg-white p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#1d342e]">
+                  Plans visible to this client (max 4 · {selectedSet.size}/4 selected)
+                </span>
+                <span className="text-[11px] text-[#71817d]">
+                  Client can view &amp; switch to any selected {config.currency} plan via Razorpay
+                </span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {sameCurrencyPlans.map((p) => {
+                  const pid = documentId(p);
+                  const isPrimary = pid === planId;
+                  const checked = isPrimary || selectedSet.has(pid);
+                  const limitReached = !checked && selectedSet.size >= 4;
+                  const priceMinor = p.price.billingType === "permanent" ? p.price.setupFeeMinor : p.price.recurringAmountMinor;
+                  return (
+                    <label
+                      key={pid}
+                      className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                        checked
+                          ? "border-[#b9ddd4] bg-[#eff8f5] text-[#155a4e]"
+                          : limitReached
+                            ? "cursor-not-allowed border-[#e6ecea] bg-[#f4f7f6] text-[#9aa8a4]"
+                            : "cursor-pointer border-[#e0e7e5] bg-white text-[#40564f]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[#168a78]"
+                          checked={checked}
+                          disabled={isPrimary || limitReached}
+                          onChange={(event) => {
+                            setAvailablePlanIds((current) => {
+                              const base = current.filter((id) => id !== pid && id !== planId);
+                              if (event.target.checked) {
+                                return [planId, ...base, pid].filter(Boolean).slice(0, 4);
+                              }
+                              return [planId, ...base].filter(Boolean).slice(0, 4);
+                            });
+                          }}
+                        />
+                        <span className="truncate font-semibold">{p.name}</span>
+                      </span>
+                      <span className="shrink-0 text-[11px] font-medium">
+                        {isPrimary ? "Active · " : ""}
+                        {money(priceMinor, p.price.currency)}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+        {effectiveBillingMode === "retail" || effectiveBillingMode === "recharge" ? (
+          <div className="grid gap-3 rounded-lg border border-[#b9ddd4] bg-[#f1f9f7] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-xs font-bold text-[#155a4e]">
+                {effectiveBillingMode === "retail" ? "Full Razorpay Retail Markup" : "Razorpay Recharge Usage Markup"}
+              </strong>
+              <span className="text-[11px] font-medium text-[#2c6b60]">
+                {config.usageMode === "fixed_per_minute"
+                  ? `Client billed ${config.currency} ${config.perMinutePrice || "0"}/min from wallet`
+                  : config.usageMode === "included_only"
+                    ? "Included minutes only (no per-call overage)"
+                    : `Client billed provider cost + ${config.markupPercent || "0"}% markup`}
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className={labelClass}>
+                <span>How calls deduct from Razorpay wallet</span>
+                <select
+                  className={fieldClass}
+                  disabled={!overview.account.entitlements.customCustomerPricing}
+                  value={config.usageMode}
+                  onChange={(e) => setConfig((c) => ({ ...c, usageMode: e.target.value as "cost_markup" | "fixed_per_minute" | "included_only" }))}
+                >
+                  <option value="cost_markup">Provider cost + your markup %</option>
+                  <option value="fixed_per_minute">Fixed price per minute</option>
+                  <option value="included_only">Included minutes only</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>{config.usageMode === "fixed_per_minute" ? `Your selling price per minute (${config.currency})` : "Your markup % on every call"}</span>
+                <input
+                  className={fieldClass}
+                  disabled={!overview.account.entitlements.customCustomerPricing || config.usageMode === "included_only"}
+                  min="0"
+                  step="0.01"
+                  type="number"
+                  value={config.usageMode === "fixed_per_minute" ? config.perMinutePrice : config.markupPercent}
+                  onChange={(e) => setConfig((c) => c.usageMode === "fixed_per_minute" ? { ...c, perMinutePrice: e.target.value } : { ...c, markupPercent: e.target.value })}
+                />
+              </label>
+            </div>
+            <p className="text-[11px] text-[#3a6b62]">
+              {overview.account.entitlements.customCustomerPricing
+                ? "Client Razorpay payments go to your Razorpay account; calls deduct from the client wallet at this markup while you pay wholesale cost."
+                : "Custom per-client pricing is disabled on your contract — this client inherits the markup configured on the assigned Plan."}
+            </p>
+          </div>
+        ) : null}
         {effectiveBillingMode === "recharge" && (!razorpayReady || activePacksCount === 0) ? (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950">
             <strong>Heads up:</strong> This client is assigned self-serve Razorpay recharge, and right now you have{" "}

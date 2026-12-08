@@ -286,6 +286,27 @@ export function BillingShell() {
     }
   }
 
+  async function purchaseWhiteLabelPlan(planId: string, planName: string) {
+    setBusy(`wlPlan:${planId}`);
+    try {
+      const checkout = await billingApi.whiteLabelPlanCheckout(planId);
+      let message: string;
+      if (checkout.settled) {
+        message = `Switched to ${checkout.planName}. Your updated limits and credits are active now.`;
+      } else {
+        const payment = await openRazorpayCheckout({ ...checkout, displayMode: "all" });
+        const verified = await billingApi.verifyWhiteLabelPlanCheckout(payment);
+        message = `Payment verified. Switched to ${verified.planName} — limits and credits updated immediately.`;
+      }
+      await load(true);
+      setNotice(message);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : `Could not switch to ${planName}.`);
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function cancelAutopay() {
     if (!window.confirm("Cancel monthly Autopay at the end of the current billing cycle?")) return;
     setBusy("cancel");
@@ -609,6 +630,91 @@ export function BillingShell() {
                       </p>
                     </div>
                   )}
+                </div>
+              </section>
+            ) : null}
+
+            {data?.whiteLabel && (data.plans?.length ?? 0) > 1 ? (
+              <section className="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="m-0 text-sm font-semibold text-[#171717]">Available plans</h2>
+                    <p className="mt-0.5 text-xs text-[#71717a]">
+                      Compare plans assigned by {data.whiteLabel.productName} and switch anytime via Razorpay.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#f4f4f5] px-2.5 py-0.5 text-[11px] font-medium text-[#52525b]">
+                    {data.plans.length} plan{data.plans.length === 1 ? "" : "s"} available
+                  </span>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  {data.plans.slice(0, 4).map((planOption) => {
+                    const isCurrent = Boolean(planOption.isCurrent || (planOption.planId && planOption.planId === data.currentPlan?.planId));
+                    const canSwitchOnline = Boolean(
+                      !isCurrent &&
+                      planOption.planId &&
+                      (data.whiteLabel?.billingMode === "retail" || data.whiteLabel?.billingMode === "recharge") &&
+                      (data.configured || data.recharge?.ready),
+                    );
+                    const isPaying = Boolean(planOption.planId && busy === `wlPlan:${planOption.planId}`);
+                    const planCurrency = planOption.currency || walletCurrency;
+                    const priceAmount = planOption.priceAmount ?? planOption.monthlyPrice ?? 0;
+                    const periodLabel = planOption.billingType === "permanent" ? "one-time" : (planOption.interval || "month");
+                    return (
+                      <div
+                        key={planOption.planId || `${planOption.id}-${planOption.version ?? 1}`}
+                        className={`flex flex-col justify-between rounded-xl border p-4 ${
+                          isCurrent ? "border-[#171717] bg-[#fafafa] ring-1 ring-[#171717]/10" : "border-[#e5e7eb] bg-white"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="m-0 text-sm font-bold text-[#171717]">{planOption.name}</h3>
+                            {isCurrent ? (
+                              <span className="rounded-full bg-[#171717] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                Active
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-2 text-xl font-bold text-[#171717]">
+                            {money(priceAmount, planCurrency)}
+                            <span className="text-xs font-normal text-[#71717a]"> / {periodLabel}</span>
+                          </p>
+                          <ul className="mt-3 space-y-1.5 text-xs text-[#52525b]">
+                            <li>{planOption.limits?.agents ?? "∞"} voice agents · {planOption.limits?.concurrentCalls ?? "—"} concurrent calls</li>
+                            <li>{(planOption.includedMinutes ?? 0).toLocaleString()} included min · {creditMoney(planOption.includedCredits ?? 0, planCurrency)} credits</li>
+                            <li>
+                              {planOption.usagePricing?.mode === "fixed_per_minute"
+                                ? `${money((planOption.usagePricing.perMinuteAmountMinor ?? 0) / 100, planCurrency)} / min`
+                                : planOption.usagePricing?.mode === "included_only"
+                                  ? "Included minutes only"
+                                  : `Usage cost + ${((planOption.usagePricing?.markupBps ?? 0) / 100).toFixed(0)}%`}
+                            </li>
+                          </ul>
+                        </div>
+                        <div className="mt-4">
+                          {isCurrent ? (
+                            <div className="flex min-h-9 items-center justify-center rounded-md border border-[#d4d4d8] bg-white text-xs font-semibold text-[#52525b]">
+                              Current plan
+                            </div>
+                          ) : canSwitchOnline && planOption.planId ? (
+                            <button
+                              className="inline-flex min-h-9 w-full items-center justify-center rounded-md bg-[#171717] px-3 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
+                              disabled={Boolean(busy)}
+                              onClick={() => void purchaseWhiteLabelPlan(planOption.planId!, planOption.name)}
+                              type="button"
+                            >
+                              {isPaying ? "Opening checkout..." : priceAmount > 0 ? `Pay ${money(priceAmount, planCurrency)} & switch` : "Switch plan"}
+                            </button>
+                          ) : (
+                            <div className="flex min-h-9 items-center justify-center rounded-md border border-[#e5e7eb] bg-[#fafafa] px-2 text-center text-[11px] font-medium text-[#71717a]">
+                              Contact {data.whiteLabel?.productName} to switch
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             ) : null}
