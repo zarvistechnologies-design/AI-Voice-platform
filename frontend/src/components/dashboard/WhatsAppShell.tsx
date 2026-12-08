@@ -8,6 +8,7 @@ import { DashboardSidebar, getDashboardSidebarInitialState } from "@/components/
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
 import "@/app/dashboard/whatsapp/whatsapp-flow-studio.css";
 import { getServerSession, getSession, logoutSession, subscribeToSession } from "@/lib/auth";
+import { billingApi, type BillingSummary } from "@/lib/billing";
 import type {
   WhatsAppCampaign,
   WhatsAppConnectionStatus,
@@ -202,6 +203,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
   const [publicWebhookBaseUrl, setPublicWebhookBaseUrl] = useState<string>(
     () => getScopedWhatsAppCache()?.publicWebhookBaseUrl || "",
   );
+  const [billingSummary, setBillingSummary] = useState<BillingSummary | null>(() => billingApi.peekSummary() ?? null);
 
   // Load critical active-tab WhatsApp data first, then hydrate remaining tabs in background
   const loadData = async (force = false) => {
@@ -362,6 +364,15 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
     const timer = window.setTimeout(() => void loadData(), 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    void billingApi.summary(false).then((summary) => {
+      if (active) setBillingSummary(summary);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [session]);
 
   // Keep webhook-delivered chats visible without requiring a manual page refresh.
   useEffect(() => {
@@ -543,6 +554,39 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
           </div>
         ) : (
           <div className="dashboard-page-content mx-auto w-full max-w-[1280px] space-y-4 px-4 py-4 sm:px-6">
+            {billingSummary && !billingSummary.whiteLabel ? (
+              billingSummary.subscription?.whatsappPlanStatus === "active" && billingSummary.activeWhatsAppPlan ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900">
+                  <div className="flex items-center gap-2">
+                    <span className="size-2 rounded-full bg-emerald-600" />
+                    <span>
+                      Active package: <strong>{billingSummary.activeWhatsAppPlan.name}</strong>
+                      {billingSummary.subscription?.whatsappPeriodEnd
+                        ? ` · Renews ${new Date(billingSummary.subscription.whatsappPeriodEnd).toLocaleDateString("en-IN", { dateStyle: "medium" })}`
+                        : ""}
+                    </span>
+                  </div>
+                  <Link className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-950" href="/dashboard/billing#whatsapp-plans-grid">
+                    Manage package
+                  </Link>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+                  <div>
+                    <strong className="block text-sm font-bold text-amber-950">Take a package to start WhatsApp Automation</strong>
+                    <span className="mt-0.5 block text-amber-900">
+                      Choose Starter (₹999/mo), Growth (₹1,499/mo · Razorpay &amp; ₹1.5/broadcast), or Pro (₹1,999/mo) in Billing.
+                    </span>
+                  </div>
+                  <Link
+                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-[#171717] px-3.5 text-xs font-semibold text-white hover:bg-black"
+                    href="/dashboard/billing#whatsapp-plans-grid"
+                  >
+                    Take a package
+                  </Link>
+                </div>
+              )
+            ) : null}
             <nav className="-mx-4 flex gap-1 overflow-x-auto border-b border-[#eaeaea] dark:border-zinc-800 px-4 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0 lg:hidden" aria-label="WhatsApp sections">
               {(["templates", "contact-groups", "campaigns", "agents", "live-chat", "meta-forms", "flow-maker"] as WhatsAppTab[]).map((tab) => (
                 <Link key={tab} href={`/dashboard/whatsapp/${tab}`} aria-current={activeTab === tab ? "page" : undefined} className={`shrink-0 rounded-md border px-2.5 py-1.5 text-[12px] font-medium transition ${activeTab === tab ? "border-[#2563eb] bg-[#2563eb] text-white" : "border-transparent text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717] dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-white"}`}>

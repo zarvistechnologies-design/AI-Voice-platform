@@ -845,70 +845,6 @@ export function BillingShell() {
                       })}
                     </div>
                   </section>
-
-                  <section className="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="m-0 text-base font-bold text-[#171717]">WhatsApp Business Automation Plans</h2>
-                        <p className="mt-0.5 mb-0 text-xs text-[#71717a]">
-                          Chatbots, flows, broadcasts (₹1.5 / broadcast on Growth &amp; Pro), and shared team inbox.
-                        </p>
-                      </div>
-                      {data.activeWhatsAppPlan ? (
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                          Active: {data.activeWhatsAppPlan.name}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="mt-4 grid gap-3 md:grid-cols-3">
-                      {(data.whatsappPlans ?? []).map((wa) => {
-                        const isWaActive = data.subscription?.whatsappPlan === wa.id && data.subscription?.whatsappPlanStatus === "active";
-                        const isBusy = busy === `plan:${wa.id}`;
-                        return (
-                          <div
-                            className={`flex flex-col justify-between rounded-xl border p-4 ${
-                              isWaActive ? "border-[#171717] bg-[#fafafa] ring-1 ring-[#171717]" : "border-[#e5e7eb] bg-white"
-                            }`}
-                            key={wa.id}
-                          >
-                            <div>
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold uppercase tracking-wider text-[#171717]">{wa.name}</span>
-                                {wa.badge ? (
-                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                                    {wa.badge}
-                                  </span>
-                                ) : null}
-                              </div>
-                              <p className="mt-1 text-[11px] text-[#71717a]">{wa.tagline}</p>
-                              <div className="mt-3">
-                                <span className="text-2xl font-bold text-[#171717]">{money(wa.priceInr)}</span>
-                                <span className="text-xs text-[#71717a]"> / month</span>
-                                <p className="mt-0.5 mb-0 text-[11px] text-[#71717a]">
-                                  + 18% GST ({money(wa.gstInr)}) = <strong className="text-[#171717]">{money(wa.totalPayableInr)}</strong>
-                                </p>
-                              </div>
-                              <ul className="mt-3 grid gap-1.5 pl-4 text-[11px] text-[#52525b]">
-                                {wa.features.map((feat) => (
-                                  <li key={feat}>{feat}</li>
-                                ))}
-                              </ul>
-                            </div>
-                            <div className="mt-4 pt-3 border-t border-[#f4f4f5]">
-                              <button
-                                className="inline-flex h-8 w-full items-center justify-center rounded-md bg-[#171717] px-3 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
-                                disabled={Boolean(busy) || !data.configured}
-                                onClick={() => void purchasePlan(wa.id, wa.name)}
-                                type="button"
-                              >
-                                {isBusy ? "Opening checkout..." : isWaActive ? `Renew (${money(wa.totalPayableInr)})` : `Choose ${wa.name}`}
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
                 </>
               ) : null}
 
@@ -945,6 +881,74 @@ export function BillingShell() {
                   <dl className="grid border-t border-[#dbe4e1] sm:grid-cols-2 lg:grid-cols-4">
                     {[["This month", money(toInr(data.usage.chargedCredits))], ["Connected calls", (data.usage.connectedCallsThisMonth ?? data.usage.calls).toLocaleString()], ["Minimum to call", money(toInr(data.creditSettings.minimumCallStartCredits, data.creditSettings.currency ?? walletCurrency))], ["Recent top-ups", `${totals.topUps} (${money(totals.net)})`]].map(([label, value], index) => <div className={`px-5 py-4 ${index ? "border-t border-[#dbe4e1] sm:border-t-0 sm:border-l" : ""}`} key={label}><dt className="app-caption">{label}</dt><dd className="m-0 mt-1 text-lg font-semibold">{value}</dd></div>)}
                   </dl>
+                </section>
+
+                <section className="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs" id="whatsapp-plans-grid">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="m-0 text-base font-bold text-[#171717]">WhatsApp Business Automation Plans</h2>
+                      <p className="mt-0.5 mb-0 text-xs text-[#71717a]">
+                        Chatbots, flows, broadcasts (₹1.5 / broadcast on Growth &amp; Pro), and shared team inbox.
+                      </p>
+                    </div>
+                    {data.activeWhatsAppPlan ? (
+                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                        Active: {data.activeWhatsAppPlan.name}
+                      </span>
+                    ) : (
+                      <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                        Take a package to start
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-4 grid gap-3 md:grid-cols-3">
+                    {(data.whatsappPlans ?? []).map((wa) => {
+                      const isWaActive = data.subscription?.whatsappPlan === wa.id && data.subscription?.whatsappPlanStatus === "active";
+                      const isBusy = busy === `plan:${wa.id}`;
+                      return (
+                        <div
+                          className={`flex flex-col justify-between rounded-xl border p-4 ${
+                            isWaActive ? "border-[#171717] bg-[#fafafa] ring-1 ring-[#171717]" : "border-[#e5e7eb] bg-white"
+                          }`}
+                          key={wa.id}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-[#171717]">{wa.name}</span>
+                              {wa.badge ? (
+                                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                                  {wa.badge}
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="mt-1 text-[11px] text-[#71717a]">{wa.tagline}</p>
+                            <div className="mt-3">
+                              <span className="text-2xl font-bold text-[#171717]">{money(wa.priceInr)}</span>
+                              <span className="text-xs text-[#71717a]"> / month</span>
+                              <p className="mt-0.5 mb-0 text-[11px] text-[#71717a]">
+                                + 18% GST ({money(wa.gstInr)}) = <strong className="text-[#171717]">{money(wa.totalPayableInr)}</strong>
+                              </p>
+                            </div>
+                            <ul className="mt-3 grid gap-1.5 pl-4 text-[11px] text-[#52525b]">
+                              {wa.features.map((feat) => (
+                                <li key={feat}>{feat}</li>
+                              ))}
+                            </ul>
+                          </div>
+                          <div className="mt-4 pt-3 border-t border-[#f4f4f5]">
+                            <button
+                              className="inline-flex h-8 w-full items-center justify-center rounded-md bg-[#171717] px-3 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
+                              disabled={Boolean(busy) || !data.configured}
+                              onClick={() => void purchasePlan(wa.id, wa.name)}
+                              type="button"
+                            >
+                              {isBusy ? "Opening checkout..." : isWaActive ? `Renew (${money(wa.totalPayableInr)})` : `Choose ${wa.name}`}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </section>
 
                 <section className="overflow-hidden rounded-lg border border-[#eaeaea] bg-white">
