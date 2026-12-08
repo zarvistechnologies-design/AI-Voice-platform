@@ -145,6 +145,27 @@ export function PlatformComparisonSection() {
             </table>
           </div>
         </div>
+        <div className="platform-comparison-mobile-list" role="list" aria-label="Feature comparison cards">
+          {comparisonRows.map((row) => (
+            <article className="platform-comparison-mobile-card" key={row.feature} role="listitem">
+              <h3 className="platform-comparison-mobile-feature">{row.feature}</h3>
+              <div className="platform-comparison-mobile-cols">
+                <div className="platform-comparison-mobile-col">
+                  <span>CPaaS &amp; Telcos</span>
+                  <StatusCell value={row.cpaas} />
+                </div>
+                <div className="platform-comparison-mobile-col">
+                  <span>Bot Tools</span>
+                  <StatusCell value={row.pointBots} />
+                </div>
+                <div className="platform-comparison-mobile-col is-vozon">
+                  <span>Vozon</span>
+                  <StatusCell value={row.vozon} highlight />
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
       </div>
     </section>
   );

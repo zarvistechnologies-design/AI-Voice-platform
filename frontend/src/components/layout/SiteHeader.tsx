@@ -309,6 +309,7 @@ export function SiteHeader() {
     const onScroll = () => {
       setIsScrolled(window.scrollY > 20);
     };
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
@@ -421,10 +422,10 @@ export function SiteHeader() {
           </nav>
         </div>
 
-        {/* Right: Book a Demo and Log in */}
-        <div className="hidden items-center gap-3 md:flex">
+        {/* Right: Book a Demo, Log in, and Mobile & Tablet Menu */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <Link
-            className="rounded-full border border-slate-300/80 bg-white/70 px-5 py-2 text-[13.5px] font-medium text-slate-800 backdrop-blur-sm transition-all hover:bg-white hover:border-slate-400 hover:shadow-sm"
+            className="hidden whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-5 py-2 text-[13.5px] font-medium text-slate-800 backdrop-blur-sm transition-all hover:border-slate-400 hover:bg-white hover:shadow-sm md:inline-flex"
             href="/contact"
             onClick={closeAll}
           >
@@ -432,23 +433,22 @@ export function SiteHeader() {
           </Link>
 
           <Link
-            className="rounded-full bg-blue-600 px-5 py-2 text-[13.5px] font-medium text-white transition-all hover:bg-blue-700 shadow-sm"
+            className="whitespace-nowrap rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 md:px-5 md:py-2 md:text-[13.5px] md:font-medium"
             href="/login"
             onClick={closeAll}
           >
             Log in
           </Link>
-        </div>
 
-        {/* Mobile Hamburger Button */}
-        <button
-          aria-label={mobileOpen ? "Close menu" : "Open menu"}
-          className="rounded-full border border-slate-300 bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-slate-800 md:hidden shadow-sm"
-          onClick={() => setMobileOpen(!mobileOpen)}
-          type="button"
-        >
-          {mobileOpen ? "Close" : "Menu"}
-        </button>
+          <button
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            className="whitespace-nowrap rounded-full border border-slate-300 bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-slate-800 shadow-sm lg:hidden"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            type="button"
+          >
+            {mobileOpen ? "Close" : "Menu"}
+          </button>
+        </div>
 
         {/* =========================================================================
             Modern Animated Mega-Menu Dropdown

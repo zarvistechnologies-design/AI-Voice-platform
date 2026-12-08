@@ -142,6 +142,13 @@
 .auto-flow-line {
   stroke: #09090b;
   transition: stroke 0.2s ease;
+  animation: autoFlowDash 1.6s linear infinite;
+}
+
+@keyframes autoFlowDash {
+  to {
+    stroke-dashoffset: -20;
+  }
 }
 
 .auto-svg-arrow {
@@ -940,27 +947,133 @@
 }
 
 /* ==========================================================================
-   RESPONSIVE SCALING
+   RESPONSIVE LAYOUT & MOBILE STACKING (<= 1060px)
    ========================================================================== */
 
-@media (max-width: 1100px) {
+@media (max-width: 1060px) {
+  .auto-stage-scaler {
+    overflow: visible;
+    width: 100%;
+  }
+
   .auto-unified-stage {
-    transform: scale(calc((100vw - 48px) / 1040));
-    transform-origin: top center;
-    margin-bottom: calc((1 - ((100vw - 48px) / 1040)) * -560px);
+    width: 100%;
+    max-width: 720px;
+    height: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: center;
+    align-items: start;
+    gap: 16px;
+    margin: 0 auto;
+    transform: none !important;
+  }
+
+  .auto-connector-svg {
+    display: none;
+  }
+
+  .auto-phone-frame,
+  .auto-calendar-card,
+  .auto-caller-card,
+  .auto-feature-badge {
+    position: static;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+  }
+
+  .auto-phone-frame {
+    grid-column: 1 / -1;
+    order: 1;
+    width: min(100%, 306px);
+    height: 524px;
+    margin: 0 auto 4px;
+  }
+
+  .auto-caller-card {
+    order: 2;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+  }
+
+  .auto-calendar-card {
+    order: 3;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+  }
+
+  .badge-inbound-outbound {
+    order: 4;
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .badge-answers-instantly {
+    order: 5;
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .badge-set-appointments {
+    order: 6;
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 340px;
   }
 }
 
-@media (max-width: 640px) {
-  .auto-stage-scaler {
-    overflow: hidden;
-    justify-content: center;
-    padding-bottom: 0;
+@media (max-width: 680px) {
+  .auto-unified-stage {
+    grid-template-columns: 1fr;
+    gap: 14px;
   }
 
-  .auto-unified-stage {
-    transform: scale(calc((100vw - 24px) / 960));
-    transform-origin: top center;
-    margin-bottom: calc((1 - ((100vw - 24px) / 960)) * -560px);
+  .auto-phone-frame,
+  .badge-set-appointments {
+    grid-column: auto;
+  }
+
+  .auto-phone-frame {
+    width: min(100%, 296px);
+  }
+
+  .auto-caller-card,
+  .auto-calendar-card,
+  .auto-feature-badge {
+    width: 100%;
+    max-width: 350px;
+  }
+
+  .auto-agent-stats-bar {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 14px 12px;
+    margin-top: 24px;
+  }
+
+  .auto-stat-divider {
+    display: none;
+  }
+
+  .auto-stat-item strong {
+    font-size: 20px;
+  }
+
+  .auto-stat-item span {
+    font-size: 9px;
+    letter-spacing: 0.05em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auto-flow-line,
+  .auto-soundwave-bar {
+    animation: none !important;
   }
 }

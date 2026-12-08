@@ -22,6 +22,7 @@ import { PlatformComparisonSection } from "./PlatformComparisonSection";
 import { HomepageVoiceDemo } from "./HomepageVoiceDemo";
 import { HomepageIntroVideo } from "./HomepageIntroVideo";
 import { HomepageLiveCallButton } from "./HomepageLiveCallButton";
+import { HomeRevealObserver } from "./HomeRevealObserver";
 
 const partnerLogos = [
   ["Google Calendar", "/images/integrations/google-calendar.svg"],
@@ -37,6 +38,7 @@ const waveHeights = [100, 72, 54, 42, 36, 42, 54, 72, 100];
 export function HomeDesignFour() {
   return (
     <div className={`${styles.page} home-design-four`}>
+      <HomeRevealObserver />
       <SiteHeader />
 
       <main>
@@ -50,7 +52,7 @@ export function HomeDesignFour() {
           <FooterSoundWave variant="hero" />
           <div aria-hidden="true" className="agentvoice-hero-tags">
             {partnerLogos.map(([name, src]) => (
-              <span key={name}><i><Image alt="" src={src} width={21} height={21} /></i><b>{name}</b></span>
+              <span key={name}><i><Image alt="" src={src} width={21} height={21} priority /></i><b>{name}</b></span>
             ))}
           </div>
           <div aria-hidden="true" className="agentvoice-wave">

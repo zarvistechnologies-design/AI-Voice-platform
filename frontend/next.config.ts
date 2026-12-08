@@ -57,6 +57,8 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
+    dangerouslyAllowSVG: true,
+    contentDispositionType: "inline",
     formats: ["image/avif", "image/webp"],
     minimumCacheTTL: 2_678_400,
     remotePatterns: [
