@@ -33,7 +33,7 @@ export default function LoginPage() {
         <section className="relative hidden min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-8 shadow-[0_16px_40px_rgba(15,23,42,0.04)] lg:flex lg:flex-col lg:justify-between lg:p-10">
           <header className="relative z-10 flex items-center justify-between">
             <div className="landing-header-logo flex items-center shrink-0">
-              <BrandLogo showWebsiteLogo showBrandName={isWhiteLabel} />
+              <BrandLogo showWebsiteLogo />
             </div>
             <span
               className="rounded-full border bg-white px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] shadow-2xs"
@@ -105,7 +105,7 @@ export default function LoginPage() {
         {/* Right Form Card */}
         <section className="relative flex min-h-[calc(100svh-1.5rem)] min-w-0 items-center justify-center overflow-y-auto rounded-2xl border border-slate-200 bg-white px-6 py-14 shadow-[0_16px_40px_rgba(15,23,42,0.06)] sm:px-10 lg:min-h-0 lg:p-12">
           <div className="absolute inset-x-6 top-6 z-10 flex items-center justify-between sm:inset-x-8">
-            <div className="landing-header-logo lg:hidden"><BrandLogo showWebsiteLogo showBrandName={isWhiteLabel} /></div>
+            <div className="landing-header-logo lg:hidden"><BrandLogo showWebsiteLogo /></div>
             {!isWhiteLabel ? (
               <Link className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 hover:text-slate-900" href="/">
                 <span aria-hidden="true">&larr;</span> Back home
