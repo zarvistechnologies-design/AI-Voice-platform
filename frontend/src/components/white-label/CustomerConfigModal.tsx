@@ -567,10 +567,49 @@ function CustomerConfigForm({
             </select>
           </label>
           {mode === "add" ? (
-            <label className={labelClass}>
-              <span>Starting wallet credits ({config.currency})</span>
-              <input className={fieldClass} min="0" placeholder={config.includedCredits} step="0.01" type="number" value={initialCredits} onChange={(e) => setInitialCredits(e.target.value)} />
-            </label>
+            effectiveBillingMode === "retail" && Number(config.trialDays || 0) <= 0 ? (
+              <div className="flex flex-col justify-center rounded-lg border border-[#d8e2df] bg-white px-3.5 py-2.5 text-xs">
+                <span className="font-semibold text-[#29423b]">Starting wallet balance</span>
+                <span className="mt-1 text-[11px] leading-snug text-[#52645f]">
+                  Starts at <strong>{money(0, config.currency)}</strong> —{" "}
+                  {Number(config.includedCredits || 0) > 0
+                    ? `${money(Number(config.includedCredits || 0) * 100, config.currency)} plan credits are added automatically after Razorpay payment.`
+                    : "client activates & recharges online via Razorpay."}
+                </span>
+              </div>
+            ) : (
+              <div className="grid gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#40564f]">Starting wallet credits ({config.currency})</span>
+                  <button
+                    type="button"
+                    onClick={() => setInitialCredits("0")}
+                    className="rounded border border-[#d8e2df] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#11695c] hover:bg-[#eff8f5]"
+                  >
+                    Start at 0
+                  </button>
+                </div>
+                <input
+                  className={fieldClass}
+                  min="0"
+                  placeholder={config.includedCredits}
+                  step="0.01"
+                  type="number"
+                  value={initialCredits}
+                  onChange={(e) => setInitialCredits(e.target.value)}
+                />
+                <span className="text-[11px] text-[#647771]">
+                  {(() => {
+                    const effectiveStart = initialCredits === ""
+                      ? Number(config.includedCredits || 0)
+                      : Math.max(0, Number(initialCredits || 0));
+                    return effectiveStart === 0
+                      ? `Client starts at ${money(0, config.currency)}${effectiveBillingMode === "recharge" ? " — can recharge immediately via Razorpay." : " — add credits manually anytime."}`
+                      : `Client starts with ${money(effectiveStart * 100, config.currency)} wallet balance immediately.`;
+                  })()}
+                </span>
+              </div>
+            )
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <label className={labelClass}>
@@ -589,27 +628,28 @@ function CustomerConfigForm({
           )}
         </div>
         {effectiveBillingMode !== "manual" ? (() => {
-          const sameCurrencyPlans = publishedPlans.filter(
-            (p) => String(p.price.currency || "INR").toUpperCase() === String(config.currency || "INR").toUpperCase(),
+          const extraSameCurrencyPlans = publishedPlans.filter(
+            (p) =>
+              documentId(p) !== planId &&
+              String(p.price.currency || "INR").toUpperCase() === String(config.currency || "INR").toUpperCase(),
           );
-          if (sameCurrencyPlans.length <= 1) return null;
-          const selectedSet = new Set(availablePlanIds.length ? availablePlanIds : (planId ? [planId] : []));
+          if (extraSameCurrencyPlans.length === 0) return null;
+          const extraSelectedSet = new Set(availablePlanIds.filter((id) => id && id !== planId));
           return (
             <div className="grid gap-2 rounded-lg border border-[#dce5e2] bg-white p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#1d342e]">
-                  Plans visible to this client (max 4 · {selectedSet.size}/4 selected)
+                  Extra plans client can switch to (optional · {extraSelectedSet.size}/3 extra)
                 </span>
                 <span className="text-[11px] text-[#71817d]">
-                  Client can view &amp; switch to any selected {config.currency} plan via Razorpay
+                  Assigned plan is already active · tick up to 3 more {config.currency} plans for Razorpay upgrades
                 </span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {sameCurrencyPlans.map((p) => {
+                {extraSameCurrencyPlans.map((p) => {
                   const pid = documentId(p);
-                  const isPrimary = pid === planId;
-                  const checked = isPrimary || selectedSet.has(pid);
-                  const limitReached = !checked && selectedSet.size >= 4;
+                  const checked = extraSelectedSet.has(pid);
+                  const limitReached = !checked && extraSelectedSet.size >= 3;
                   const priceMinor = p.price.billingType === "permanent" ? p.price.setupFeeMinor : p.price.recurringAmountMinor;
                   return (
                     <label
@@ -627,7 +667,7 @@ function CustomerConfigForm({
                           type="checkbox"
                           className="size-4 accent-[#168a78]"
                           checked={checked}
-                          disabled={isPrimary || limitReached}
+                          disabled={limitReached}
                           onChange={(event) => {
                             setAvailablePlanIds((current) => {
                               const base = current.filter((id) => id !== pid && id !== planId);
@@ -641,7 +681,6 @@ function CustomerConfigForm({
                         <span className="truncate font-semibold">{p.name}</span>
                       </span>
                       <span className="shrink-0 text-[11px] font-medium">
-                        {isPrimary ? "Active · " : ""}
                         {money(priceMinor, p.price.currency)}
                       </span>
                     </label>
@@ -791,26 +830,30 @@ function CustomerConfigForm({
                 <span>Included minutes</span>
                 <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" type="number" value={config.includedMinutes} onChange={(e) => setConfig((c) => ({ ...c, includedMinutes: e.target.value }))} />
               </label>
-              <label className={labelClass}>
-                <span>Usage charging</span>
-                <select className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} value={config.usageMode} onChange={(e) => setConfig((c) => ({ ...c, usageMode: e.target.value as "cost_markup" | "fixed_per_minute" | "included_only" }))}>
-                  <option value="cost_markup">Provider cost + markup</option>
-                  <option value="fixed_per_minute">Fixed per minute</option>
-                  <option value="included_only">Included minutes only</option>
-                </select>
-              </label>
-              <label className={labelClass}>
-                <span>{config.usageMode === "fixed_per_minute" ? `Price per minute (${config.currency})` : "Usage markup %"}</span>
-                <input
-                  className={fieldClass}
-                  disabled={!overview.account.entitlements.customCustomerPricing || config.usageMode === "included_only"}
-                  min="0"
-                  step="0.01"
-                  type="number"
-                  value={config.usageMode === "fixed_per_minute" ? config.perMinutePrice : config.markupPercent}
-                  onChange={(e) => setConfig((c) => c.usageMode === "fixed_per_minute" ? { ...c, perMinutePrice: e.target.value } : { ...c, markupPercent: e.target.value })}
-                />
-              </label>
+              {effectiveBillingMode === "manual" ? (
+                <>
+                  <label className={labelClass}>
+                    <span>Usage charging</span>
+                    <select className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} value={config.usageMode} onChange={(e) => setConfig((c) => ({ ...c, usageMode: e.target.value as "cost_markup" | "fixed_per_minute" | "included_only" }))}>
+                      <option value="cost_markup">Provider cost + markup</option>
+                      <option value="fixed_per_minute">Fixed per minute</option>
+                      <option value="included_only">Included minutes only</option>
+                    </select>
+                  </label>
+                  <label className={labelClass}>
+                    <span>{config.usageMode === "fixed_per_minute" ? `Price per minute (${config.currency})` : "Usage markup %"}</span>
+                    <input
+                      className={fieldClass}
+                      disabled={!overview.account.entitlements.customCustomerPricing || config.usageMode === "included_only"}
+                      min="0"
+                      step="0.01"
+                      type="number"
+                      value={config.usageMode === "fixed_per_minute" ? config.perMinutePrice : config.markupPercent}
+                      onChange={(e) => setConfig((c) => c.usageMode === "fixed_per_minute" ? { ...c, perMinutePrice: e.target.value } : { ...c, markupPercent: e.target.value })}
+                    />
+                  </label>
+                </>
+              ) : null}
               <label className={labelClass}>
                 <span>Min charge per call ({config.currency})</span>
                 <input className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} min="0" step="0.01" type="number" value={config.minimumCall} onChange={(e) => setConfig((c) => ({ ...c, minimumCall: e.target.value }))} />
