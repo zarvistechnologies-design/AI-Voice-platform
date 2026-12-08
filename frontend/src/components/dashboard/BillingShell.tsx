@@ -42,7 +42,7 @@ export function BillingShell() {
     billingApi.peekSummary() ? Date.now() : null,
   );
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState<"" | "topup" | "wlRecharge" | "cancel" | "enterprise" | "whiteLabelCheckout" | "profile" | `invoice:${string}` | `wlRechargeInvoice:${string}` | `wlPlan:${string}`>("");
+  const [busy, setBusy] = useState<"" | "topup" | "wlRecharge" | "cancel" | "enterprise" | "whiteLabelCheckout" | "profile" | `invoice:${string}` | `wlRechargeInvoice:${string}`>("");
   const [selectedTopUp, setSelectedTopUp] = useState(2_000);
   const [selectedRechargeId, setSelectedRechargeId] = useState("");
   const [gstin, setGstin] = useState(() => billingApi.peekSummary()?.billingProfile?.gstin ?? "");
@@ -286,27 +286,6 @@ export function BillingShell() {
     }
   }
 
-  async function purchaseWhiteLabelPlan(planId: string, planName: string) {
-    setBusy(`wlPlan:${planId}`);
-    try {
-      const checkout = await billingApi.whiteLabelPlanCheckout(planId);
-      let message: string;
-      if (checkout.settled) {
-        message = `Switched to ${checkout.planName}. Your updated limits and credits are active now.`;
-      } else {
-        const payment = await openRazorpayCheckout({ ...checkout, displayMode: "all" });
-        const verified = await billingApi.verifyWhiteLabelPlanCheckout(payment);
-        message = `Payment verified. Switched to ${verified.planName} â€” limits and credits updated immediately.`;
-      }
-      await load(true);
-      setNotice(message);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : `Could not switch to ${planName}.`);
-    } finally {
-      setBusy("");
-    }
-  }
-
   async function cancelAutopay() {
     if (!window.confirm("Cancel monthly Autopay at the end of the current billing cycle?")) return;
     setBusy("cancel");
@@ -407,7 +386,7 @@ export function BillingShell() {
           eyebrow={data?.whiteLabel ? "Account & Usage" : "Pay per use"}
           title="Billing"
           description={data?.whiteLabel
-            ? `Billing for ${session.organization?.name ?? "this workspace"} Â· ${data.whiteLabel.productName}.`
+            ? `Billing for ${session.organization?.name ?? "this workspace"} · ${data.whiteLabel.productName}.`
             : `Pay per use billing for ${session.organization?.name ?? "this workspace"}.`}
           actions={
             <button className="inline-flex h-8 items-center rounded-md border border-[#eaeaea] bg-white px-3 text-[12px] font-medium text-[#171717] hover:bg-[#f4f4f5]" type="button" onClick={() => void load(true)} disabled={Boolean(busy)}>Refresh</button>
@@ -505,7 +484,7 @@ export function BillingShell() {
                         {creditMoney(data.usage?.chargedCredits ?? 0, walletCurrency)}
                       </div>
                       <p className="mt-1 text-xs text-[#71717a]">
-                        {data.usage?.calls ?? 0} calls Â· {Number(data.usage?.minutes ?? 0).toFixed(2)} min total
+                        {data.usage?.calls ?? 0} calls · {Number(data.usage?.minutes ?? 0).toFixed(2)} min total
                       </p>
                     </div>
                     <div className="mt-4 border-t border-[#f4f4f5] pt-3 text-[11px] text-[#71717a]">
@@ -530,7 +509,7 @@ export function BillingShell() {
                       onClick={() => void payWhiteLabelInvoice()}
                       type="button"
                     >
-                      {busy === "whiteLabelCheckout" ? "Opening paymentâ€¦" : "Pay subscription invoice"}
+                      {busy === "whiteLabelCheckout" ? "Opening payment…" : "Pay subscription invoice"}
                     </button>
                   </section>
                 ) : null}
@@ -587,7 +566,7 @@ export function BillingShell() {
                           {selectedRechargePackage ? (
                             <>
                               <strong className="block text-sm text-[#171717]">
-                                {selectedRechargePackage.name} Â· +{creditUnits(selectedRechargePackage.credits)}
+                                {selectedRechargePackage.name} · +{creditUnits(selectedRechargePackage.credits)}
                               </strong>
                               <span className="mt-0.5 block">
                                 {(data.recharge?.taxRateBps ?? 0) > 0
@@ -634,91 +613,6 @@ export function BillingShell() {
               </section>
             ) : null}
 
-            {data?.whiteLabel && (data.plans?.length ?? 0) > 1 ? (
-              <section className="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="m-0 text-sm font-semibold text-[#171717]">Available plans</h2>
-                    <p className="mt-0.5 text-xs text-[#71717a]">
-                      Compare plans assigned by {data.whiteLabel.productName} and switch anytime via Razorpay.
-                    </p>
-                  </div>
-                  <span className="rounded-full bg-[#f4f4f5] px-2.5 py-0.5 text-[11px] font-medium text-[#52525b]">
-                    {data.plans.length} plan{data.plans.length === 1 ? "" : "s"} available
-                  </span>
-                </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {data.plans.slice(0, 4).map((planOption) => {
-                    const isCurrent = Boolean(planOption.isCurrent || (planOption.planId && planOption.planId === data.currentPlan?.planId));
-                    const canSwitchOnline = Boolean(
-                      !isCurrent &&
-                      planOption.planId &&
-                      (data.whiteLabel?.billingMode === "retail" || data.whiteLabel?.billingMode === "recharge") &&
-                      (data.configured || data.recharge?.ready),
-                    );
-                    const isPaying = Boolean(planOption.planId && busy === `wlPlan:${planOption.planId}`);
-                    const planCurrency = planOption.currency || walletCurrency;
-                    const priceAmount = planOption.priceAmount ?? planOption.monthlyPrice ?? 0;
-                    const periodLabel = planOption.billingType === "permanent" ? "one-time" : (planOption.interval || "month");
-                    return (
-                      <div
-                        key={planOption.planId || `${planOption.id}-${planOption.version ?? 1}`}
-                        className={`flex flex-col justify-between rounded-xl border p-4 ${
-                          isCurrent ? "border-[#171717] bg-[#fafafa] ring-1 ring-[#171717]/10" : "border-[#e5e7eb] bg-white"
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="m-0 text-sm font-bold text-[#171717]">{planOption.name}</h3>
-                            {isCurrent ? (
-                              <span className="rounded-full bg-[#171717] px-2 py-0.5 text-[10px] font-semibold text-white">
-                                Active
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="mt-2 text-xl font-bold text-[#171717]">
-                            {money(priceAmount, planCurrency)}
-                            <span className="text-xs font-normal text-[#71717a]"> / {periodLabel}</span>
-                          </p>
-                          <ul className="mt-3 space-y-1.5 text-xs text-[#52525b]">
-                            <li>{planOption.limits?.agents ?? "âˆž"} voice agents Â· {planOption.limits?.concurrentCalls ?? "â€”"} concurrent calls</li>
-                            <li>{(planOption.includedMinutes ?? 0).toLocaleString()} included min Â· {creditMoney(planOption.includedCredits ?? 0, planCurrency)} credits</li>
-                            <li>
-                              {planOption.usagePricing?.mode === "fixed_per_minute"
-                                ? `${money((planOption.usagePricing.perMinuteAmountMinor ?? 0) / 100, planCurrency)} / min`
-                                : planOption.usagePricing?.mode === "included_only"
-                                  ? "Included minutes only"
-                                  : `Usage cost + ${((planOption.usagePricing?.markupBps ?? 0) / 100).toFixed(0)}%`}
-                            </li>
-                          </ul>
-                        </div>
-                        <div className="mt-4">
-                          {isCurrent ? (
-                            <div className="flex min-h-9 items-center justify-center rounded-md border border-[#d4d4d8] bg-white text-xs font-semibold text-[#52525b]">
-                              Current plan
-                            </div>
-                          ) : canSwitchOnline && planOption.planId ? (
-                            <button
-                              className="inline-flex min-h-9 w-full items-center justify-center rounded-md bg-[#171717] px-3 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
-                              disabled={Boolean(busy)}
-                              onClick={() => void purchaseWhiteLabelPlan(planOption.planId!, planOption.name)}
-                              type="button"
-                            >
-                              {isPaying ? "Opening checkout..." : priceAmount > 0 ? `Pay ${money(priceAmount, planCurrency)} & switch` : "Switch plan"}
-                            </button>
-                          ) : (
-                            <div className="flex min-h-9 items-center justify-center rounded-md border border-[#e5e7eb] bg-[#fafafa] px-2 text-center text-[11px] font-medium text-[#71717a]">
-                              Contact {data.whiteLabel?.productName} to switch
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ) : null}
-
             {data?.whiteLabel ? (
               <div className="grid gap-4 lg:grid-cols-[1.45fr_0.55fr]">
                 <section className="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs">
@@ -733,13 +627,13 @@ export function BillingShell() {
                   </div>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {[
-                      ["Voice agents", `${data.usage?.agents ?? 0} / ${data.currentPlan?.limits?.agents ?? "âˆž"}`],
-                      ["Team members", `${data.usage?.members ?? 0} / ${data.currentPlan?.limits?.members ?? "âˆž"}`],
-                      ["Phone numbers", `${data.usage?.phoneNumbers ?? 0} / ${data.currentPlan?.limits?.phoneNumbers ?? "âˆž"}`],
-                      ["Concurrent calls", String(data.currentPlan?.limits?.concurrentCalls ?? "â€”")],
+                      ["Voice agents", `${data.usage?.agents ?? 0} / ${data.currentPlan?.limits?.agents ?? "∞"}`],
+                      ["Team members", `${data.usage?.members ?? 0} / ${data.currentPlan?.limits?.members ?? "∞"}`],
+                      ["Phone numbers", `${data.usage?.phoneNumbers ?? 0} / ${data.currentPlan?.limits?.phoneNumbers ?? "∞"}`],
+                      ["Concurrent calls", String(data.currentPlan?.limits?.concurrentCalls ?? "—")],
                       ["Monthly min cap", data.currentPlan?.limits?.monthlyMinutes != null ? `${data.currentPlan.limits.monthlyMinutes.toLocaleString()} min` : "Unlimited"],
-                      ["Knowledge sources", String(data.currentPlan?.limits?.knowledgeSources ?? "â€”")],
-                      ["API keys", String(data.currentPlan?.limits?.apiKeys ?? "â€”")],
+                      ["Knowledge sources", String(data.currentPlan?.limits?.knowledgeSources ?? "—")],
+                      ["API keys", String(data.currentPlan?.limits?.apiKeys ?? "—")],
                       ["Cycle period", data.subscription?.currentPeriodEnd ? dateTime(data.subscription.currentPeriodEnd) : "Ongoing"],
                     ].map(([label, value]) => (
                       <div className="rounded-lg border border-[#eaeaea] bg-[#fafafa] px-3.5 py-3" key={label}>
@@ -853,7 +747,7 @@ export function BillingShell() {
                 </div>
                 {data?.transactions.length ? <div className="max-h-96 divide-y divide-[#eaeaea] overflow-y-auto">{data.transactions.map((tx) => {
                   const isCredit = tx.amountCredits >= 0;
-                  return <div className="flex items-center justify-between gap-4 px-5 py-3 text-xs" key={tx._id}><div className="min-w-0"><strong className="block truncate font-semibold text-[#171717]">{tx.description || tx.type}</strong><span className="mt-0.5 block text-[11px] text-[#71717a]">{dateTime(tx.createdAt)}{tx.callId ? ` Â· Call ${tx.callId.slice(-8)}` : ""}</span></div><div className="shrink-0 text-right"><strong className={`block font-semibold ${isCredit ? "text-emerald-700" : "text-[#171717]"}`}>{isCredit ? "+" : ""}{creditMoney(tx.amountCredits, tx.currency || walletCurrency)}</strong><span className="mt-0.5 block text-[11px] text-[#71717a]">Balance: {creditMoney(tx.balanceAfterCredits, tx.currency || walletCurrency)}</span></div></div>;
+                  return <div className="flex items-center justify-between gap-4 px-5 py-3 text-xs" key={tx._id}><div className="min-w-0"><strong className="block truncate font-semibold text-[#171717]">{tx.description || tx.type}</strong><span className="mt-0.5 block text-[11px] text-[#71717a]">{dateTime(tx.createdAt)}{tx.callId ? ` · Call ${tx.callId.slice(-8)}` : ""}</span></div><div className="shrink-0 text-right"><strong className={`block font-semibold ${isCredit ? "text-emerald-700" : "text-[#171717]"}`}>{isCredit ? "+" : ""}{creditMoney(tx.amountCredits, tx.currency || walletCurrency)}</strong><span className="mt-0.5 block text-[11px] text-[#71717a]">Balance: {creditMoney(tx.balanceAfterCredits, tx.currency || walletCurrency)}</span></div></div>;
                 })}</div> : <div className="px-5 py-8 text-center text-xs text-[#71717a]">No credit transactions yet.</div>}
               </section>
 
@@ -874,11 +768,11 @@ export function BillingShell() {
                         <div className="grid gap-3 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center" key={`recharge:${order._id}`}>
                           <div className="min-w-0">
                             <strong className="block truncate text-xs font-semibold text-[#171717]">{invoiceNumber}</strong>
-                            <span className="app-caption mt-0.5 block text-[11px] text-[#71717a]">{order.packageName} Â· {creditUnits(order.credits)}</span>
+                            <span className="app-caption mt-0.5 block text-[11px] text-[#71717a]">{order.packageName} · {creditUnits(order.credits)}</span>
                           </div>
                           <div className="sm:text-right">
                             <strong className="block text-xs font-semibold text-[#171717]">{money(order.amountMinor / 100, order.currency)}</strong>
-                            <span className="app-caption mt-0.5 block capitalize text-[11px] text-[#71717a]">{order.status} Â· {dateTime(order.paidAt || order.createdAt)}</span>
+                            <span className="app-caption mt-0.5 block capitalize text-[11px] text-[#71717a]">{order.status} · {dateTime(order.paidAt || order.createdAt)}</span>
                           </div>
                           <button className="h-7 rounded-md border border-[#eaeaea] bg-white px-2.5 text-xs font-medium text-[#171717] hover:bg-[#f4f4f5] disabled:opacity-50" type="button" onClick={() => void downloadWhiteLabelRechargeInvoice(order._id, invoiceNumber)} disabled={Boolean(busy)}>{isDownloading ? "Downloading..." : "Download"}</button>
                         </div>
@@ -889,7 +783,7 @@ export function BillingShell() {
                       const isDownloading = busy === `invoice:${invoice._id}`;
                       const invoiceCurrency = invoice.currency.toUpperCase();
                       const invoiceFallbackTitle = data?.whiteLabel ? `${data.whiteLabel.productName} payment invoice` : "Vozon payment invoice";
-                      return <div className="grid gap-3 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center" key={invoice._id}><div className="min-w-0"><strong className="block truncate text-xs font-semibold text-[#171717]">{invoice.invoiceNumber || invoiceFallbackTitle}</strong><span className="app-caption mt-0.5 block text-[11px] text-[#71717a]">{invoiceCurrency === "INR" && invoice.description ? invoice.description : dateTime(invoice.createdAt)}</span></div><div className="sm:text-right"><strong className="block text-xs font-semibold text-[#171717]">{creditMoney(amount, invoiceCurrency)}</strong><span className="app-caption mt-0.5 block capitalize text-[11px] text-[#71717a]">{invoice.status || "Status unavailable"} Â· {dateTime(invoice.createdAt)}{!data?.whiteLabel && invoiceCurrency !== "INR" ? " Â· converted for display" : ""}</span></div><button className="h-7 rounded-md border border-[#eaeaea] bg-white px-2.5 text-xs font-medium text-[#171717] hover:bg-[#f4f4f5] disabled:opacity-50" type="button" onClick={() => void downloadInvoice(invoice._id, invoice.invoiceNumber)} disabled={Boolean(busy)}>{isDownloading ? "Downloading..." : "Download"}</button></div>;
+                      return <div className="grid gap-3 px-5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center" key={invoice._id}><div className="min-w-0"><strong className="block truncate text-xs font-semibold text-[#171717]">{invoice.invoiceNumber || invoiceFallbackTitle}</strong><span className="app-caption mt-0.5 block text-[11px] text-[#71717a]">{invoiceCurrency === "INR" && invoice.description ? invoice.description : dateTime(invoice.createdAt)}</span></div><div className="sm:text-right"><strong className="block text-xs font-semibold text-[#171717]">{creditMoney(amount, invoiceCurrency)}</strong><span className="app-caption mt-0.5 block capitalize text-[11px] text-[#71717a]">{invoice.status || "Status unavailable"} · {dateTime(invoice.createdAt)}{!data?.whiteLabel && invoiceCurrency !== "INR" ? " · converted for display" : ""}</span></div><button className="h-7 rounded-md border border-[#eaeaea] bg-white px-2.5 text-xs font-medium text-[#171717] hover:bg-[#f4f4f5] disabled:opacity-50" type="button" onClick={() => void downloadInvoice(invoice._id, invoice.invoiceNumber)} disabled={Boolean(busy)}>{isDownloading ? "Downloading..." : "Download"}</button></div>;
                     })}
                   </div> : <div className="px-5 py-8 text-center text-xs text-[#71717a]">No invoices yet.</div>}
                 </section>
@@ -901,7 +795,7 @@ export function BillingShell() {
 
       {showBillingDetails ? <div className="fixed inset-0 z-[80] grid place-items-center bg-black/40 p-4" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target && busy !== "profile") closeBillingDetails(); }}>
         <section className="w-full max-w-xl overflow-hidden rounded-xl border border-[#eaeaea] bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="billing-details-title">
-          <div className="flex items-start justify-between gap-4 border-b border-[#eaeaea] px-5 py-4"><div><h2 className="m-0 text-base font-semibold text-[#171717]" id="billing-details-title">Billing details</h2><p className="app-caption mt-0.5 mb-0 text-xs text-[#71717a]">These details are optional and will appear on your tax invoices.</p></div><button className="grid size-7 shrink-0 place-items-center rounded-md text-lg text-[#71717a] hover:bg-[#f4f4f5] hover:text-[#171717]" type="button" aria-label="Close billing details" onClick={closeBillingDetails} disabled={busy === "profile"}>Ã—</button></div>
+          <div className="flex items-start justify-between gap-4 border-b border-[#eaeaea] px-5 py-4"><div><h2 className="m-0 text-base font-semibold text-[#171717]" id="billing-details-title">Billing details</h2><p className="app-caption mt-0.5 mb-0 text-xs text-[#71717a]">These details are optional and will appear on your tax invoices.</p></div><button className="grid size-7 shrink-0 place-items-center rounded-md text-lg text-[#71717a] hover:bg-[#f4f4f5] hover:text-[#171717]" type="button" aria-label="Close billing details" onClick={closeBillingDetails} disabled={busy === "profile"}>×</button></div>
           <form className="grid gap-3.5 p-5" onSubmit={saveBillingDetails}>
             {([["companyName", "Company name"], ["phone", "Business phone"], ["country", "Country"], ["state", "State / Province"], ["postalCode", "Postal code"]] as const).map(([key, label]) => <label className="grid gap-1 text-xs font-semibold text-[#52525b]" key={key}>{label}<input className="h-8 rounded-md border border-[#eaeaea] bg-white px-2.5 text-xs text-[#171717] outline-none focus:border-black" maxLength={key === "companyName" ? 100 : key === "phone" ? 30 : 100} onChange={(event) => setBillingExtra((current) => ({ ...current, [key]: event.target.value }))} value={billingExtra[key]} /></label>)}
             <label className="grid gap-1 text-xs font-semibold text-[#52525b]" htmlFor="billing-address">Billing address (optional)<textarea className="min-h-20 resize-y rounded-md border border-[#eaeaea] bg-white px-2.5 py-2 text-xs font-medium text-[#171717] outline-none placeholder:font-normal focus:border-black" id="billing-address" name="billingAddress" value={billingAddress} maxLength={500} rows={3} placeholder="Street address and city" autoComplete="billing street-address" onChange={(event) => setBillingAddress(event.target.value)} /></label>

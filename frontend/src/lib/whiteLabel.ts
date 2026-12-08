@@ -185,7 +185,6 @@ export type PartnerCustomerBilling = {
   subscription: {
     id?: string;
     planId?: string;
-    availablePlanIds?: string[];
     planName: string;
     planVersion: number;
     status: string;
