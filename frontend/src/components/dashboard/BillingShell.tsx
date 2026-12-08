@@ -37,28 +37,15 @@ function dateTime(value?: string) {
 export function BillingShell() {
   const router = useRouter();
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
-  const [data, setData] = useState<BillingSummary | null>(() => billingApi.peekSummary() ?? null);
-  const [billingCheckedAt, setBillingCheckedAt] = useState<number | null>(() =>
-    billingApi.peekSummary() ? Date.now() : null,
-  );
+  const [data, setData] = useState<BillingSummary | null>(null);
+  const [billingCheckedAt, setBillingCheckedAt] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState<"" | "topup" | "wlRecharge" | "cancel" | "enterprise" | "whiteLabelCheckout" | "profile" | `invoice:${string}` | `wlRechargeInvoice:${string}`>("");
+  const [busy, setBusy] = useState<"" | "topup" | "wlRecharge" | "cancel" | "enterprise" | "whiteLabelCheckout" | "profile" | `invoice:${string}` | `wlRechargeInvoice:${string}` | `wlPlan:${string}`>("");
   const [selectedTopUp, setSelectedTopUp] = useState(2_000);
   const [selectedRechargeId, setSelectedRechargeId] = useState("");
-  const [gstin, setGstin] = useState(() => billingApi.peekSummary()?.billingProfile?.gstin ?? "");
-  const [billingAddress, setBillingAddress] = useState(() => billingApi.peekSummary()?.billingProfile?.address ?? "");
-  const [billingExtra, setBillingExtra] = useState(() => {
-    const profile = billingApi.peekSummary()?.billingProfile;
-    return {
-      companyName: profile?.companyName ?? "",
-      phone: profile?.phone ?? "",
-      country: profile?.country ?? "",
-      state: profile?.state ?? "",
-      postalCode: profile?.postalCode ?? "",
-    };
-  });
-  const sessionUserId = session?.id ?? "";
-  const sessionOrgId = session?.organization?.id ?? "";
+  const [gstin, setGstin] = useState("");
+  const [billingAddress, setBillingAddress] = useState("");
+  const [billingExtra, setBillingExtra] = useState({ companyName: "", phone: "", country: "", state: "", postalCode: "" });
   const [showBillingDetails, setShowBillingDetails] = useState(false);
   const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
   const [successData, setSuccessData] = useState<PaymentSuccessData | null>(null);
@@ -81,31 +68,28 @@ export function BillingShell() {
   }, []);
 
   useEffect(() => {
-    if (!sessionUserId) {
+    if (!session) {
       router.replace("/login?next=/dashboard/billing");
       return;
     }
     void validateStoredSession();
     const credits = new URLSearchParams(window.location.search).get("credits");
     const timer = window.setTimeout(async () => {
-      await load(credits === "success");
+      await load(true);
       if (credits === "success") {
         setNotice("Payment return received. Check the wallet balance and invoice to confirm your credits were added.");
       }
       if (credits === "cancelled") setNotice("Credit purchase was cancelled.");
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [load, router, sessionOrgId, sessionUserId]);
+  }, [load, router, session]);
 
   useEffect(() => {
-    if (!sessionUserId) return;
-    let lastFocusRefreshAt = 0;
+    if (!session) return;
     const refreshOnFocus = () => {
-      if (document.visibilityState !== "visible") return;
-      const now = Date.now();
-      if (now - lastFocusRefreshAt < 10_000) return;
-      lastFocusRefreshAt = now;
-      void load(false);
+      if (document.visibilityState === "visible") {
+        void load(true);
+      }
     };
     window.addEventListener("focus", refreshOnFocus);
     document.addEventListener("visibilitychange", refreshOnFocus);
@@ -113,7 +97,7 @@ export function BillingShell() {
       window.removeEventListener("focus", refreshOnFocus);
       document.removeEventListener("visibilitychange", refreshOnFocus);
     };
-  }, [load, sessionUserId]);
+  }, [load, session]);
 
   useEffect(() => {
     if (!session || !isWhiteLabel) return;
