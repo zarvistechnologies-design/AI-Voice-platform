@@ -4900,8 +4900,9 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
       router.replace("/login?next=/dashboard");
       return;
     }
+    const defaultConcurrency = session?.organization?.whiteLabelAccountId ? 3 : 5;
     const applyBackendAgents = (backendAgents: BackendAgent[]) => {
-      const mapped = backendAgents.map(mapBackendAgent);
+      const mapped = backendAgents.map((item) => mapBackendAgent(item, defaultConcurrency));
       setAgentList(mapped);
       setSelectedAgentId((current) =>
         mapped.some((agent) => agent.id === current)
@@ -5097,7 +5098,8 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
         voiceApi.agents(),
         voiceApi.config(),
       ]);
-      const mappedAgents = backendAgents.map(mapBackendAgent);
+      const defaultConcurrency = session?.organization?.whiteLabelAccountId ? 3 : 5;
+      const mappedAgents = backendAgents.map((item) => mapBackendAgent(item, defaultConcurrency));
       setAgentList((current) =>
         mappedAgents.map((serverAgent) => {
           if (!unsavedChangesRef.current || serverAgent.id !== selectedAgent.id)
@@ -5201,7 +5203,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
           return false;
         }
 
-        const mapped = mapBackendAgent(agent);
+        const mapped = mapBackendAgent(agent, session?.organization?.whiteLabelAccountId ? 3 : 5);
         setAgentList((current) =>
           current.map((item) => (item.id === mapped.id ? mapped : item)),
         );
@@ -5645,7 +5647,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
     const cloneRevision = editRevisionRef.current;
     try {
       const { agent } = await voiceApi.cloneAgent(selectedAgent.id);
-      const mapped = mapBackendAgent(agent);
+      const mapped = mapBackendAgent(agent, session?.organization?.whiteLabelAccountId ? 3 : 5);
       if (editRevisionRef.current !== cloneRevision) {
         setAgentList((current) => [...current, mapped]);
         setNotice(
@@ -8873,7 +8875,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
   );
 }
 
-function mapBackendAgent(agent: BackendAgent): VoiceAgent {
+function mapBackendAgent(agent: BackendAgent, defaultMaxConcurrentCalls = 5): VoiceAgent {
   const firstMessageMode: FirstMessageMode = agent.behavior?.userStartsFirst
     ? "user-speaks-first"
     : (agent.firstMessageMode ?? "assistant-speaks-first");
@@ -8933,7 +8935,7 @@ function mapBackendAgent(agent: BackendAgent): VoiceAgent {
       agent.ttsModel ?? "gpt-4o-mini-tts",
     ),
     temperature: agent.temperature ?? 0.35,
-    maxConcurrentCalls: agent.maxConcurrentCalls ?? 5,
+    maxConcurrentCalls: agent.maxConcurrentCalls ?? defaultMaxConcurrentCalls,
     voiceSpeed: agent.voiceSpeed ?? 1,
     voicePitch: agent.voicePitch ?? 0,
     interruptionSensitivity: agent.interruptionSensitivity ?? "medium",
