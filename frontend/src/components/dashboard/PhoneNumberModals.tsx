@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 
 import {
   publicVoiceMessage,
@@ -28,6 +29,13 @@ type InventorySearchInput = {
 
 type InventorySearchResult = {
   items: VobizNumber[];
+  source?: "byo" | "master";
+  masterConfigured?: boolean;
+  defaultNumberPriceInr?: number;
+  wallet?: {
+    balanceCredits: number;
+    currency: string;
+  };
 };
 
 type PhoneNumberModalsProps = {
@@ -538,6 +546,8 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
   const [searched, setSearched] = useState(false);
   const [inventoryError, setInventoryError] = useState("");
   const [selected, setSelected] = useState<VobizNumber | null>(null);
+  const [inventorySource, setInventorySource] = useState<"byo" | "master" | "">("");
+  const [walletInfo, setWalletInfo] = useState<{ balanceCredits: number; currency: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -545,6 +555,8 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
       .then((result) => {
         if (!active) return;
         setNumbers(result.items);
+        setInventorySource(result.source ?? "");
+        setWalletInfo(result.wallet ?? null);
         setSearched(true);
       })
       .catch((caught: unknown) => {
@@ -565,6 +577,8 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
     try {
       const result = await onSearchInventory({ country, search: query.trim() });
       setNumbers(result.items);
+      setInventorySource(result.source ?? "");
+      setWalletInfo(result.wallet ?? null);
       setSearched(true);
     } catch (caught) {
       setNumbers([]);
@@ -575,8 +589,28 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
     }
   }
 
+  const selectedCost = selected ? (Number(selected.setup_fee ?? 0) + Number(selected.monthly_fee ?? 0)) : 0;
+  const insufficientWallet = Boolean(
+    inventorySource === "master"
+    && selected
+    && walletInfo
+    && selectedCost > 0
+    && walletInfo.currency === (selected.currency || "INR").toUpperCase()
+    && walletInfo.balanceCredits < selectedCost,
+  );
+
   return (
-    <ModalFrame busy={busy} title="Buy phone number" subtitle="Purchase from your connected Vobiz account and add it to inventory." onClose={onClose} width="max-w-3xl">
+    <ModalFrame
+      busy={busy}
+      title="Buy phone number"
+      subtitle={
+        inventorySource === "master"
+          ? "Browse Vobiz numbers directly from Vozon Master inventory. The number cost is deducted from your prepaid wallet."
+          : "Purchase a Vobiz number and add it directly to your inventory."
+      }
+      onClose={onClose}
+      width="max-w-3xl"
+    >
       <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto]">
         <form
           className="grid gap-3 border-b border-slate-200 dark:border-zinc-800 px-5 py-4 sm:grid-cols-[150px_minmax(0,1fr)_auto] sm:px-6"
@@ -602,10 +636,25 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
         </form>
 
         <div className="min-h-280px max-h-[min(460px,52vh)] overflow-y-auto px-5 py-4 sm:px-6">
+          {walletInfo && inventorySource === "master" ? (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+              <span className="text-slate-600 dark:text-zinc-300">
+                Prepaid wallet balance: <strong className="text-slate-900 dark:text-white">{formatMoney(walletInfo.balanceCredits, walletInfo.currency)}</strong>
+                {selected ? ` · Selected total: ${formatMoney(selectedCost, selected.currency || walletInfo.currency)}` : ""}
+              </span>
+              {insufficientWallet ? (
+                <Link className="font-semibold text-blue-600 underline dark:text-blue-400" href="/dashboard/billing">
+                  Insufficient balance — Recharge wallet
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
           {inventoryError ? (
             <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
               <p className="text-xs font-semibold m-0">{inventoryError}</p>
-              <p className="text-xs mt-1 mb-0 text-rose-700 dark:text-rose-400">Connect Vobiz by importing an owned Vobiz number first, then search again.</p>
+              <p className="text-xs mt-1 mb-0 text-rose-700 dark:text-rose-400">
+                Ensure Master Vobiz is configured by your administrator or import an owned Vobiz number first.
+              </p>
             </div>
           ) : null}
           {requestError ? <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">{requestError}</div> : null}
@@ -654,8 +703,8 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
           </label>
           <div className="flex gap-2">
             <button className={`${buttonClass} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700`} disabled={busy} onClick={onClose} type="button">Cancel</button>
-            <button className={`${buttonClass} bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:text-white dark:hover:bg-blue-400 shadow-sm`} disabled={busy || !selected} onClick={() => { if (selected) onPurchase(selected, label); }} type="button">
-              <Icon icon="plus" /> {busy ? "Purchasing..." : "Purchase number"}
+            <button className={`${buttonClass} bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:text-white dark:hover:bg-blue-400 shadow-sm`} disabled={busy || !selected || insufficientWallet} onClick={() => { if (selected) onPurchase(selected, label); }} type="button">
+              <Icon icon="plus" /> {busy ? "Purchasing..." : insufficientWallet ? "Recharge wallet first" : "Purchase number"}
             </button>
           </div>
         </footer>

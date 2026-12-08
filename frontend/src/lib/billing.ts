@@ -3,7 +3,72 @@ import { fetchDashboard } from "@/lib/fetchDashboard";
 import { cachedApiRequest, invalidateApiCache, peekCachedApiRequest } from "@/lib/apiCache";
 import { getAuthHeaders, getSession } from "@/lib/auth";
 
-export type PlanId = "free" | "starter" | "growth" | "enterprise";
+export type PlanId =
+  | "free"
+  | "starter"
+  | "growth"
+  | "enterprise"
+  | "calling_starter"
+  | "calling_growth"
+  | "calling_business"
+  | "calling_pack_1500"
+  | "calling_custom";
+
+export type CallingPlanDefinition = {
+  id: string;
+  kind: "calling";
+  name: string;
+  tagline: string;
+  badge?: string;
+  priceInr: number;
+  gstInr: number;
+  totalPayableInr: number;
+  gstRateBps: number;
+  billingCycle: "monthly" | "pack" | "pay_as_you_go" | "custom";
+  dailyCallMin: number | null;
+  dailyCallLimit: number | null;
+  includedCalls: number | null;
+  unlimitedMessaging: boolean;
+  inboundAndOutboundShared: boolean;
+  features: string[];
+};
+
+export type WhatsAppPlanDefinition = {
+  id: "wa_starter" | "wa_growth" | "wa_pro";
+  kind: "whatsapp";
+  name: string;
+  tagline: string;
+  badge?: string;
+  priceInr: number;
+  gstInr: number;
+  totalPayableInr: number;
+  gstRateBps: number;
+  billingCycle: "monthly";
+  teamSeats: number;
+  razorpayIntegration: boolean;
+  broadcastEnabled: boolean;
+  broadcastRateInr: number;
+  scheduleCampaigns: boolean;
+  failedMessageRetry: boolean;
+  features: string[];
+};
+
+export type CallAllowanceStatus = {
+  billingMode: "default" | "per_minute" | "per_call";
+  plan: string;
+  usesDailyCeiling: boolean;
+  dailyCallLimit: number | null;
+  dailyConnectedCalls: number;
+  dailyRemaining: number | null;
+  monthlyConnectedCalls: number;
+  totalConnectedCalls: number;
+  remainingCalls: number;
+  totalPurchasedCalls: number;
+  connectedCallsUsed: number;
+  exhausted: boolean;
+  blocked: boolean;
+  blockReason: string;
+};
 
 export type BillingPlan = {
   id: string;
@@ -41,6 +106,9 @@ export type CreditWallet = {
   orgId: string;
   balanceCredits: number;
   lifetimePurchasedCredits: number;
+  remainingCalls?: number;
+  totalPurchasedCalls?: number;
+  connectedCallsUsed?: number;
   currency: string;
   autoReloadEnabled: boolean;
   reloadThresholdCredits: number;
@@ -89,7 +157,13 @@ export type BillingSummary = {
   enterpriseMonthlyInr?: number;
   displayCurrency?: "INR";
   inrPerUsd?: number;
-  billingModel?: "pay_as_you_go" | "white_label_partner_managed" | "white_label_customer_checkout";
+  billingModel?: "pay_as_you_go" | "per_call" | "white_label_partner_managed" | "white_label_customer_checkout";
+  billingMode?: "default" | "per_minute" | "per_call";
+  callAllowance?: CallAllowanceStatus;
+  callingPlans?: CallingPlanDefinition[];
+  whatsappPlans?: WhatsAppPlanDefinition[];
+  activeCallingPlan?: CallingPlanDefinition;
+  activeWhatsAppPlan?: WhatsAppPlanDefinition | null;
   billingProfile?: { companyName: string; gstin: string; address: string; phone: string; country: string; state: string; postalCode: string };
   canManageBillingProfile?: boolean;
   paymentProvider?: string;
@@ -106,6 +180,12 @@ export type BillingSummary = {
     plan?: PlanId;
     planKey?: string;
     planVersion?: number;
+    billingMode?: "default" | "per_minute" | "per_call";
+    dailyCallLimit?: number | null;
+    customPerMinuteInr?: number | null;
+    whatsappPlan?: string;
+    whatsappPlanStatus?: string;
+    whatsappPeriodEnd?: string;
     provider: "internal" | "razorpay" | string;
     status: "active" | "trialing" | "past_due" | "cancelled" | "incomplete" | "paused";
     currentPeriodStart?: string;
@@ -122,6 +202,9 @@ export type BillingSummary = {
     members: number;
     phoneNumbers: number;
     calls: number;
+    connectedCallsToday?: number;
+    connectedCallsThisMonth?: number;
+    connectedCallsTotal?: number;
     minutes: number;
     providerCost: number;
     customerCost: number;
@@ -261,6 +344,19 @@ export const billingApi = {
     }),
   verifyTopUp: async (result: { razorpay_order_id?: string; razorpay_payment_id: string; razorpay_signature: string }) => {
     const verified = await request<{ success: boolean; credits: number; invoiceId: string }>("/razorpay/verify", {
+      method: "POST",
+      body: JSON.stringify(result),
+    });
+    invalidateApiCache("billing");
+    return verified;
+  },
+  createPlanOrder: (planId: string) =>
+    request<RazorpayCheckoutPayload & { planId: string; planName: string }>("/plans/order", {
+      method: "POST",
+      body: JSON.stringify({ planId }),
+    }),
+  verifyPlanPayment: async (result: { razorpay_order_id?: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+    const verified = await request<{ success: boolean; planId: string; remainingCalls: number; invoiceId: string }>("/plans/verify", {
       method: "POST",
       body: JSON.stringify(result),
     });

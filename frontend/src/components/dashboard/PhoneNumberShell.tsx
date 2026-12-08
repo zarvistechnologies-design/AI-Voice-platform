@@ -414,6 +414,7 @@ export function PhoneNumberShell() {
         label: label.trim(),
         direction: "Both",
         currency: number.currency,
+        country: number.country,
       });
       setNumbers((current) => [result.number, ...current]);
       setShowBuy(false);

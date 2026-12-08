@@ -42,7 +42,7 @@ export function BillingShell() {
     billingApi.peekSummary() ? Date.now() : null,
   );
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState<"" | "topup" | "wlRecharge" | "cancel" | "enterprise" | "whiteLabelCheckout" | "profile" | `invoice:${string}` | `wlRechargeInvoice:${string}`>("");
+  const [busy, setBusy] = useState<"" | "topup" | "wlRecharge" | "cancel" | "enterprise" | "whiteLabelCheckout" | "profile" | `plan:${string}` | `invoice:${string}` | `wlRechargeInvoice:${string}`>("");
   const [selectedTopUp, setSelectedTopUp] = useState(2_000);
   const [selectedRechargeId, setSelectedRechargeId] = useState("");
   const [gstin, setGstin] = useState(() => billingApi.peekSummary()?.billingProfile?.gstin ?? "");
@@ -181,6 +181,33 @@ export function BillingShell() {
       net: transactions.filter((item) => item.type === "topup" || item.type === "auto_reload").reduce((sum, item) => sum + toInr(item.amountCredits, item.currency), 0),
     };
   }, [data, toInr]);
+
+  async function purchasePlan(planId: string, planName: string) {
+    if (!data?.configured) {
+      setNotice("INR checkout is unavailable until Razorpay API keys are configured.");
+      return;
+    }
+    setBusy(`plan:${planId}`);
+    try {
+      const checkout = await billingApi.createPlanOrder(planId);
+      const payment = await openRazorpayCheckout({ ...checkout, displayMode: "all" });
+      const verified = await billingApi.verifyPlanPayment(payment);
+      await load(true);
+      setNotice(`${planName} activated successfully.`);
+      setSuccessData({
+        isOpen: true,
+        type: "subscription",
+        amountInr: checkout.amount / 100,
+        creditsAdded: 0,
+        paymentId: payment.razorpay_payment_id,
+        invoiceId: verified?.invoiceId,
+      });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : `Could not complete ${planName} checkout.`);
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function purchaseCredits() {
     if (!data?.configured) {
@@ -684,11 +711,230 @@ export function BillingShell() {
 
           {!data?.whiteLabel ? (
             <>
+              {data.billingMode === "per_call" ? (
+                <>
+                  {data.callAllowance?.exhausted ? (
+                    <section className="rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-900" role="alert">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="m-0 text-sm font-bold text-rose-900">Calls exhausted — recharge required</h2>
+                          <p className="mt-1 mb-0 text-xs text-rose-800">{data.callAllowance.blockReason || "Your connected call allowance has reached 0. Choose a plan below and recharge to continue calling."}</p>
+                        </div>
+                        <a className="inline-flex h-8 items-center rounded-md bg-rose-700 px-3.5 text-xs font-semibold text-white hover:bg-rose-800" href="#calling-plans-grid">
+                          Recharge now
+                        </a>
+                      </div>
+                    </section>
+                  ) : null}
+
+                  <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-xs">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#71717a]">Active Calling Plan</span>
+                      <p className="mt-1.5 text-lg font-bold text-[#171717]">{data.activeCallingPlan?.name ?? "Select a plan"}</p>
+                      <p className="mt-0.5 text-xs text-[#71717a]">
+                        {data.callAllowance?.usesDailyCeiling
+                          ? `Up to ${data.callAllowance.dailyCallLimit} connected calls / day`
+                          : "Connected calls pool (only connected calls charged)"}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-xs">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#71717a]">Connected Calls Today</span>
+                      <p className="mt-1.5 text-2xl font-bold text-[#171717]">
+                        {(data.callAllowance?.dailyConnectedCalls ?? 0).toLocaleString("en-IN")}
+                        {data.callAllowance?.dailyCallLimit ? (
+                          <span className="text-sm font-medium text-[#71717a]"> / {data.callAllowance.dailyCallLimit}</span>
+                        ) : null}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#71717a]">Inbound + outbound combined</p>
+                    </div>
+                    <div className="rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-xs">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#71717a]">Remaining Call Credits</span>
+                      <p className={`mt-1.5 text-2xl font-bold ${(data.callAllowance?.remainingCalls ?? 0) === 0 && !data.callAllowance?.usesDailyCeiling ? "text-rose-600" : "text-emerald-700"}`}>
+                        {(data.callAllowance?.remainingCalls ?? 0).toLocaleString("en-IN")}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#71717a]">
+                        Total purchased: {(data.callAllowance?.totalPurchasedCalls ?? 0).toLocaleString("en-IN")}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-xs">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#71717a]">Total Connected Calls</span>
+                      <p className="mt-1.5 text-2xl font-bold text-[#171717]">
+                        {(data.callAllowance?.totalConnectedCalls ?? 0).toLocaleString("en-IN")}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#71717a]">
+                        WhatsApp plan: {data.activeWhatsAppPlan?.name ?? "None"}
+                      </p>
+                    </div>
+                  </section>
+
+                  <section className="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs" id="calling-plans-grid">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="m-0 text-base font-bold text-[#171717]">AI Calling Plans</h2>
+                        <p className="mt-0.5 mb-0 text-xs text-[#71717a]">
+                          Choose a monthly plan or connected-call pack and recharge via Razorpay. Only connected calls are charged.
+                        </p>
+                      </div>
+                      <span className="rounded-full border border-[#eaeaea] bg-[#fafafa] px-2.5 py-1 text-[11px] font-semibold text-[#52525b]">
+                        Prices in INR + 18% GST
+                      </span>
+                    </div>
+
+                    <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+                      {(data.callingPlans ?? []).map((plan) => {
+                        const isActive = data.subscription?.plan === plan.id && data.subscription?.status === "active";
+                        const isCustom = plan.billingCycle === "custom";
+                        const isBusy = busy === `plan:${plan.id}`;
+                        return (
+                          <div
+                            className={`flex flex-col justify-between rounded-xl border p-4 transition ${
+                              isActive
+                                ? "border-[#171717] bg-[#fafafa] ring-1 ring-[#171717]"
+                                : "border-[#e5e7eb] bg-white"
+                            }`}
+                            key={plan.id}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold uppercase tracking-wider text-[#171717]">{plan.name}</span>
+                                {plan.badge ? (
+                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                                    {plan.badge}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="mt-1 text-[11px] text-[#71717a]">{plan.tagline}</p>
+                              {!isCustom ? (
+                                <div className="mt-3">
+                                  <div className="text-2xl font-bold text-[#171717]">{money(plan.priceInr)}</div>
+                                  <p className="mt-0.5 mb-0 text-[11px] text-[#71717a]">
+                                    + 18% GST ({money(plan.gstInr)}) = <strong className="text-[#171717]">{money(plan.totalPayableInr)}</strong>
+                                  </p>
+                                </div>
+                              ) : (
+                                <div className="mt-3 text-lg font-bold text-[#171717]">Custom Quote</div>
+                              )}
+                              <ul className="mt-3 grid gap-1.5 pl-4 text-[11px] text-[#52525b]">
+                                {plan.features.map((feat) => (
+                                  <li key={feat}>{feat}</li>
+                                ))}
+                              </ul>
+                            </div>
+
+                            <div className="mt-4 pt-3 border-t border-[#f4f4f5]">
+                              {isCustom ? (
+                                <a
+                                  className="inline-flex h-8 w-full items-center justify-center rounded-md border border-[#eaeaea] bg-white px-3 text-xs font-semibold text-[#171717] hover:bg-[#f4f4f5]"
+                                  href="mailto:sales@vozon.ai?subject=Custom%20AI%20Calling%20Plan"
+                                >
+                                  Contact Sales
+                                </a>
+                              ) : (
+                                <button
+                                  className="inline-flex h-8 w-full items-center justify-center rounded-md bg-[#2563eb] px-3 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50"
+                                  disabled={Boolean(busy) || !data.configured}
+                                  onClick={() => void purchasePlan(plan.id, plan.name)}
+                                  type="button"
+                                >
+                                  {isBusy ? "Opening checkout..." : isActive ? `Recharge (${money(plan.totalPayableInr)})` : `Choose & Pay ${money(plan.totalPayableInr)}`}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+
+                  <section className="rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="m-0 text-base font-bold text-[#171717]">WhatsApp Business Automation Plans</h2>
+                        <p className="mt-0.5 mb-0 text-xs text-[#71717a]">
+                          Chatbots, flows, broadcasts (₹1.5 / broadcast on Growth &amp; Pro), and shared team inbox.
+                        </p>
+                      </div>
+                      {data.activeWhatsAppPlan ? (
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                          Active: {data.activeWhatsAppPlan.name}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="mt-4 grid gap-3 md:grid-cols-3">
+                      {(data.whatsappPlans ?? []).map((wa) => {
+                        const isWaActive = data.subscription?.whatsappPlan === wa.id && data.subscription?.whatsappPlanStatus === "active";
+                        const isBusy = busy === `plan:${wa.id}`;
+                        return (
+                          <div
+                            className={`flex flex-col justify-between rounded-xl border p-4 ${
+                              isWaActive ? "border-[#171717] bg-[#fafafa] ring-1 ring-[#171717]" : "border-[#e5e7eb] bg-white"
+                            }`}
+                            key={wa.id}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold uppercase tracking-wider text-[#171717]">{wa.name}</span>
+                                {wa.badge ? (
+                                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                                    {wa.badge}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="mt-1 text-[11px] text-[#71717a]">{wa.tagline}</p>
+                              <div className="mt-3">
+                                <span className="text-2xl font-bold text-[#171717]">{money(wa.priceInr)}</span>
+                                <span className="text-xs text-[#71717a]"> / month</span>
+                                <p className="mt-0.5 mb-0 text-[11px] text-[#71717a]">
+                                  + 18% GST ({money(wa.gstInr)}) = <strong className="text-[#171717]">{money(wa.totalPayableInr)}</strong>
+                                </p>
+                              </div>
+                              <ul className="mt-3 grid gap-1.5 pl-4 text-[11px] text-[#52525b]">
+                                {wa.features.map((feat) => (
+                                  <li key={feat}>{feat}</li>
+                                ))}
+                              </ul>
+                            </div>
+                            <div className="mt-4 pt-3 border-t border-[#f4f4f5]">
+                              <button
+                                className="inline-flex h-8 w-full items-center justify-center rounded-md bg-[#171717] px-3 text-xs font-semibold text-white hover:bg-black disabled:cursor-not-allowed disabled:opacity-50"
+                                disabled={Boolean(busy) || !data.configured}
+                                onClick={() => void purchasePlan(wa.id, wa.name)}
+                                type="button"
+                              >
+                                {isBusy ? "Opening checkout..." : isWaActive ? `Renew (${money(wa.totalPayableInr)})` : `Choose ${wa.name}`}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                </>
+              ) : null}
+
+              {data.billingMode === "per_minute" ? (
+                <section className="rounded-xl border border-teal-200 bg-teal-50/60 px-5 py-3.5 text-xs text-teal-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <strong className="text-sm font-bold text-teal-950">Per-Minute Billing Active</strong>
+                      <p className="mt-0.5 mb-0 text-teal-800">
+                        {data.subscription?.customPerMinuteInr
+                          ? `Negotiated rate: ${money(data.subscription.customPerMinuteInr)} / minute deducted from your prepaid wallet.`
+                          : "Calls are billed per minute from your prepaid wallet."}
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-teal-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-teal-800">
+                      Connected calls this month: {(data.usage.connectedCallsThisMonth ?? 0).toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                </section>
+              ) : null}
+
               <section className="overflow-hidden rounded-lg border border-[#eaeaea] bg-white">
                 <div className="grid gap-5 p-5 md:grid-cols-[minmax(0,1fr)_320px] md:p-5">
-                  <div><span className="app-label text-[#71717a]">Available balance</span><h2 className="mt-1 mb-0 text-3xl font-semibold tracking-tight text-[#171717]">{creditMoney(balance)}</h2><p className="app-caption mt-1.5 mb-0 text-xs text-[#71717a]">{creditMoney(lifetime)} lifetime credits purchased</p><p className="app-caption mt-0.5 mb-0 text-xs text-[#a1a1aa]">All balances and usage are shown in Indian rupees.</p></div>
+                  <div><span className="app-label text-[#71717a]">Prepaid wallet balance</span><h2 className="mt-1 mb-0 text-3xl font-semibold tracking-tight text-[#171717]">{creditMoney(balance)}</h2><p className="app-caption mt-1.5 mb-0 text-xs text-[#71717a]">{creditMoney(lifetime)} lifetime credits purchased</p><p className="app-caption mt-0.5 mb-0 text-xs text-[#a1a1aa]">Used for per-minute calls and direct Vobiz phone number purchases.</p></div>
                   <div className="grid gap-2.5 border-t border-[#eaeaea] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
-                    <span className="app-label text-xs font-semibold text-[#71717a]">Add credits</span>
+                    <span className="app-label text-xs font-semibold text-[#71717a]">Add wallet credits</span>
                     <div className="grid grid-cols-3 gap-1.5">
                       {topUpOptions.map((amount) => <button className={`h-8 rounded-md border text-xs font-medium transition ${selectedTopUp === amount ? "border-black bg-[#171717] text-white" : "border-[#eaeaea] bg-white text-[#52525b] hover:border-black hover:text-[#171717]"}`} key={amount} type="button" aria-pressed={selectedTopUp === amount} onClick={() => setSelectedTopUp(amount)}>{money(amount)}</button>)}
                     </div>
@@ -697,7 +943,7 @@ export function BillingShell() {
                   </div>
                 </div>
                   <dl className="grid border-t border-[#dbe4e1] sm:grid-cols-2 lg:grid-cols-4">
-                    {[["This month", money(toInr(data.usage.chargedCredits))], ["Calls handled", data.usage.calls.toLocaleString()], ["Minimum to call", money(toInr(data.creditSettings.minimumCallStartCredits, data.creditSettings.currency ?? walletCurrency))], ["Recent top-ups", `${totals.topUps} (${money(totals.net)})`]].map(([label, value], index) => <div className={`px-5 py-4 ${index ? "border-t border-[#dbe4e1] sm:border-t-0 sm:border-l" : ""}`} key={label}><dt className="app-caption">{label}</dt><dd className="m-0 mt-1 text-lg font-semibold">{value}</dd></div>)}
+                    {[["This month", money(toInr(data.usage.chargedCredits))], ["Connected calls", (data.usage.connectedCallsThisMonth ?? data.usage.calls).toLocaleString()], ["Minimum to call", money(toInr(data.creditSettings.minimumCallStartCredits, data.creditSettings.currency ?? walletCurrency))], ["Recent top-ups", `${totals.topUps} (${money(totals.net)})`]].map(([label, value], index) => <div className={`px-5 py-4 ${index ? "border-t border-[#dbe4e1] sm:border-t-0 sm:border-l" : ""}`} key={label}><dt className="app-caption">{label}</dt><dd className="m-0 mt-1 text-lg font-semibold">{value}</dd></div>)}
                   </dl>
                 </section>
 

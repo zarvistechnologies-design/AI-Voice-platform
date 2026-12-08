@@ -556,6 +556,13 @@ export type VobizNumberList = {
   page: number;
   per_page: number;
   total: number;
+  source?: "byo" | "master";
+  masterConfigured?: boolean;
+  defaultNumberPriceInr?: number;
+  wallet?: {
+    balanceCredits: number;
+    currency: string;
+  };
 };
 
 export type VobizIntegration = {
@@ -1940,6 +1947,8 @@ export const voiceApi = {
     label: string;
     direction: BackendPhoneNumber["direction"];
     currency?: string;
+    country?: string;
+    source?: "auto" | "byo" | "master";
   }) =>
     mutation<{ number: BackendPhoneNumber }>(
       "/phone-numbers/purchase",
