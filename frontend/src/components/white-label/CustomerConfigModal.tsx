@@ -462,30 +462,27 @@ function CustomerConfigForm({
       ) : null}
 
       <section className="grid gap-4 rounded-xl border border-[#dce5e2] bg-[#f9fbfa] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-[#1d342e]">1. Client Details</h2>
-          {mode === "add" && publishedBrands.length === 1 ? (
-            <span className="rounded-full bg-[#eff5f3] px-2.5 py-1 text-[11px] font-semibold text-[#40564f]">
-              Brand: {publishedBrands[0].branding.productName}
-            </span>
-          ) : null}
-        </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <h2 className="text-sm font-bold text-[#1d342e]">1. Identity &amp; Workspace Status</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className={labelClass}>
             <span>Organization name</span>
-            <input autoFocus className={fieldClass} placeholder="e.g. Acme Clinic" required value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} />
+            <input autoFocus className={fieldClass} required value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} />
           </label>
           <label className={labelClass}>
             <span>Owner name</span>
-            <input className={fieldClass} disabled={mode === "edit"} placeholder="e.g. Rahul Sharma" required={mode === "add"} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
+            <input className={fieldClass} disabled={mode === "edit"} required={mode === "add"} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} />
           </label>
           <label className={labelClass}>
             <span>Owner email</span>
-            <input className={fieldClass} disabled={mode === "edit"} placeholder="owner@company.com" required={mode === "add"} type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} />
+            <input className={fieldClass} disabled={mode === "edit"} required={mode === "add"} type="email" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} />
+          </label>
+          <label className={labelClass}>
+            <span>External customer ID</span>
+            <input className={fieldClass} placeholder="Optional CRM ID" value={externalCustomerId} onChange={(e) => setExternalCustomerId(e.target.value)} />
           </label>
         </div>
-        {mode === "add" && publishedBrands.length > 1 ? (
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {mode === "add" ? (
             <label className={labelClass}>
               <span>Published brand</span>
               <select className={fieldClass} required value={brandId} onChange={(e) => setBrandId(e.target.value)}>
@@ -494,33 +491,32 @@ function CustomerConfigForm({
                 ))}
               </select>
             </label>
-          </div>
-        ) : null}
-        {mode === "edit" ? (
-          <div className="grid gap-4 sm:grid-cols-3">
-            <label className={labelClass}>
-              <span>Workspace status</span>
-              <select className={fieldClass} disabled={customerRow?.lifecycleStatus === "archived"} value={lifecycleStatus} onChange={(e) => setLifecycleStatus(e.target.value as "active" | "suspended")}>
-                <option value="active">Active</option>
-                <option value="suspended">Suspended</option>
-              </select>
-            </label>
-            <label className={labelClass}>
-              <span>Subscription status</span>
-              <select className={fieldClass} value={subscriptionStatus} onChange={(e) => setSubscriptionStatus(e.target.value)}>
-                <option value="active">Active</option>
-                <option value="trialing">Trialing</option>
-                <option value="past_due">Past due</option>
-                <option value="paused">Paused</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </label>
-            <label className={labelClass}>
-              <span>Current period ends</span>
-              <input className={fieldClass} type="datetime-local" value={currentPeriodEnd} onChange={(e) => setCurrentPeriodEnd(e.target.value)} />
-            </label>
-          </div>
-        ) : null}
+          ) : (
+            <>
+              <label className={labelClass}>
+                <span>Workspace status</span>
+                <select className={fieldClass} disabled={customerRow?.lifecycleStatus === "archived"} value={lifecycleStatus} onChange={(e) => setLifecycleStatus(e.target.value as "active" | "suspended")}>
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Subscription status</span>
+                <select className={fieldClass} value={subscriptionStatus} onChange={(e) => setSubscriptionStatus(e.target.value)}>
+                  <option value="active">Active</option>
+                  <option value="trialing">Trialing</option>
+                  <option value="past_due">Past due</option>
+                  <option value="paused">Paused</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </label>
+              <label className={labelClass}>
+                <span>Current period ends</span>
+                <input className={fieldClass} type="datetime-local" value={currentPeriodEnd} onChange={(e) => setCurrentPeriodEnd(e.target.value)} />
+              </label>
+            </>
+          )}
+        </div>
       </section>
 
       <section className="grid gap-4 rounded-xl border border-[#dce5e2] bg-[#f9fbfa] p-4">
@@ -760,10 +756,6 @@ function CustomerConfigForm({
         {showAdvancedOverrides ? (
           <div className="grid gap-4 border-t border-[#e3ebe9] p-4">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <label className={labelClass}>
-                <span>External customer ID</span>
-                <input className={fieldClass} placeholder="Optional CRM ID" value={externalCustomerId} onChange={(e) => setExternalCustomerId(e.target.value)} />
-              </label>
               <label className={labelClass}>
                 <span>Plan currency</span>
                 <select className={fieldClass} disabled={!overview.account.entitlements.customCustomerPricing} value={config.currency} onChange={(e) => setConfig((c) => ({ ...c, currency: e.target.value as "INR" | "USD" }))}>
