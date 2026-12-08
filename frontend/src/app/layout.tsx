@@ -36,7 +36,7 @@ const platformMetadata: Metadata = {
   applicationName: "Vozon",
   icons: {
     icon: [
-      { url: "/favicon.ico", sizes: "any" },
+      { url: "/vozon-favicon.ico", sizes: "any" },
       { url: "/icons/vozon-mark-192.png", type: "image/png", sizes: "192x192" },
       { url: "/icons/vozon-mark-512.png", type: "image/png", sizes: "512x512" },
     ],
@@ -118,7 +118,7 @@ function MetaPixel() {
     <>
       <Script
         id="meta-pixel"
-        strategy="lazyOnload"
+        strategy="afterInteractive"
         dangerouslySetInnerHTML={{
           __html: `!function(f,b,e,v,n,t,s)
 {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
