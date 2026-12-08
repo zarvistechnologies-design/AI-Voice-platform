@@ -289,6 +289,8 @@ function BrandEditor({
   const [form, setForm] = useState(() => ({
     productName: brand.branding.productName,
     companyName: brand.branding.companyName,
+    tagline: brand.branding.tagline || "",
+    loginSubtitle: brand.branding.loginSubtitle || "",
     logoUrl: brand.branding.logoUrl,
     logoDarkUrl: brand.branding.logoDarkUrl,
     iconUrl: brand.branding.iconUrl,
@@ -322,6 +324,8 @@ function BrandEditor({
         branding: {
           productName: form.productName,
           companyName: form.companyName,
+          tagline: form.tagline,
+          loginSubtitle: form.loginSubtitle,
           logoUrl: form.logoUrl,
           logoDarkUrl: form.logoDarkUrl,
           iconUrl: form.iconUrl,
@@ -356,6 +360,8 @@ function BrandEditor({
             hostname: window.location.hostname,
             productName: form.productName,
             companyName: form.companyName,
+            tagline: form.tagline,
+            loginSubtitle: form.loginSubtitle,
             logoUrl: form.logoUrl,
             logoDarkUrl: form.logoDarkUrl || form.logoUrl,
             iconUrl: form.iconUrl,
@@ -472,6 +478,7 @@ function BrandEditor({
     {uploadError ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">{uploadError}</div> : null}
     {actionError ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">⚠️ {actionError}</div> : null}
     <div className="grid gap-4 md:grid-cols-2"><Input label="Product name" required value={form.productName} onChange={(event) => set("productName", event.target.value)} /><Input label="Legal/company display name" required value={form.companyName} onChange={(event) => set("companyName", event.target.value)} /></div>
+    <div className="grid gap-4 md:grid-cols-2"><Input label="Login page tagline" maxLength={140} placeholder="Build voice agents that move work forward." value={form.tagline} onChange={(event) => set("tagline", event.target.value)} /><Input label="Login page subtitle" maxLength={260} placeholder="Create natural phone conversations that answer questions, qualify customers, and complete the next action in real time." value={form.loginSubtitle} onChange={(event) => set("loginSubtitle", event.target.value)} /></div>
     <div className="grid gap-4 md:grid-cols-3">{([['logo', 'Logo URL (HTTPS)', 'logoUrl'], ['logoDark', 'Dark logo URL (HTTPS)', 'logoDarkUrl'], ['icon', 'Square icon URL (HTTPS)', 'iconUrl']] as const).map(([role, label, key]) => <div className="grid gap-2" key={role}><Input label={label} required={role !== "logoDark"} type="url" value={form[key]} onChange={(event) => set(key, event.target.value)} /><label className="inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border border-[#d8e2df] bg-[#f8faf9] px-3 text-xs font-semibold text-[#40564f] transition hover:border-[#b8cbc5] hover:bg-[#f1f6f4]"><input accept="image/avif,image/gif,image/jpeg,image/png,image/webp,image/x-icon" className="sr-only" disabled={busy || Boolean(uploading)} type="file" onChange={(event) => void uploadAsset(role, event.target.files?.[0])} />{uploading === role ? "Uploading…" : "Upload managed image"}</label></div>)}</div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{(["primaryColor", "secondaryColor", "accentColor", "surfaceColor"] as const).map((key) => <label className={labelClass} key={key}><span>{key.replace("Color", " color")}</span><span className="flex gap-2"><input aria-label={`${key} picker`} className="h-11 w-12 rounded-lg border border-[#d8e2df] bg-white p-1" type="color" value={form[key].slice(0, 7)} onChange={(event) => set(key, event.target.value)} /><input className={fieldClass} pattern="#[0-9a-fA-F]{6}" value={form[key]} onChange={(event) => set(key, event.target.value)} /></span></label>)}</div>
 

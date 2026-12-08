@@ -45,30 +45,42 @@ html:not([data-brand-source="white_label"]) .login-page-theme .landing-header-lo
 }
 
 .login-page-theme .auth-input:focus {
-  border-color: #000000;
-  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.08);
+  border-color: var(--brand-primary, #000000);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary, #000000) 14%, transparent);
 }
 
 .login-page-theme .login-auth-form input[type="checkbox"] {
-  accent-color: #000000;
+  accent-color: var(--brand-primary, #000000);
 }
 
 .login-page-theme .auth-submit {
   min-height: 46px;
-  border: 1px solid #000000;
+  border: 1px solid var(--brand-primary, #000000);
   border-radius: 12px;
-  background: #000000;
+  background: var(--brand-primary, #000000);
   color: #ffffff;
   font-size: 13.5px;
   font-weight: 700;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
-  transition: background-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--brand-primary, #000000) 24%, transparent);
+  transition: filter 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
 }
 
 .login-page-theme .auth-submit:hover {
-  border-color: #18181b;
-  background: #18181b;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+  filter: brightness(0.92);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--brand-primary, #000000) 32%, transparent);
+}
+
+html[data-brand-source="white_label"] .login-page-theme .auth-heading > div:first-child {
+  background: var(--brand-primary, #000000);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--brand-primary, #000000) 22%, transparent);
+}
+
+html[data-brand-source="white_label"] .login-page-theme .login-auth-form a {
+  color: var(--brand-primary, #000000);
+}
+
+html[data-brand-source="white_label"] .login-page-theme {
+  background: radial-gradient(ellipse at 12% 8%, color-mix(in srgb, var(--brand-primary, #000000) 12%, transparent) 0, transparent 36%), #f8f9fb;
 }
 
 /* Restrained brand accents on sign-in; white-label customers retain their green theme. */

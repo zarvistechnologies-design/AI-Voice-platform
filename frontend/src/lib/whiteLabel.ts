@@ -92,6 +92,8 @@ export type WhiteLabelBrand = {
   branding: {
     productName: string;
     companyName: string;
+    tagline?: string;
+    loginSubtitle?: string;
     logoUrl: string;
     logoDarkUrl: string;
     iconUrl: string;

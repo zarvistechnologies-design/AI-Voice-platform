@@ -3,6 +3,8 @@ export type BrandConfig = {
   hostname: string;
   productName: string;
   companyName: string;
+  tagline?: string;
+  loginSubtitle?: string;
   logoUrl: string;
   logoDarkUrl: string;
   iconUrl: string;

@@ -65,20 +65,30 @@ function safeMetadataBase(hostname: string) {
   }
 }
 
+function fallbackBrandFaviconDataUri(productName: string, primaryColor: string) {
+  const letter = (productName.trim().slice(0, 1) || "V").toUpperCase().replace(/[^A-Z0-9]/g, "") || "V";
+  const bg = /^#[0-9a-fA-F]{3,8}$/.test(primaryColor.trim()) ? primaryColor.trim() : "#111113";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${bg}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="34" font-weight="700">${letter}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 export async function generateMetadata(): Promise<Metadata> {
   const brand = await requestBrandConfig();
   if (brand.source === "platform") return platformMetadata;
+  const rawIcon = brand.iconUrl || brand.logoDarkUrl || brand.logoUrl || "";
+  const isVozonAsset = rawIcon.includes("logo_2.svg") || rawIcon.includes("vozon-logo.svg") || rawIcon.includes("vozon-mark");
+  const faviconUrl = (!rawIcon || isVozonAsset)
+    ? fallbackBrandFaviconDataUri(brand.productName, brand.colors.primary)
+    : rawIcon;
   return {
     metadataBase: safeMetadataBase(brand.hostname),
     title: { default: `${brand.productName} | AI Voice Platform`, template: `%s | ${brand.productName}` },
     description: "Build multilingual AI phone agents for inbound and outbound calls, lead qualification, appointment booking, customer support, and workflow automation.",
-    icons: (brand.iconUrl || brand.logoDarkUrl || brand.logoUrl)
-      ? {
-          icon: [{ url: brand.iconUrl || brand.logoDarkUrl || brand.logoUrl }],
-          apple: [{ url: brand.iconUrl || brand.logoDarkUrl || brand.logoUrl }],
-          shortcut: [{ url: brand.iconUrl || brand.logoDarkUrl || brand.logoUrl }],
-        }
-      : undefined,
+    icons: {
+      icon: [{ url: faviconUrl }],
+      apple: [{ url: faviconUrl }],
+      shortcut: [{ url: faviconUrl }],
+    },
     keywords: ["AI voice agent", "AI phone agent", "voice AI platform", "automated phone calls", "AI receptionist", "call automation"],
     authors: [{ name: brand.companyName, url: brand.support.websiteUrl || undefined }],
     creator: brand.companyName,
@@ -174,7 +184,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   } as CSSProperties;
   const iconTarget = brand.iconUrl || brand.logoDarkUrl || brand.logoUrl;
   const isVozonIcon = iconTarget.includes("logo_2.svg") || iconTarget.includes("vozon-logo.svg") || iconTarget.includes("vozon-mark");
-  const effectiveIconTarget = isVozonIcon ? "" : iconTarget;
+  const effectiveIconTarget = (!iconTarget || isVozonIcon)
+    ? fallbackBrandFaviconDataUri(brand.productName, brand.colors.primary)
+    : iconTarget;
 
   return (
     <html
@@ -188,16 +200,12 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{document.documentElement.setAttribute("data-dashboard-theme","light");document.documentElement.classList.remove("dark");localStorage.removeItem("vozon_dashboard_theme");}catch(e){}})()`,
+            __html: `(function(){try{document.documentElement.setAttribute("data-dashboard-theme","light");document.documentElement.classList.remove("dark");localStorage.removeItem("vozon_dashboard_theme");document.querySelectorAll("link[rel~='icon'],link[rel='shortcut icon'],link[rel='apple-touch-icon']").forEach(function(el){if((el.getAttribute("href")||"").indexOf("favicon.ico")!==-1||(el.getAttribute("href")||"").indexOf("vozon")!==-1){el.parentNode&&el.parentNode.removeChild(el);}});}catch(e){}})()`,
           }}
         />
-        {effectiveIconTarget ? (
-          <>
-            <link rel="icon" href={effectiveIconTarget} />
-            <link rel="shortcut icon" href={effectiveIconTarget} />
-            <link rel="apple-touch-icon" href={effectiveIconTarget} />
-          </>
-        ) : null}
+        <link rel="icon" href={effectiveIconTarget} />
+        <link rel="shortcut icon" href={effectiveIconTarget} />
+        <link rel="apple-touch-icon" href={effectiveIconTarget} />
       </head>
       <body className="flex min-h-full flex-col bg-background text-foreground" style={brandStyle}>
         <ThemeRouteSync />

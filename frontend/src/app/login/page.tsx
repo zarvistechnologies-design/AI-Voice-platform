@@ -24,6 +24,7 @@ export default function LoginPage() {
   const brand = useBrand();
   const isWhiteLabel = brand.source === "white_label";
   const websiteHref = isWhiteLabel ? brand.support.websiteUrl : "";
+  const brandPrimary = isWhiteLabel ? (brand.colors.primary || "#111113") : "#000000";
 
   return (
     <main className="login-page-theme min-h-[100svh] overflow-x-hidden bg-[#f8f9fb] text-[#111113] lg:h-[100svh] lg:overflow-y-hidden supports-[height:100dvh]:lg:h-[100dvh]">
@@ -32,29 +33,43 @@ export default function LoginPage() {
         <section className="relative hidden min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-8 shadow-[0_16px_40px_rgba(15,23,42,0.04)] lg:flex lg:flex-col lg:justify-between lg:p-10">
           <header className="relative z-10 flex items-center justify-between">
             <div className="landing-header-logo flex items-center shrink-0">
-              <BrandLogo showWebsiteLogo />
+              <BrandLogo showWebsiteLogo showBrandName={isWhiteLabel} />
             </div>
-            <span className="rounded-full border border-black bg-white px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-black shadow-2xs">
-              AI voice platform
+            <span
+              className="rounded-full border bg-white px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] shadow-2xs"
+              style={{ borderColor: brandPrimary, color: brandPrimary }}
+            >
+              {isWhiteLabel ? brand.productName : "AI voice platform"}
             </span>
           </header>
 
           <div className="relative z-10 my-auto py-6">
             <div className="max-w-[560px]">
-              <p className="m-0 text-[11px] font-bold uppercase tracking-[0.18em] text-black">
-                Voice automation, simplified
+              <p
+                className="m-0 text-[11px] font-bold uppercase tracking-[0.18em]"
+                style={{ color: brandPrimary }}
+              >
+                {isWhiteLabel ? `${brand.productName} · Voice automation` : "Voice automation, simplified"}
               </p>
               <h1 className="mt-4 max-w-[540px] text-[clamp(2.2rem,3.2vw,3.3rem)] font-bold leading-[1.1] tracking-[-0.04em] text-black">
-                Build voice agents that move work forward.
+                {isWhiteLabel && brand.tagline?.trim()
+                  ? brand.tagline.trim()
+                  : "Build voice agents that move work forward."}
               </h1>
               <p className="mt-4 max-w-[490px] text-[15px] leading-relaxed text-slate-600">
-                Create natural phone conversations that answer questions, qualify customers, and complete the next action in real time.
+                {isWhiteLabel && brand.loginSubtitle?.trim()
+                  ? brand.loginSubtitle.trim()
+                  : "Create natural phone conversations that answer questions, qualify customers, and complete the next action in real time."}
               </p>
 
               <ul className="mt-7 grid max-w-[500px] gap-3" aria-label="Platform capabilities">
                 {capabilities.map((capability) => (
                   <li className="flex items-center gap-3 text-sm font-semibold text-slate-800" key={capability}>
-                    <span className="grid size-5 shrink-0 place-items-center rounded-full bg-black text-[10px] font-bold text-white shadow-2xs" aria-hidden="true">&#10003;</span>
+                    <span
+                      className="grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white shadow-2xs"
+                      style={{ backgroundColor: brandPrimary }}
+                      aria-hidden="true"
+                    >&#10003;</span>
                     {capability}
                   </li>
                 ))}
@@ -65,8 +80,8 @@ export default function LoginPage() {
                   {[10, 16, 12, 18, 14, 8].map((h, i) => (
                     <span
                       key={i}
-                      className="w-1 animate-pulse rounded-full bg-black"
-                      style={{ height: h, animationDelay: `${i * 120}ms` }}
+                      className="w-1 animate-pulse rounded-full"
+                      style={{ height: h, backgroundColor: brandPrimary, animationDelay: `${i * 120}ms` }}
                     />
                   ))}
                 </span>
@@ -90,7 +105,7 @@ export default function LoginPage() {
         {/* Right Form Card */}
         <section className="relative flex min-h-[calc(100svh-1.5rem)] min-w-0 items-center justify-center overflow-y-auto rounded-2xl border border-slate-200 bg-white px-6 py-14 shadow-[0_16px_40px_rgba(15,23,42,0.06)] sm:px-10 lg:min-h-0 lg:p-12">
           <div className="absolute inset-x-6 top-6 z-10 flex items-center justify-between sm:inset-x-8">
-            <div className="landing-header-logo lg:hidden"><BrandLogo showWebsiteLogo /></div>
+            <div className="landing-header-logo lg:hidden"><BrandLogo showWebsiteLogo showBrandName={isWhiteLabel} /></div>
             {!isWhiteLabel ? (
               <Link className="ml-auto inline-flex min-h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-100 hover:text-slate-900" href="/">
                 <span aria-hidden="true">&larr;</span> Back home

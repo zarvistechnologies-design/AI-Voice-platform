@@ -112,7 +112,7 @@ export function BrandProvider({ brand, children }: { brand: BrandConfig; childre
     document.documentElement.style.setProperty("--brand-accent", effectiveBrand.colors.accent);
     document.documentElement.style.setProperty("--brand-surface", effectiveBrand.colors.surface);
 
-    if (isPartnerOrCustomer || effectiveBrand.source === "white_label") {
+    if (effectiveBrand.source === "white_label") {
       // Scrub any accidental "Vozon" from browser tab title immediately and on dynamic page changes
       const productName = (effectiveBrand.productName || "").trim();
       const canReplaceBrand = Boolean(productName && !productName.includes("Vozon"));
@@ -143,23 +143,25 @@ export function BrandProvider({ brand, children }: { brand: BrandConfig; childre
         observer.observe(titleEl, { childList: true, characterData: true, subtree: true });
       }
 
-      // Update all browser tab favicon links dynamically to partner brand logo/icon
-      const iconTarget = effectiveBrand.iconUrl || effectiveBrand.logoDarkUrl || effectiveBrand.logoUrl;
-      if (iconTarget && !iconTarget.includes("logo_2.svg") && !iconTarget.includes("vozon-logo.svg") && !iconTarget.includes("vozon-mark")) {
-        const iconLinks = document.querySelectorAll<HTMLLinkElement>(
-          "link[rel~='icon'], link[rel='shortcut icon'], link[rel='apple-touch-icon']",
-        );
-        if (iconLinks.length > 0) {
-          iconLinks.forEach((el) => {
-            el.removeAttribute("sizes");
-            el.href = iconTarget;
-          });
-        } else {
-          const newLink = document.createElement("link");
-          newLink.rel = "icon";
-          newLink.href = iconTarget;
-          document.head.appendChild(newLink);
-        }
+      // Replace all browser tab favicon links dynamically so browsers drop any cached /favicon.ico
+      const rawIconTarget = effectiveBrand.iconUrl || effectiveBrand.logoDarkUrl || effectiveBrand.logoUrl || "";
+      const isVozonIcon = rawIconTarget.includes("logo_2.svg") || rawIconTarget.includes("vozon-logo.svg") || rawIconTarget.includes("vozon-mark");
+      const fallbackLetter = (effectiveBrand.productName.trim().slice(0, 1) || "V").toUpperCase().replace(/[^A-Z0-9]/g, "") || "V";
+      const fallbackBg = /^#[0-9a-fA-F]{3,8}$/.test((effectiveBrand.colors.primary || "").trim())
+        ? effectiveBrand.colors.primary.trim()
+        : "#111113";
+      const fallbackSvg = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${fallbackBg}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="34" font-weight="700">${fallbackLetter}</text></svg>`)}`;
+      const iconTarget = (!rawIconTarget || isVozonIcon) ? fallbackSvg : rawIconTarget;
+
+      document
+        .querySelectorAll<HTMLLinkElement>("link[rel~='icon'], link[rel='shortcut icon'], link[rel='apple-touch-icon']")
+        .forEach((el) => el.remove());
+
+      for (const rel of ["icon", "shortcut icon", "apple-touch-icon"]) {
+        const newLink = document.createElement("link");
+        newLink.rel = rel;
+        newLink.href = iconTarget;
+        document.head.appendChild(newLink);
       }
 
       return () => {
