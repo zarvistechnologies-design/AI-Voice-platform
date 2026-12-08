@@ -282,6 +282,7 @@ function BrandEditor({
   const [uploadError, setUploadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [showResendKey, setShowResendKey] = useState(false);
+  const [clearResendApiKey, setClearResendApiKey] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -304,7 +305,7 @@ function BrandEditor({
     legalBusinessName: brand.legal.legalBusinessName,
     emailFromName: brand.email.fromName,
     emailFromAddress: brand.email.fromAddress,
-    emailResendApiKey: brand.email.resendApiKey || "",
+    emailResendApiKey: "",
     replyTo: brand.email.replyTo,
   }));
 
@@ -339,9 +340,15 @@ function BrandEditor({
           fromName: form.emailFromName,
           fromAddress: form.emailFromAddress,
           replyTo: form.replyTo,
-          resendApiKey: form.emailResendApiKey.trim(),
+          ...(form.emailResendApiKey.trim()
+            ? { resendApiKey: form.emailResendApiKey.trim() }
+            : clearResendApiKey
+              ? { resendApiKey: "" }
+              : {}),
         },
       });
+      setForm((current) => ({ ...current, emailResendApiKey: "" }));
+      setClearResendApiKey(false);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("brand-updated", {
           detail: {
@@ -453,9 +460,11 @@ function BrandEditor({
     }
   }
 
+  const hasSavedResendKey = Boolean(brand.email.hasResendApiKey && !clearResendApiKey);
   const isUnsaved = Boolean(
-    (form.emailFromAddress && form.emailFromAddress !== brand.email.fromAddress) ||
-    form.emailResendApiKey !== (brand.email.resendApiKey || "")
+    form.emailFromAddress.trim().toLowerCase() !== (brand.email.fromAddress || "").trim().toLowerCase() ||
+    form.emailResendApiKey.trim().length > 0 ||
+    clearResendApiKey
   );
   const isVerified = brand.email.sendingDomainStatus === "verified";
 
@@ -526,23 +535,46 @@ function BrandEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-xs font-semibold text-[#29423b]">
           Custom Resend API Key <span className="font-normal text-[#7b8b86]">(Optional — use your own Resend account)</span>
+          {hasSavedResendKey ? (
+            <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+              ✓ Saved
+            </span>
+          ) : null}
         </label>
-        <a
-          href="https://resend.com/api-keys"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[11px] font-semibold text-[#118778] hover:underline"
-        >
-          Create Full Access key at resend.com ↗
-        </a>
+        <div className="flex items-center gap-3">
+          {hasSavedResendKey ? (
+            <button
+              type="button"
+              onClick={() => { setClearResendApiKey(true); set("emailResendApiKey", ""); }}
+              className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+            >
+              Remove saved key
+            </button>
+          ) : null}
+          <a
+            href="https://resend.com/api-keys"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] font-semibold text-[#118778] hover:underline"
+          >
+            Create Full Access key at resend.com ↗
+          </a>
+        </div>
       </div>
       <div className="relative flex items-center">
         <input
           type={showResendKey ? "text" : "password"}
           className={`${fieldClass} pr-16 font-mono text-xs`}
-          placeholder="re_•••••••••••••••••••••••••••••••• (Leave blank to use platform default key)"
+          placeholder={
+            hasSavedResendKey
+              ? "Saved securely — leave blank to keep current key, or paste a new key to replace it"
+              : "re_•••••••••••••••••••••••••••••••• (Leave blank to use platform default key)"
+          }
           value={form.emailResendApiKey}
-          onChange={(event) => set("emailResendApiKey", event.target.value)}
+          onChange={(event) => {
+            setClearResendApiKey(false);
+            set("emailResendApiKey", event.target.value);
+          }}
         />
         <button
           type="button"
