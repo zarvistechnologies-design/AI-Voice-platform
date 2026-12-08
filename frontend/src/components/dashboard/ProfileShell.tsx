@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import QRCode from "qrcode";
 import {
   type FormEvent,
   useCallback,
@@ -263,6 +264,7 @@ export function ProfileShell() {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [totpSecret, setTotpSecret] = useState("");
   const [totpUri, setTotpUri] = useState("");
+  const [totpQrDataUrl, setTotpQrDataUrl] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [sessions, setSessions] = useState<AccountSession[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -362,9 +364,14 @@ export function ProfileShell() {
       const result = await accountApi.setupTwoFactor();
       setTotpSecret(result.secret);
       setTotpUri(result.otpauthUrl);
+      const qrDataUrl = await QRCode.toDataURL(result.otpauthUrl, {
+        width: 176,
+        margin: 1,
+      }).catch(() => "");
+      setTotpQrDataUrl(qrDataUrl);
       setNotice({
         tone: "info",
-        message: `Add ${brand.productName} to your authenticator, then enter the current six-digit code.`,
+        message: `Scan the QR code or add the key in your authenticator app, then enter the current six-digit code.`,
       });
     } catch (error) {
       setNotice({
@@ -777,7 +784,22 @@ export function ProfileShell() {
                         )}
                       </div>
 
-                      <div className="grid gap-4 rounded-2xl border border-[#eaeaea] bg-[#f7fbfa] p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_260px]">
+                      <div className="grid gap-4 rounded-2xl border border-[#eaeaea] bg-[#f7fbfa] p-4 sm:p-5 lg:grid-cols-[auto_minmax(0,1fr)_260px]">
+                        {totpQrDataUrl ? (
+                          <div className="grid place-items-center rounded-xl border border-[#d9e8e5] bg-white p-3">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              alt="Two-factor authentication QR code"
+                              className="size-40"
+                              height={160}
+                              src={totpQrDataUrl}
+                              width={160}
+                            />
+                            <span className="mt-1.5 text-[11px] font-semibold text-slate-500">
+                              Scan with phone camera
+                            </span>
+                          </div>
+                        ) : null}
                         <div className="min-w-0">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#087f75]">
                             Manual setup key
@@ -839,6 +861,7 @@ export function ProfileShell() {
                                   setTotpCode("");
                                   setTotpSecret("");
                                   setTotpUri("");
+                                  setTotpQrDataUrl("");
                                 },
                                 "Two-factor authentication enabled.",
                               )
@@ -854,6 +877,7 @@ export function ProfileShell() {
                             onClick={() => {
                               setTotpSecret("");
                               setTotpUri("");
+                              setTotpQrDataUrl("");
                               setTotpCode("");
                             }}
                             type="button"
