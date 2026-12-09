@@ -184,10 +184,46 @@ export const integrationsApi = {
     invalidateApiCache("integrations");
     return result;
   },
-  sendWhatsAppTestMessage: async (to: string, message?: string) => {
+  connectWhatsAppCustomApi: async (payload: {
+    providerName: string;
+    label?: string;
+    displayPhoneNumber?: string;
+    apiUrl: string;
+    httpMethod?: "POST" | "PUT";
+    authType: "bearer" | "header" | "body" | "query";
+    authHeaderName?: string;
+    authQueryParam?: string;
+    apiKey: string;
+    payloadTemplate: string;
+    defaultTemplateName?: string;
+    defaultLanguage?: string;
+    setAsPrimary?: boolean;
+  }) => {
+    const result = await request<{
+      ok: boolean;
+      message: string;
+      phoneDetails: Record<string, unknown>;
+    }>("/whatsapp/custom-api", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    invalidateApiCache("integrations");
+    return result;
+  },
+  sendWhatsAppTestMessage: async (
+    to: string,
+    message?: string,
+    templateOpts?: { templateName?: string; language?: string; variables?: string[] },
+  ) => {
     return request<{ ok: boolean; messageId: string; sentTo: string }>("/whatsapp/test-message", {
       method: "POST",
-      body: JSON.stringify({ to, message }),
+      body: JSON.stringify({
+        to,
+        message,
+        ...(templateOpts?.templateName ? { templateName: templateOpts.templateName } : {}),
+        ...(templateOpts?.language ? { language: templateOpts.language } : {}),
+        ...(templateOpts?.variables?.length ? { variables: templateOpts.variables } : {}),
+      }),
     });
   },
   disconnectWhatsApp: async () => {

@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { WhatsAppConnectionStatus } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
+import {
+  CUSTOM_WHATSAPP_PRESETS,
+  type CustomWhatsAppAuthType,
+} from "@/lib/whatsappCustomPresets";
 
 interface WhatsAppEmbeddedSignupModalProps {
   status: WhatsAppConnectionStatus | null;
@@ -27,6 +31,11 @@ export function WhatsAppEmbeddedSignupModal({
             accountId: status.accountId,
             phoneNumberId: metadata.phoneNumberId || status.accountId,
             wabaId: metadata.wabaId || "",
+            connectionType: metadata.connectionType || "meta",
+            providerName: metadata.providerName,
+            apiUrl: metadata.apiUrl,
+            defaultTemplateName: metadata.defaultTemplateName,
+            defaultLanguage: metadata.defaultLanguage,
             displayPhoneNumber: metadata.displayPhoneNumber || status.accountId,
             verifiedName: metadata.verifiedName || "WhatsApp Business",
             qualityRating: metadata.qualityRating || "GREEN",
@@ -45,7 +54,7 @@ export function WhatsAppEmbeddedSignupModal({
     window.location.protocol === "https:" ||
     ["localhost", "127.0.0.1"].includes(window.location.hostname);
 
-  const [activeTab, setActiveTab] = useState<"embedded" | "manual" | "test">("embedded");
+  const [activeTab, setActiveTab] = useState<"embedded" | "manual" | "custom_api" | "test">("embedded");
   const [showAddAnother, setShowAddAnother] = useState(!isConnected);
   const [useCoexistence, setUseCoexistence] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -60,15 +69,48 @@ export function WhatsAppEmbeddedSignupModal({
   const [manualAccessToken, setManualAccessToken] = useState("");
   const [twoStepPin, setTwoStepPin] = useState("");
 
+  // Third-Party / Custom API state
+  const [customPresetId, setCustomPresetId] = useState("custom");
+  const [customProviderName, setCustomProviderName] = useState(CUSTOM_WHATSAPP_PRESETS[0].providerName);
+  const [customDisplayPhone, setCustomDisplayPhone] = useState("");
+  const [customApiUrl, setCustomApiUrl] = useState(CUSTOM_WHATSAPP_PRESETS[0].apiUrl);
+  const [customAuthType, setCustomAuthType] = useState<CustomWhatsAppAuthType>(CUSTOM_WHATSAPP_PRESETS[0].authType);
+  const [customAuthHeaderName, setCustomAuthHeaderName] = useState(CUSTOM_WHATSAPP_PRESETS[0].authHeaderName);
+  const [customAuthQueryParam, setCustomAuthQueryParam] = useState(CUSTOM_WHATSAPP_PRESETS[0].authQueryParam);
+  const [customApiKey, setCustomApiKey] = useState("");
+  const [customDefaultTemplate, setCustomDefaultTemplate] = useState("");
+  const [customDefaultLanguage, setCustomDefaultLanguage] = useState("en");
+  const [customPayloadTemplate, setCustomPayloadTemplate] = useState(CUSTOM_WHATSAPP_PRESETS[0].payloadTemplate);
+
   // Test message state
   const [selectedTestSenderId, setSelectedTestSenderId] = useState(
     accounts.find((a) => a.isPrimary)?.accountId || accounts[0]?.accountId || "",
   );
   const [testPhone, setTestPhone] = useState("");
+  const [testTemplateName, setTestTemplateName] = useState(
+    accounts.find((a) => a.isPrimary)?.defaultTemplateName || accounts[0]?.defaultTemplateName || "",
+  );
+  const [testTemplateVars, setTestTemplateVars] = useState("");
   const [testText, setTestText] = useState(
     "✅ *Vozon AI WhatsApp Integration Live!*\n\nYour WhatsApp Cloud API account is connected and ready for inbound AI agents, broadcast campaigns, and automated flows.",
   );
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const selectedTestAccount = accounts.find((a) => a.accountId === selectedTestSenderId) || accounts[0];
+  const isSelectedTestCustomApi = selectedTestAccount?.connectionType === "custom_api";
+  const selectedPreset = CUSTOM_WHATSAPP_PRESETS.find((p) => p.id === customPresetId) || CUSTOM_WHATSAPP_PRESETS[0];
+
+  function applyCustomPreset(presetId: string) {
+    setCustomPresetId(presetId);
+    const preset = CUSTOM_WHATSAPP_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setCustomProviderName(preset.providerName);
+    setCustomApiUrl(preset.apiUrl);
+    setCustomAuthType(preset.authType);
+    setCustomAuthHeaderName(preset.authHeaderName);
+    setCustomAuthQueryParam(preset.authQueryParam);
+    setCustomPayloadTemplate(preset.payloadTemplate);
+  }
 
   const sessionInfoRef = useRef<{
     waba_id?: string;
@@ -260,6 +302,38 @@ export function WhatsAppEmbeddedSignupModal({
     }
   }
 
+  async function handleCustomApiSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!customApiUrl.trim() || !customApiKey.trim()) {
+      onError("Please provide the API Endpoint URL and API Key.");
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const res = await whatsappApi.connectCustomApi({
+        providerName: customProviderName.trim() || "Custom WhatsApp API",
+        label: numberLabel.trim() || `${customProviderName.trim() || "Custom"} API`,
+        displayPhoneNumber: customDisplayPhone.trim() || undefined,
+        apiUrl: customApiUrl.trim(),
+        httpMethod: "POST",
+        authType: customAuthType,
+        authHeaderName: customAuthHeaderName.trim() || undefined,
+        authQueryParam: customAuthQueryParam.trim() || undefined,
+        apiKey: customApiKey.trim(),
+        payloadTemplate: customPayloadTemplate.trim(),
+        defaultTemplateName: customDefaultTemplate.trim() || undefined,
+        defaultLanguage: customDefaultLanguage.trim() || "en",
+      });
+      onSuccess(res.message || "Third-party WhatsApp API connected!");
+      onClose();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Failed to connect third-party WhatsApp API");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSetPrimary(phoneNumberId: string) {
     setBusy(true);
     try {
@@ -279,12 +353,28 @@ export function WhatsAppEmbeddedSignupModal({
     setBusy(true);
     setTestResult(null);
     try {
+      const parsedVars = testTemplateVars
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
       const res = await whatsappApi.sendTestMessage(
         testPhone.trim(),
         testText.trim(),
         selectedTestSenderId || undefined,
+        isSelectedTestCustomApi
+          ? {
+              templateName: testTemplateName.trim() || selectedTestAccount?.defaultTemplateName || undefined,
+              language: selectedTestAccount?.defaultLanguage || "en",
+              variables: parsedVars,
+            }
+          : undefined,
       );
-      setTestResult({ ok: true, msg: `Delivered via Meta Cloud API (${res.messageId || "confirmed"}).` });
+      setTestResult({
+        ok: true,
+        msg: isSelectedTestCustomApi
+          ? `Delivered via ${selectedTestAccount?.providerName || "Third-Party API"} (${res.messageId || "confirmed"}).`
+          : `Delivered via Meta Cloud API (${res.messageId || "confirmed"}).`,
+      });
     } catch (err) {
       setTestResult({ ok: false, msg: err instanceof Error ? err.message : "Test message delivery failed" });
     } finally {
@@ -388,6 +478,11 @@ export function WhatsAppEmbeddedSignupModal({
                           Default
                         </span>
                       )}
+                      {acc.connectionType === "custom_api" && (
+                        <span className="rounded border border-violet-200 bg-violet-50 px-1.5 py-0.2 text-[10px] font-semibold text-violet-700">
+                          Third-Party API
+                        </span>
+                      )}
                       {acc.coexistence && (
                         <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-700">
                           Coexistence
@@ -395,12 +490,18 @@ export function WhatsAppEmbeddedSignupModal({
                       )}
                       <span className="inline-flex items-center gap-1 text-[10.5px] text-[#71717a]">
                         <span className="size-1.5 rounded-full bg-emerald-600" />
-                        {acc.qualityRating || "GREEN"}
+                        {acc.connectionType === "custom_api" ? acc.providerName || "Custom API" : acc.qualityRating || "GREEN"}
                       </span>
                     </div>
                     <div className="truncate text-[11px] text-[#71717a]">
-                      {acc.verifiedName || "Verified Business"} · ID{" "}
-                      <span className="font-mono">{acc.phoneNumberId}</span>
+                      {acc.connectionType === "custom_api"
+                        ? `${acc.providerName || "Custom API"}${acc.apiUrl ? ` · ${acc.apiUrl}` : ""}`
+                        : (
+                          <>
+                            {acc.verifiedName || "Verified Business"} · ID{" "}
+                            <span className="font-mono">{acc.phoneNumberId}</span>
+                          </>
+                        )}
                     </div>
                   </div>
 
@@ -466,6 +567,17 @@ export function WhatsAppEmbeddedSignupModal({
                 }`}
               >
                 Manual Tokens
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("custom_api")}
+                className={`flex-1 rounded py-1.5 transition ${
+                  activeTab === "custom_api"
+                    ? "bg-white text-[#171717] shadow-2xs"
+                    : "text-[#71717a] hover:text-[#171717]"
+                }`}
+              >
+                Third-Party API
               </button>
               {isConnected && (
                 <button
@@ -663,7 +775,201 @@ export function WhatsAppEmbeddedSignupModal({
               </form>
             )}
 
-            {/* Tab 3: Test Delivery */}
+            {/* Tab 3: Third-Party / Custom WhatsApp API */}
+            {activeTab === "custom_api" && (
+              <form onSubmit={handleCustomApiSubmit} className="mt-4 space-y-3">
+                <div className="rounded-md border border-[#eaeaea] bg-[#fafafa] p-3 text-[11.5px] text-[#52525b] space-y-1">
+                  <div className="font-semibold text-[#171717]">
+                    Use another WhatsApp platform (AiSensy, Interakt, Wati, DoubleTick, or any REST API)
+                  </div>
+                  <p className="m-0 leading-relaxed text-[#71717a]">
+                    {selectedPreset.hint}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">Platform Preset</label>
+                    <select
+                      value={customPresetId}
+                      onChange={(e) => applyCustomPreset(e.target.value)}
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    >
+                      {CUSTOM_WHATSAPP_PRESETS.map((preset) => (
+                        <option key={preset.id} value={preset.id}>
+                          {preset.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">Provider Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={customProviderName}
+                      onChange={(e) => setCustomProviderName(e.target.value)}
+                      placeholder="e.g. AiSensy / Wati / Interakt"
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">
+                      Line Label <span className="font-normal text-[#71717a]">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={numberLabel}
+                      onChange={(e) => setNumberLabel(e.target.value)}
+                      placeholder="e.g. Client BSP Line"
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">
+                      Display Phone <span className="font-normal text-[#71717a]">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={customDisplayPhone}
+                      onChange={(e) => setCustomDisplayPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#171717]">API Endpoint URL (HTTPS)</label>
+                  <input
+                    type="url"
+                    required
+                    value={customApiUrl}
+                    onChange={(e) => setCustomApiUrl(e.target.value)}
+                    placeholder="https://api.yourprovider.com/v1/sendTemplate"
+                    className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">Auth Method</label>
+                    <select
+                      value={customAuthType}
+                      onChange={(e) => setCustomAuthType(e.target.value as CustomWhatsAppAuthType)}
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    >
+                      <option value="bearer">Bearer Token (Authorization header)</option>
+                      <option value="header">Custom Header (e.g. X-API-Key / Authorization)</option>
+                      <option value="body">Inside JSON Body (via {"{{api_key}}"})</option>
+                      <option value="query">URL Query Parameter</option>
+                    </select>
+                  </div>
+                  {customAuthType === "header" || customAuthType === "bearer" ? (
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#171717]">Header Name</label>
+                      <input
+                        type="text"
+                        value={customAuthHeaderName}
+                        onChange={(e) => setCustomAuthHeaderName(e.target.value)}
+                        placeholder={customAuthType === "bearer" ? "Authorization" : "X-API-Key"}
+                        className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                      />
+                    </div>
+                  ) : customAuthType === "query" ? (
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#171717]">Query Param Name</label>
+                      <input
+                        type="text"
+                        value={customAuthQueryParam}
+                        onChange={(e) => setCustomAuthQueryParam(e.target.value)}
+                        placeholder="apiKey"
+                        className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex items-end pb-2 text-[11px] text-[#71717a]">
+                      API key is injected wherever <code className="mx-1 font-mono text-[#171717]">{"{{api_key}}"}</code> appears in JSON.
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#171717]">API Key / Token</label>
+                  <input
+                    type="password"
+                    required
+                    value={customApiKey}
+                    onChange={(e) => setCustomApiKey(e.target.value)}
+                    placeholder="Paste your provider API key or token"
+                    className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">
+                      Default Template / Campaign Name <span className="font-normal text-[#71717a]">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={customDefaultTemplate}
+                      onChange={(e) => setCustomDefaultTemplate(e.target.value)}
+                      placeholder="e.g. appointment_confirmation"
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">Default Language</label>
+                    <input
+                      type="text"
+                      value={customDefaultLanguage}
+                      onChange={(e) => setCustomDefaultLanguage(e.target.value)}
+                      placeholder="en"
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-[12px] font-medium text-[#171717]">JSON Request Body Template</label>
+                    <span className="text-[10.5px] text-[#71717a]">
+                      Vars: <code>{"{{to}}"}</code>, <code>{"{{to_with_plus}}"}</code>, <code>{"{{template_name}}"}</code>, <code>{"{{variables_json}}"}</code>, <code>{"{{var1}}"}</code>
+                    </span>
+                  </div>
+                  <textarea
+                    rows={6}
+                    required
+                    value={customPayloadTemplate}
+                    onChange={(e) => setCustomPayloadTemplate(e.target.value)}
+                    className="mt-1 w-full rounded-md border border-[#eaeaea] bg-white p-2.5 font-mono text-[11.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-[#eaeaea] pt-3.5">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="inline-flex h-8 items-center rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] font-medium text-[#52525b] hover:bg-[#f4f4f5]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="inline-flex h-8 items-center rounded-md bg-[#2563eb] px-3.5 text-[12.5px] font-medium text-white hover:bg-[#1d4ed8] disabled:opacity-50"
+                  >
+                    {busy ? "Saving..." : isConnected ? "Add API Line" : "Save & Connect API"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Tab 4: Test Delivery */}
             {activeTab === "test" && (
               <form onSubmit={handleSendTest} className="mt-4 space-y-3">
                 {accounts.length > 1 && (
@@ -671,12 +977,18 @@ export function WhatsAppEmbeddedSignupModal({
                     <label className="block text-[12px] font-medium text-[#171717]">Send From Number</label>
                     <select
                       value={selectedTestSenderId}
-                      onChange={(e) => setSelectedTestSenderId(e.target.value)}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setSelectedTestSenderId(nextId);
+                        const nextAcc = accounts.find((a) => a.accountId === nextId);
+                        if (nextAcc?.defaultTemplateName) setTestTemplateName(nextAcc.defaultTemplateName);
+                      }}
                       className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[13px] text-[#171717] focus:border-[#171717] focus:outline-none"
                     >
                       {accounts.map((acc) => (
                         <option key={acc.accountId} value={acc.accountId}>
                           {acc.displayPhoneNumber} — {acc.label || acc.verifiedName}{" "}
+                          {acc.connectionType === "custom_api" ? "(Third-Party API)" : ""}{" "}
                           {acc.isPrimary ? "(Default)" : ""}
                         </option>
                       ))}
@@ -698,15 +1010,44 @@ export function WhatsAppEmbeddedSignupModal({
                   />
                 </div>
 
-                <div>
-                  <label className="block text-[12px] font-medium text-[#171717]">Message</label>
-                  <textarea
-                    rows={3}
-                    value={testText}
-                    onChange={(e) => setTestText(e.target.value)}
-                    className="mt-1 w-full rounded-md border border-[#eaeaea] bg-white p-2.5 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
-                  />
-                </div>
+                {isSelectedTestCustomApi ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#171717]">
+                        Template / Campaign Name
+                      </label>
+                      <input
+                        type="text"
+                        value={testTemplateName}
+                        onChange={(e) => setTestTemplateName(e.target.value)}
+                        placeholder={selectedTestAccount?.defaultTemplateName || "e.g. appointment_confirmation"}
+                        className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#171717]">
+                        Variables <span className="font-normal text-[#71717a]">(comma separated)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={testTemplateVars}
+                        onChange={(e) => setTestTemplateVars(e.target.value)}
+                        placeholder="John, Tomorrow 11 AM"
+                        className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[12px] font-medium text-[#171717]">Message</label>
+                    <textarea
+                      rows={3}
+                      value={testText}
+                      onChange={(e) => setTestText(e.target.value)}
+                      className="mt-1 w-full rounded-md border border-[#eaeaea] bg-white p-2.5 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </div>
+                )}
 
                 {testResult && (
                   <div

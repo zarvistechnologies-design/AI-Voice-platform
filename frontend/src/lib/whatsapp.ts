@@ -406,6 +406,11 @@ export type WhatsAppAccountItem = {
   accountId: string;
   phoneNumberId: string;
   wabaId: string;
+  connectionType?: "meta" | "custom_api";
+  providerName?: string;
+  apiUrl?: string;
+  defaultTemplateName?: string;
+  defaultLanguage?: string;
   displayPhoneNumber: string;
   verifiedName: string;
   qualityRating: string;
@@ -426,6 +431,11 @@ export type WhatsAppConnectionStatus = {
   metadata?: {
     wabaId?: string;
     phoneNumberId?: string;
+    connectionType?: "meta" | "custom_api";
+    providerName?: string;
+    apiUrl?: string;
+    defaultTemplateName?: string;
+    defaultLanguage?: string;
     displayPhoneNumber?: string;
     verifiedName?: string;
     qualityRating?: string;
@@ -495,6 +505,29 @@ export const whatsappApi = {
     method: "POST",
     body: JSON.stringify(payload),
   }),
+  connectCustomApi: (payload: {
+    accountId?: string;
+    providerName: string;
+    label?: string;
+    displayPhoneNumber?: string;
+    apiUrl: string;
+    httpMethod?: "POST" | "PUT";
+    authType: "bearer" | "header" | "body" | "query";
+    authHeaderName?: string;
+    authQueryParam?: string;
+    apiKey: string;
+    payloadTemplate: string;
+    defaultTemplateName?: string;
+    defaultLanguage?: string;
+    setAsPrimary?: boolean;
+  }) => req<{
+    ok: boolean;
+    message: string;
+    phoneDetails: Record<string, unknown>;
+  }>("/api/integrations/whatsapp/custom-api", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  }),
   syncCoexistence: (phoneNumberId?: string) => req<{
     ok: boolean;
     phoneNumberId: string;
@@ -513,9 +546,21 @@ export const whatsappApi = {
         body: JSON.stringify(payload),
       },
     ),
-  sendTestMessage: (to: string, message?: string, fromPhoneNumberId?: string) => req<{ ok: boolean; messageId?: string; sentTo?: string; sentFromPhoneNumberId?: string; error?: string }>("/api/integrations/whatsapp/test-message", {
+  sendTestMessage: (
+    to: string,
+    message?: string,
+    fromPhoneNumberId?: string,
+    templateOpts?: { templateName?: string; language?: string; variables?: string[] },
+  ) => req<{ ok: boolean; messageId?: string; sentTo?: string; sentFromPhoneNumberId?: string; connectionType?: string; error?: string }>("/api/integrations/whatsapp/test-message", {
     method: "POST",
-    body: JSON.stringify({ to, message, fromPhoneNumberId }),
+    body: JSON.stringify({
+      to,
+      message,
+      fromPhoneNumberId,
+      ...(templateOpts?.templateName ? { templateName: templateOpts.templateName } : {}),
+      ...(templateOpts?.language ? { language: templateOpts.language } : {}),
+      ...(templateOpts?.variables?.length ? { variables: templateOpts.variables } : {}),
+    }),
   }),
   disconnect: (phoneNumberId?: string) => {
     const qs = phoneNumberId ? `?phoneNumberId=${encodeURIComponent(phoneNumberId)}` : "";

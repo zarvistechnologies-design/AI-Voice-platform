@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { integrationsApi, type IntegrationProvider } from "@/lib/integrations";
+import {
+  CUSTOM_WHATSAPP_PRESETS,
+  type CustomWhatsAppAuthType,
+} from "@/lib/whatsappCustomPresets";
 
 declare global {
   interface Window {
@@ -40,7 +44,7 @@ export function WhatsAppModal({
   const metadata = (integration?.metadata ?? {}) as Record<string, unknown>;
 
   const [busy, setBusy] = useState(false);
-  const [connectMode, setConnectMode] = useState<"popup" | "manual">("popup");
+  const [connectMode, setConnectMode] = useState<"popup" | "manual" | "custom_api">("popup");
   const [useCoexistence, setUseCoexistence] = useState(false);
   const [sdkStatus, setSdkStatus] = useState<"loading" | "ready" | "error">("loading");
   const metaAppId = process.env.NEXT_PUBLIC_META_APP_ID?.trim();
@@ -55,6 +59,34 @@ export function WhatsAppModal({
   const [manualWabaId, setManualWabaId] = useState("");
   const [manualAccessToken, setManualAccessToken] = useState("");
 
+  // Third-Party / Custom API state
+  const [customPresetId, setCustomPresetId] = useState("custom");
+  const [customProviderName, setCustomProviderName] = useState(CUSTOM_WHATSAPP_PRESETS[0].providerName);
+  const [customDisplayPhone, setCustomDisplayPhone] = useState("");
+  const [customApiUrl, setCustomApiUrl] = useState(CUSTOM_WHATSAPP_PRESETS[0].apiUrl);
+  const [customAuthType, setCustomAuthType] = useState<CustomWhatsAppAuthType>(CUSTOM_WHATSAPP_PRESETS[0].authType);
+  const [customAuthHeaderName, setCustomAuthHeaderName] = useState(CUSTOM_WHATSAPP_PRESETS[0].authHeaderName);
+  const [customAuthQueryParam, setCustomAuthQueryParam] = useState(CUSTOM_WHATSAPP_PRESETS[0].authQueryParam);
+  const [customApiKey, setCustomApiKey] = useState("");
+  const [customDefaultTemplate, setCustomDefaultTemplate] = useState("");
+  const [customDefaultLanguage, setCustomDefaultLanguage] = useState("en");
+  const [customPayloadTemplate, setCustomPayloadTemplate] = useState(CUSTOM_WHATSAPP_PRESETS[0].payloadTemplate);
+
+  const isConnectedCustomApi = metadata.connectionType === "custom_api";
+  const selectedPreset = CUSTOM_WHATSAPP_PRESETS.find((p) => p.id === customPresetId) || CUSTOM_WHATSAPP_PRESETS[0];
+
+  function applyCustomPreset(presetId: string) {
+    setCustomPresetId(presetId);
+    const preset = CUSTOM_WHATSAPP_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setCustomProviderName(preset.providerName);
+    setCustomApiUrl(preset.apiUrl);
+    setCustomAuthType(preset.authType);
+    setCustomAuthHeaderName(preset.authHeaderName);
+    setCustomAuthQueryParam(preset.authQueryParam);
+    setCustomPayloadTemplate(preset.payloadTemplate);
+  }
+
   const sessionInfoRef = useRef<{
     waba_id?: string;
     phone_number_id?: string;
@@ -65,6 +97,8 @@ export function WhatsAppModal({
 
   // Test message state
   const [recipientPhone, setRecipientPhone] = useState("");
+  const [testTemplateName, setTestTemplateName] = useState(String(metadata.defaultTemplateName || ""));
+  const [testTemplateVars, setTestTemplateVars] = useState("");
   const [testMessage, setTestMessage] = useState(
     "✅ *Appointment Confirmed - Vozon Health*\n\nHello! Your appointment is confirmed for tomorrow at 11:30 AM with Dr. Saroya.\n📍 Location: City Branch\n\nPlease arrive 10 minutes prior.",
   );
@@ -253,9 +287,20 @@ export function WhatsAppModal({
     setTestResult(null);
 
     try {
+      const parsedVars = testTemplateVars
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
       const res = await integrationsApi.sendWhatsAppTestMessage(
         recipientPhone.trim(),
         testMessage.trim(),
+        isConnectedCustomApi
+          ? {
+              templateName: testTemplateName.trim() || String(metadata.defaultTemplateName || "") || undefined,
+              language: String(metadata.defaultLanguage || "en"),
+              variables: parsedVars,
+            }
+          : undefined,
       );
       setTestResult({ ok: true, messageId: res.messageId });
       onSuccess(`Test message sent successfully to ${res.sentTo}!`);
@@ -263,6 +308,36 @@ export function WhatsAppModal({
       const message = err instanceof Error ? err.message : "Failed to send test message.";
       setTestResult({ ok: false, error: message });
       onError(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCustomApiConnect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customApiUrl.trim() || !customApiKey.trim()) {
+      onError("Please provide API Endpoint URL and API Key.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await integrationsApi.connectWhatsAppCustomApi({
+        providerName: customProviderName.trim() || "Custom WhatsApp API",
+        displayPhoneNumber: customDisplayPhone.trim() || undefined,
+        apiUrl: customApiUrl.trim(),
+        httpMethod: "POST",
+        authType: customAuthType,
+        authHeaderName: customAuthHeaderName.trim() || undefined,
+        authQueryParam: customAuthQueryParam.trim() || undefined,
+        apiKey: customApiKey.trim(),
+        payloadTemplate: customPayloadTemplate.trim(),
+        defaultTemplateName: customDefaultTemplate.trim() || undefined,
+        defaultLanguage: customDefaultLanguage.trim() || "en",
+      });
+      onSuccess(res.message || "Third-party WhatsApp API connected!");
+      onClose();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Failed to connect third-party WhatsApp API.");
     } finally {
       setBusy(false);
     }
@@ -356,7 +431,18 @@ export function WhatsAppModal({
                       : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  Developer Token (Test Number)
+                  Manual Meta Tokens
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConnectMode("custom_api")}
+                  className={`wa-integration-tab pb-2.5 transition -mb-px cursor-pointer ${
+                    connectMode === "custom_api"
+                      ? "text-[#118778] border-b-2 border-[#118778] font-semibold"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Third-Party API
                 </button>
               </div>
 
@@ -449,7 +535,7 @@ export function WhatsAppModal({
                     </p>
                   </div>
                 </div>
-              ) : (
+              ) : connectMode === "manual" ? (
                 /* Developer / Sandbox Direct Connect */
                 <form onSubmit={handleManualConnect} className="space-y-3 text-xs">
                   <div className="wa-integration-surface rounded-xl border border-[#b8c8c3] bg-[#edf7f4] p-3 text-[#123d35]">
@@ -501,6 +587,121 @@ export function WhatsAppModal({
                     {busy ? "Verifying..." : "Connect Credentials"}
                   </button>
                 </form>
+              ) : null}
+              {connectMode === "custom_api" && (
+                <form onSubmit={handleCustomApiConnect} className="space-y-3 text-xs">
+                  <div className="wa-integration-surface rounded-xl border border-[#b8c8c3] bg-[#edf7f4] p-3 text-[#123d35]">
+                    <strong>Third-Party WhatsApp API</strong>: Connect AiSensy, Interakt, Wati, DoubleTick, or any REST API to send templates directly without Meta tokens.
+                    <div className="mt-1 text-[11px] text-slate-600">{selectedPreset.hint}</div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1 font-semibold text-slate-700">
+                      Platform Preset
+                      <select
+                        value={customPresetId}
+                        onChange={(e) => applyCustomPreset(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                      >
+                        {CUSTOM_WHATSAPP_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>{preset.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="grid gap-1 font-semibold text-slate-700">
+                      Provider Name
+                      <input
+                        type="text"
+                        required
+                        value={customProviderName}
+                        onChange={(e) => setCustomProviderName(e.target.value)}
+                        placeholder="e.g. AiSensy / Wati"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="grid gap-1 font-semibold text-slate-700">
+                    API Endpoint URL (HTTPS)
+                    <input
+                      type="url"
+                      required
+                      value={customApiUrl}
+                      onChange={(e) => setCustomApiUrl(e.target.value)}
+                      placeholder="https://api.yourprovider.com/v1/sendTemplate"
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1 font-semibold text-slate-700">
+                      Auth Method
+                      <select
+                        value={customAuthType}
+                        onChange={(e) => setCustomAuthType(e.target.value as CustomWhatsAppAuthType)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                      >
+                        <option value="bearer">Bearer Token</option>
+                        <option value="header">Custom Header</option>
+                        <option value="body">In JSON Body ({"{{api_key}}"})</option>
+                        <option value="query">Query Param</option>
+                      </select>
+                    </label>
+                    <label className="grid gap-1 font-semibold text-slate-700">
+                      API Key / Token
+                      <input
+                        type="password"
+                        required
+                        value={customApiKey}
+                        onChange={(e) => setCustomApiKey(e.target.value)}
+                        placeholder="Paste API key"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1 font-semibold text-slate-700">
+                      Default Template Name (Optional)
+                      <input
+                        type="text"
+                        value={customDefaultTemplate}
+                        onChange={(e) => setCustomDefaultTemplate(e.target.value)}
+                        placeholder="e.g. appointment_confirmation"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                      />
+                    </label>
+                    <label className="grid gap-1 font-semibold text-slate-700">
+                      Display Phone (Optional)
+                      <input
+                        type="text"
+                        value={customDisplayPhone}
+                        onChange={(e) => setCustomDisplayPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <label className="grid gap-1 font-semibold text-slate-700">
+                    JSON Payload Template
+                    <textarea
+                      rows={5}
+                      required
+                      value={customPayloadTemplate}
+                      onChange={(e) => setCustomPayloadTemplate(e.target.value)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] font-normal text-slate-900 focus:border-[#118778] focus:outline-none"
+                    />
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="wa-integration-primary mt-2 w-full rounded-xl bg-[#118778] py-2.5 px-4 text-sm font-semibold text-white hover:bg-[#0e6f62] shadow-sm transition disabled:opacity-50 cursor-pointer"
+                  >
+                    {busy ? "Saving..." : "Connect Third-Party API"}
+                  </button>
+                </form>
               )}
             </div>
           ) : (
@@ -513,29 +714,55 @@ export function WhatsAppModal({
                     Connected Account Information
                   </strong>
                   <div className="flex items-center gap-1.5">
+                    {isConnectedCustomApi ? (
+                      <span className="rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-bold text-violet-700 uppercase">
+                        Third-Party API
+                      </span>
+                    ) : null}
                     {metadata.coexistence ? (
                       <span className="rounded-full bg-teal-50 border border-teal-200 px-2 py-0.5 text-[10px] font-bold text-teal-700 uppercase">
                         Coexistence
                       </span>
                     ) : null}
                     <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700 uppercase">
-                      Active WABA
+                      {isConnectedCustomApi ? String(metadata.providerName || "Connected") : "Active WABA"}
                     </span>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <span className="text-slate-500 block text-[11px]">Phone Number ID</span>
-                    <span className="font-mono text-slate-900 text-xs font-semibold">
-                      {String(metadata.phoneNumberId || integration?.accountId || "—")}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block text-[11px]">WABA ID</span>
-                    <span className="font-mono text-slate-900 text-xs font-semibold">
-                      {String(metadata.wabaId || "—")}
-                    </span>
-                  </div>
+                  {isConnectedCustomApi ? (
+                    <>
+                      <div className="col-span-2">
+                        <span className="text-slate-500 block text-[11px]">API Endpoint</span>
+                        <span className="font-mono text-slate-900 text-xs font-semibold break-all">
+                          {String(metadata.apiUrl || "—")}
+                        </span>
+                      </div>
+                      {metadata.defaultTemplateName ? (
+                        <div>
+                          <span className="text-slate-500 block text-[11px]">Default Template</span>
+                          <span className="font-mono text-slate-900 text-xs font-semibold">
+                            {String(metadata.defaultTemplateName)}
+                          </span>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="text-slate-500 block text-[11px]">Phone Number ID</span>
+                        <span className="font-mono text-slate-900 text-xs font-semibold">
+                          {String(metadata.phoneNumberId || integration?.accountId || "—")}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block text-[11px]">WABA ID</span>
+                        <span className="font-mono text-slate-900 text-xs font-semibold">
+                          {String(metadata.wabaId || "—")}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   {metadata.businessName || metadata.businessId ? (
                     <div className="col-span-2">
                       <span className="text-slate-500 block text-[11px]">Business Portfolio</span>
@@ -598,15 +825,40 @@ export function WhatsAppModal({
                   />
                 </label>
 
-                <label className="grid gap-1.5 font-semibold text-slate-700">
-                  Message Body
-                  <textarea
-                    rows={3}
-                    value={testMessage}
-                    onChange={(e) => setTestMessage(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#118778] focus:outline-none"
-                  />
-                </label>
+                {isConnectedCustomApi ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1.5 font-semibold text-slate-700">
+                      Template / Campaign Name
+                      <input
+                        type="text"
+                        placeholder={String(metadata.defaultTemplateName || "e.g. appointment_confirmation")}
+                        value={testTemplateName}
+                        onChange={(e) => setTestTemplateName(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-normal text-slate-900 placeholder:text-slate-400 focus:border-[#118778] focus:outline-none"
+                      />
+                    </label>
+                    <label className="grid gap-1.5 font-semibold text-slate-700">
+                      Variables (comma separated)
+                      <input
+                        type="text"
+                        placeholder="John, Tomorrow 11 AM"
+                        value={testTemplateVars}
+                        onChange={(e) => setTestTemplateVars(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-slate-900 placeholder:text-slate-400 focus:border-[#118778] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <label className="grid gap-1.5 font-semibold text-slate-700">
+                    Message Body
+                    <textarea
+                      rows={3}
+                      value={testMessage}
+                      onChange={(e) => setTestMessage(e.target.value)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#118778] focus:outline-none"
+                    />
+                  </label>
+                )}
 
                 <button
                   type="submit"
