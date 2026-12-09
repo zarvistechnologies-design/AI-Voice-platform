@@ -105,14 +105,27 @@ function snapshotFormFromPlan(plan: WhiteLabelPlan | undefined, overview: Partne
   };
 }
 
+function toSimpleBillingMode(
+  billingMode: string | undefined,
+  effectiveBillingMode: string | undefined,
+  fallback: "manual" | "recharge" | "retail",
+): "manual" | "recharge" {
+  const resolved = billingMode === "manual" || billingMode === "recharge" || billingMode === "retail"
+    ? billingMode
+    : effectiveBillingMode || fallback;
+  return resolved === "manual" ? "manual" : "recharge";
+}
+
 function buildInitialFormState(
   mode: "add" | "edit",
   overview: PartnerOverview,
+  gateway: WhiteLabelPaymentGateway | null,
   publishedBrands: PartnerOverview["brands"],
   publishedPlans: WhiteLabelPlan[],
   customerRow: WhiteLabelCustomer | null,
   customerDetails: PartnerCustomerBilling | null,
 ) {
+  const fallback = defaultAccountBillingMode(overview, gateway);
   if (mode === "add") {
     const firstBrand = publishedBrands[0];
     const firstPlan = publishedPlans[0];
@@ -123,7 +136,7 @@ function buildInitialFormState(
       externalCustomerId: "",
       brandId: firstBrand ? documentId(firstBrand) : "",
       planId: firstPlan ? documentId(firstPlan) : "",
-      billingMode: "inherit" as CustomerBillingMode,
+      billingMode: toSimpleBillingMode(undefined, undefined, fallback) as CustomerBillingMode,
       lifecycleStatus: "active" as "active" | "suspended",
       subscriptionStatus: "active",
       currentPeriodEnd: "",
@@ -141,7 +154,11 @@ function buildInitialFormState(
       externalCustomerId: customerDetails.customer.externalCustomerId ?? customerRow?.externalCustomerId ?? "",
       brandId: customerDetails.customer.brandId ?? "",
       planId: s.planId ?? customerRow?.subscription?.planId ?? "",
-      billingMode: (s.billingMode ?? customerRow?.subscription?.billingMode ?? "inherit") as CustomerBillingMode,
+      billingMode: toSimpleBillingMode(
+        s.billingMode ?? customerRow?.subscription?.billingMode,
+        s.effectiveBillingMode ?? customerRow?.subscription?.effectiveBillingMode,
+        fallback,
+      ) as CustomerBillingMode,
       lifecycleStatus: (customerDetails.customer.lifecycleStatus === "suspended" ? "suspended" : "active") as "active" | "suspended",
       subscriptionStatus: s.status || "active",
       currentPeriodEnd: toDatetimeLocalValue(s.currentPeriodEnd),
@@ -219,7 +236,6 @@ function CustomerConfigForm({
 }) {
   const publishedPlans = useMemo(() => overview.plans.filter((p) => p.status === "published"), [overview.plans]);
   const publishedBrands = useMemo(() => overview.brands.filter((b) => b.status === "published"), [overview.brands]);
-  const fallbackMode = useMemo(() => defaultAccountBillingMode(overview, gateway), [overview, gateway]);
   const activePacksCount = useMemo(
     () => (overview.account.rechargePackages ?? []).filter((pkg) => pkg.active).length,
     [overview.account.rechargePackages],
@@ -227,8 +243,8 @@ function CustomerConfigForm({
   const razorpayReady = gateway?.gatewayMode === "custom" && gateway.hasCustomKeySecret;
 
   const initial = useMemo(
-    () => buildInitialFormState(mode, overview, publishedBrands, publishedPlans, customerRow, customerDetails),
-    [mode, overview, publishedBrands, publishedPlans, customerRow, customerDetails],
+    () => buildInitialFormState(mode, overview, gateway, publishedBrands, publishedPlans, customerRow, customerDetails),
+    [mode, overview, gateway, publishedBrands, publishedPlans, customerRow, customerDetails],
   );
 
   const [localError, setLocalError] = useState("");
@@ -259,26 +275,26 @@ function CustomerConfigForm({
     }
   }
 
-  const effectiveBillingMode = billingMode === "inherit" ? fallbackMode : billingMode;
+  const effectiveBillingMode: "manual" | "recharge" = billingMode === "manual" ? "manual" : "recharge";
   const activeBrandDomain = useMemo(
     () => overview.domains.some((item) => item.brandId === brandId && item.kind === "app" && item.status === "active"),
     [overview.domains, brandId],
   );
   const addPrerequisites = mode === "add"
     ? [
-        ...(overview.account.status !== "active"
-          ? [{ label: `Partner account must be active (currently ${overview.account.status}).`, tab: undefined }]
-          : []),
-        ...(!publishedBrands.length
-          ? [{ label: "Publish a brand in the Branding tab before adding clients.", tab: "brand" as const }]
-          : []),
-        ...(publishedBrands.length && !activeBrandDomain
-          ? [{ label: "Verify and activate an app domain for the selected brand in Domains.", tab: "domains" as const }]
-          : []),
-        ...(!publishedPlans.length
-          ? [{ label: "Create and publish at least one pricing plan in Pricing plans.", tab: "plans" as const }]
-          : []),
-      ]
+      ...(overview.account.status !== "active"
+        ? [{ label: `Partner account must be active (currently ${overview.account.status}).`, tab: undefined }]
+        : []),
+      ...(!publishedBrands.length
+        ? [{ label: "Publish a brand in the Branding tab before adding clients.", tab: "brand" as const }]
+        : []),
+      ...(publishedBrands.length && !activeBrandDomain
+        ? [{ label: "Verify and activate an app domain for the selected brand in Domains.", tab: "domains" as const }]
+        : []),
+      ...(!publishedPlans.length
+        ? [{ label: "Create and publish at least one pricing plan in Pricing plans.", tab: "plans" as const }]
+        : []),
+    ]
     : [];
   const currentWalletCurrency = String(
     customerDetails?.wallet.currency ?? customerRow?.wallet?.currency ?? customerRow?.subscription?.priceSnapshot?.currency ?? config.currency,
@@ -293,10 +309,6 @@ function CustomerConfigForm({
       setLocalError(addPrerequisites[0].label);
       return;
     }
-    if (effectiveBillingMode === "retail" && overview.account.retailBilling?.transferMode === "full_amount" && nextPlanCurrency !== "INR") {
-      setLocalError("Razorpay Route full-amount settlement supports INR customer plans only. Choose an INR plan or switch billing mode.");
-      return;
-    }
     if (currencyWillChange && !migrateCurrencyConfirmed) {
       setLocalError(`Confirm converting the customer's wallet currency from ${currentWalletCurrency} to ${nextPlanCurrency} before saving.`);
       return;
@@ -304,27 +316,27 @@ function CustomerConfigForm({
 
     const customPricingPayload = overview.account.entitlements.customCustomerPricing
       ? {
-          price: {
-            currency: config.currency,
-            billingType: config.billingType,
-            recurringAmountMinor: Math.round(Number(config.recurringPrice || 0) * 100),
-            interval: config.interval,
-            setupFeeMinor: Math.round(Number(config.setupFee || 0) * 100),
-            trialDays: config.billingType === "permanent" ? 0 : Math.max(0, Math.round(Number(config.trialDays || 0))),
-            taxBehavior: config.taxBehavior,
-          },
-          usagePricing: {
-            mode: config.usageMode,
-            markupBps: Math.round(Number(config.markupPercent || 0) * 100),
-            perMinuteAmountMinor: Math.round(Number(config.perMinutePrice || 0) * 100),
-            minimumCallAmountMinor: Math.round(Number(config.minimumCall || 0) * 100),
-            overageEnabled: config.overageEnabled,
-          },
-          allowances: {
-            includedCredits: Number(config.includedCredits || 0),
-            includedMinutes: Math.round(Number(config.includedMinutes || 0)),
-          },
-        }
+        price: {
+          currency: config.currency,
+          billingType: config.billingType,
+          recurringAmountMinor: Math.round(Number(config.recurringPrice || 0) * 100),
+          interval: config.interval,
+          setupFeeMinor: Math.round(Number(config.setupFee || 0) * 100),
+          trialDays: config.billingType === "permanent" ? 0 : Math.max(0, Math.round(Number(config.trialDays || 0))),
+          taxBehavior: config.taxBehavior,
+        },
+        usagePricing: {
+          mode: config.usageMode,
+          markupBps: Math.round(Number(config.markupPercent || 0) * 100),
+          perMinuteAmountMinor: Math.round(Number(config.perMinutePrice || 0) * 100),
+          minimumCallAmountMinor: Math.round(Number(config.minimumCall || 0) * 100),
+          overageEnabled: config.overageEnabled,
+        },
+        allowances: {
+          includedCredits: Number(config.includedCredits || 0),
+          includedMinutes: Math.round(Number(config.includedMinutes || 0)),
+        },
+      }
       : {};
 
     const snapshotPayload = {
@@ -352,7 +364,7 @@ function CustomerConfigForm({
           externalCustomerId: externalCustomerId.trim(),
           brandId,
           planId,
-          billingMode,
+          billingMode: effectiveBillingMode,
           initialCredits: initialCredits === "" ? undefined : Number(initialCredits),
           ...snapshotPayload,
         });
@@ -377,7 +389,7 @@ function CustomerConfigForm({
           organizationName: organizationName.trim(),
           externalCustomerId: externalCustomerId.trim(),
           lifecycleStatus,
-          billingMode,
+          billingMode: effectiveBillingMode,
           planId: planId || undefined,
           migrateWalletCurrency: currencyWillChange ? migrateCurrencyConfirmed : false,
           subscriptionStatus,
@@ -505,17 +517,15 @@ function CustomerConfigForm({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-[#1d342e]">2. Assign Billing Mode &amp; Plan</h2>
           <span className="rounded-full bg-[#e6f4f1] px-2.5 py-1 text-[11px] font-bold uppercase text-[#11695c]">
-            Client sees: {effectiveBillingMode === "manual" ? "Manual credits only (no Razorpay box)" : effectiveBillingMode === "recharge" ? "Plan + Partner Razorpay recharge packs" : "Full Razorpay checkout + recharge packs"}
+            Client sees: {effectiveBillingMode === "manual" ? "Manual credits only (no Razorpay box)" : "Plan + Partner Razorpay recharge packs"}
           </span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={labelClass}>
             <span>Billing assignment for this client</span>
-            <select className={fieldClass} value={billingMode} onChange={(e) => setBillingMode(e.target.value as CustomerBillingMode)}>
-              <option value="manual">Manual / Offline credits (Partner assigns plan &amp; credits manually)</option>
-              <option value="recharge">Plan + Client Razorpay Self-Serve Recharge (Uses your Razorpay &amp; packs)</option>
-              <option value="retail">Full Razorpay Retail Checkout (Invoices + Razorpay recharge)</option>
-              <option value="inherit">Auto / Inherit account default (currently {fallbackMode})</option>
+            <select className={fieldClass} value={effectiveBillingMode} onChange={(e) => setBillingMode(e.target.value as CustomerBillingMode)}>
+              <option value="manual">Manual (Partner assigns plan &amp; credits manually)</option>
+              <option value="recharge">Razorpay (Client buys credits using your Razorpay &amp; packs)</option>
             </select>
           </label>
           <label className={labelClass}>
