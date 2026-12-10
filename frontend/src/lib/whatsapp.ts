@@ -201,6 +201,10 @@ export type WhatsAppFlowNode = {
   footerText?: string;
   listButtonText?: string;
   listSections?: WhatsAppFlowListSection[];
+  dynamicOptionsVar?: string;
+  dynamicOptionIdField?: string;
+  dynamicOptionTitleField?: string;
+  dynamicOptionDescField?: string;
   ctaLabel?: string;
   ctaUrl?: string;
   templateName?: string;
@@ -210,7 +214,7 @@ export type WhatsAppFlowNode = {
   productRetailerIds?: string;
   triggerAdId?: string;
   captureField?: string;
-  validationType?: "none" | "email" | "number" | "phone" | "date" | "regex";
+  validationType?: "none" | "email" | "number" | "phone" | "date" | "regex" | "location";
   validationPattern?: string;
   validationErrorPrompt?: string;
   delayValue?: number;

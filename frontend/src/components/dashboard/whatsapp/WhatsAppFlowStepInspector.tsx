@@ -224,6 +224,36 @@ export function WhatsAppFlowStepInspector({
                   </button>
                 </div>
               ))}
+              <div className="space-y-2 border-t border-sky-200/70 pt-2 dark:border-sky-800/50">
+                <div className="wa-field">
+                  <label htmlFor="wa-insp-dyn-var">Dynamic Options Variable (from API, optional)</label>
+                  <input
+                    id="wa-insp-dyn-var"
+                    value={selectedNode.dynamicOptionsVar || ""}
+                    onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionsVar: e.target.value })}
+                    placeholder="e.g. products (JSON array variable)"
+                  />
+                </div>
+                {selectedNode.dynamicOptionsVar && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      value={selectedNode.dynamicOptionIdField || ""}
+                      onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionIdField: e.target.value })}
+                      placeholder="ID key (id)"
+                    />
+                    <input
+                      value={selectedNode.dynamicOptionTitleField || ""}
+                      onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionTitleField: e.target.value })}
+                      placeholder="Title key (name)"
+                    />
+                    <input
+                      value={selectedNode.dynamicOptionDescField || ""}
+                      onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionDescField: e.target.value })}
+                      placeholder="Desc key (price)"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -385,6 +415,36 @@ export function WhatsAppFlowStepInspector({
                   )}
                 </div>
               ))}
+              <div className="space-y-2 border-t border-sky-200/70 pt-2 dark:border-sky-800/50">
+                <div className="wa-field">
+                  <label htmlFor="wa-insp-dyn-var">Dynamic Options Variable (from API, optional)</label>
+                  <input
+                    id="wa-insp-dyn-var"
+                    value={selectedNode.dynamicOptionsVar || ""}
+                    onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionsVar: e.target.value })}
+                    placeholder="e.g. products (JSON array variable)"
+                  />
+                </div>
+                {selectedNode.dynamicOptionsVar && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <input
+                      value={selectedNode.dynamicOptionIdField || ""}
+                      onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionIdField: e.target.value })}
+                      placeholder="ID key (id)"
+                    />
+                    <input
+                      value={selectedNode.dynamicOptionTitleField || ""}
+                      onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionTitleField: e.target.value })}
+                      placeholder="Title key (name)"
+                    />
+                    <input
+                      value={selectedNode.dynamicOptionDescField || ""}
+                      onChange={(e) => onPatchNode(selectedNode.id, { dynamicOptionDescField: e.target.value })}
+                      placeholder="Desc key (price)"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -601,6 +661,7 @@ export function WhatsAppFlowStepInspector({
               <option value="number">Numeric Value (e.g. Budget / Age)</option>
               <option value="phone">Phone Number (8-15 digits)</option>
               <option value="date">Date (DD/MM/YYYY or YYYY-MM-DD)</option>
+              <option value="location">WhatsApp Location Pin (Lat/Lng)</option>
               <option value="regex">Custom RegExp Pattern</option>
             </select>
           </div>
