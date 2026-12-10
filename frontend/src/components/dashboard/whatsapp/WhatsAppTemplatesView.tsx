@@ -271,10 +271,11 @@ export function WhatsAppTemplatesView({
   const metaJsonPayload = useMemo(() => {
     if (!inspectedTemplate) return "";
     const components: unknown[] = [];
-    if (inspectedTemplate.headerText) {
+    const headerVars = extractVars(inspectedTemplate.headerText || "");
+    if (headerVars.length > 0) {
       components.push({
         type: "header",
-        parameters: [{ type: "text", text: inspectedTemplate.headerText }],
+        parameters: headerVars.map((v) => ({ type: "text", text: sampleVars[v] || `Val_${v}` })),
       });
     }
     if (activeVars.length > 0) {
@@ -448,13 +449,10 @@ export function WhatsAppTemplatesView({
     setSendingTest(true);
     setTestNotice(null);
     try {
-      const header = inspectedTemplate.headerText ? `*${inspectedTemplate.headerText}*\n\n` : "";
-      const footer = inspectedTemplate.footerText ? `\n\n_${inspectedTemplate.footerText}_` : "";
-      const fullMessage = `${header}${interpolatedInspectedBody}${footer}`;
-      const res = await whatsappApi.sendTestMessage(testPhone.trim(), fullMessage);
+      const res = await whatsappApi.sendTemplateTest(inspectedTemplate._id, testPhone.trim(), sampleVars);
       setTestNotice({
         ok: true,
-        msg: `Test sent via Meta Cloud API (${res.messageId || "confirmed"}).`,
+        msg: `Meta accepted the template send (${res.messageId}). Check message status for delivery.`,
       });
     } catch (err) {
       setTestNotice({ ok: false, msg: err instanceof Error ? err.message : "Delivery failed" });
