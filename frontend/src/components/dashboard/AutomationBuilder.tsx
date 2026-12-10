@@ -292,6 +292,12 @@ export function AutomationBuilder({ automationId }: { automationId: string }) {
             consentConfirmed: "true",
             ...(node.config.event === "contact_added" && !node.config.campaignId ? { campaignId: "all" } : {}),
             ...(node.config.event === "missed_call" && !node.config.phoneNumberId && readyInbound ? { phoneNumberId: readyInbound._id } : {}),
+            ...(node.config.event === "call_completed" ? {
+              callDirection: node.config.callDirection || "all",
+              agentId: node.config.agentId || "all",
+              phoneNumberId: node.config.phoneNumberId || "all",
+              campaignId: node.config.campaignId || "all",
+            } : {}),
           },
         };
       }
@@ -599,7 +605,7 @@ async function copyWebhookUrl() {
   const canRun = !isReadOnly;
   const issueMap = useMemo(() => new Map(issues.map((item) => [item.nodeId, (issues.filter((entry) => entry.nodeId === item.nodeId)).length])), [issues]);
   if (!session) return <main className="automation-loading">Loading workflow…</main>;
-  if (!canRun) return <main className="automation-loading"><div><p>Workflow editing is available to workspace owners, admins, and members.</p><Link href="/dashboard/automations">Back to workflows</Link></div></main>;
+  if (!canRun) return <main className="automation-loading"><div className="flex flex-col items-center gap-3 text-center"><p>Workflow editing is available to workspace owners, admins, and members.</p><Link className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#e4e4e7] bg-white px-4 text-xs font-semibold text-[#171717] no-underline shadow-2xs transition hover:bg-[#f4f4f5]" href="/dashboard/automations">← Back to workflows</Link></div></main>;
   return <main className={`automation-layout dashboard-home-theme ${showSidebar ? "automation-sidebar-open" : ""} ${isFullscreen ? "automation-is-fullscreen" : ""}`}>
     <DashboardSidebar activeLabel="Automation Workflow" userInitials={initials(session.name)} userName={session.name} userEmail={session.email} onLogout={() => void logoutSession().then(() => router.replace("/login"))} showUserSidebar={showSidebar} setShowUserSidebar={setShowSidebar} hidden={isFullscreen} />
     <section className={`automation-builder-shell ${isFullscreen ? "automation-fullscreen-shell" : ""}`}>{!isFullscreen && <DashboardPageHeader workspaceBarOnly />}
@@ -696,7 +702,7 @@ async function copyWebhookUrl() {
           </div>
 
           {inspectorOpen && <aside className="automation-inspector automation-floating-inspector"><div className="automation-panel-title"><span>{selected ? "STEP SETTINGS" : showChecks ? "PUBLISH CHECKS" : "WORKFLOW"}</span><button type="button" className="automation-panel-arrow" onClick={() => setInspectorOpen(false)} aria-label="Hide step settings" title="Close">×</button></div>{selected ? <><div className={`automation-inspector-hero automation-type-${selected.type}`}><div className="automation-inspector-icon">{palette.find((item) => item.type === selected.type)?.icon}</div><div><span className="automation-node-kicker">{blockTag(selected.type)}</span><p className="automation-inspector-hero-sub">{palette.find((item) => item.type === selected.type)?.detail}</p></div></div><label className="automation-field">Step name<input value={selected.title} onChange={(event) => patchNode(selected.id, { title: event.target.value })} /></label>
-            {selected.type === "trigger" && <><label className="automation-field">Start event<select value={selected.config.event || "manual"} onChange={(event) => patchConfig(selected.id, "event", event.target.value)}><option value="manual">Manual / API event</option><option value="webhook">External Webhook (Zapier / Meta / Site)</option><option value="contact_added">Campaign lead imported</option><option value="missed_call">Missed inbound call</option><option value="whatsapp_inbound">WhatsApp message received</option><option value="whatsapp_form_submitted">WhatsApp form submitted</option><option value="case_created">Support case opened</option><option value="case_resolved">Support case resolved</option></select></label>
+            {selected.type === "trigger" && <><label className="automation-field">Start event<select value={selected.config.event || "manual"} onChange={(event) => patchConfig(selected.id, "event", event.target.value)}><option value="manual">Manual / API event</option><option value="webhook">External Webhook (Zapier / Meta / Site)</option><option value="call_completed">Call completed (Inbound / Outbound / Campaign)</option><option value="contact_added">Campaign lead imported</option><option value="missed_call">Missed inbound call</option><option value="whatsapp_inbound">WhatsApp message received</option><option value="whatsapp_form_submitted">WhatsApp form submitted</option><option value="case_created">Support case opened</option><option value="case_resolved">Support case resolved</option></select></label>
               {selected.config.event === "webhook" && <>
                 <label className="automation-field">Inbound Webhook URL (POST)
                   <input readOnly value={getWebhookUrl()} onFocus={(event) => event.currentTarget.select()} />
@@ -711,6 +717,37 @@ async function copyWebhookUrl() {
               </>}
               {selected.config.event === "contact_added" && <><label className="automation-field">Campaign<select value={selected.config.campaignId || ""} onChange={(event) => patchConfig(selected.id, "campaignId", event.target.value)}><option value="">Choose campaign</option><option value="all">All campaigns</option>{campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name}</option>)}</select></label><p className="automation-inspector-help">Only newly imported leads with confirmed workflow consent will start. A campaign may also call these leads separately.</p></>}
               {selected.config.event === "missed_call" && <><label className="automation-field">Inbound number<select value={selected.config.phoneNumberId || ""} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}><option value="">Choose number</option>{numbers.filter((number) => number.status === "Ready" && ["Inbound", "Both"].includes(number.direction)).map((number) => <option key={number._id} value={number._id}>{number.number}</option>)}</select></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm inbound callers may receive this follow-up.</label><p className="automation-inspector-help">Starts after an inbound call ends without a conversation. Existing opt-outs are excluded.</p></>}
+              {selected.config.event === "call_completed" && <>
+                <label className="automation-field">Calls to trigger on
+                  <select value={selected.config.callDirection || "all"} onChange={(event) => patchConfig(selected.id, "callDirection", event.target.value)}>
+                    <option value="all">All calls (Inbound + Outbound + Campaigns)</option>
+                    <option value="inbound">Inbound calls only</option>
+                    <option value="outbound">Outbound &amp; Campaign calls only</option>
+                  </select>
+                </label>
+                <label className="automation-field">Voice agent filter
+                  <select value={selected.config.agentId || "all"} onChange={(event) => patchConfig(selected.id, "agentId", event.target.value)}>
+                    <option value="all">All voice agents</option>
+                    {agents.map((agent) => <option key={agent._id} value={agent._id}>{agent.name} ({agent.status})</option>)}
+                  </select>
+                </label>
+                <label className="automation-field">Phone number filter
+                  <select value={selected.config.phoneNumberId || "all"} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}>
+                    <option value="all">All phone numbers</option>
+                    {numbers.map((number) => <option key={number._id} value={number._id}>{number.number}</option>)}
+                  </select>
+                </label>
+                {(selected.config.callDirection || "all") !== "inbound" && (
+                  <label className="automation-field">Campaign filter
+                    <select value={selected.config.campaignId || "all"} onChange={(event) => patchConfig(selected.id, "campaignId", event.target.value)}>
+                      <option value="all">All campaigns &amp; non-campaign calls</option>
+                      {campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm callers may receive workflow follow-up after calls complete.</label>
+                <p className="automation-inspector-help">Starts automatically after any matching call finishes, passing the transcript and outcome straight into AI Agent Router, WhatsApp, or CRM blocks without placing another call.</p>
+              </>}
               {selected.config.event === "whatsapp_inbound" && <><label className="automation-field">Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. BOOK, HI, CALL (leave blank for any message)" /></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm inbound WhatsApp contacts may receive workflow follow-up.</label><p className="automation-inspector-help">Starts when a customer messages your WhatsApp business number or types this keyword.</p></>}
               {selected.config.event === "whatsapp_form_submitted" && <><label className="automation-field">Form ID / Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. ENTERPRISE or BOOK" /></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm form respondents may receive workflow follow-up.</label><p className="automation-inspector-help">Starts when a lead fills an in-chat WhatsApp form or Meta Lead Form.</p></>}
               {(selected.config.event === "case_created" || selected.config.event === "case_resolved") && <>
