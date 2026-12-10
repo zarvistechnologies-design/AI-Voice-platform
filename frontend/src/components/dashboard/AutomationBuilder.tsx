@@ -31,12 +31,6 @@ const branchLabel = (branch: Branch) => ({ default: "Next", interested: "Interes
 const initials = (name: string) => name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 const nodeWidth = 228;
 
-function defaultTemplateBodyVariables(template: WhatsAppTemplate): string {
-  const variableNumbers = Array.from(template.bodyText.matchAll(/\{\{(\d+)\}\}/g), (match) => Number(match[1]));
-  const count = variableNumbers.length ? Math.max(...variableNumbers) : 0;
-  return Array.from({ length: count }, (_, index) => index === 0 ? "{{name}}" : index === 1 ? "{{phone}}" : "").join(", ");
-}
-
 type Tab = "builder" | "runs" | "settings";
 type DragState = { kind: "node"; nodeId: string; startX: number; startY: number; originX: number; originY: number; before: FlowGraph } | { kind: "pan"; startX: number; startY: number; originX: number; originY: number };
 
@@ -286,8 +280,7 @@ export function AutomationBuilder({ automationId }: { automationId: string }) {
     const readyOutbound = numbers.find((n) => n.status === "Ready" && ["Outbound", "Both"].includes(n.direction)) || numbers[0];
     const readyInbound = numbers.find((n) => n.status === "Ready" && ["Inbound", "Both"].includes(n.direction)) || readyOutbound;
     const primaryWa = whatsAppAccounts.find((a) => a.isPrimary) || whatsAppAccounts[0];
-    const defaultTemplate = whatsAppTemplates.find((template) => template.status === "APPROVED");
-    const defaultTmpl = defaultTemplate?.name || "appointment_confirmation_v1";
+    const defaultTmpl = whatsAppTemplates[0]?.name || "appointment_confirmation_v1";
 
     const nextNodes = graph.nodes.map((node) => {
       if (node.type === "trigger") {
@@ -322,8 +315,8 @@ if (node.type === "whatsapp") {
       ...node.config,
       messageMode: node.config.messageMode || "template",
       templateName: node.config.templateName || defaultTmpl,
-      language: node.config.language || defaultTemplate?.language || "en",
-      bodyVariables: node.config.bodyVariables ?? (defaultTemplate ? defaultTemplateBodyVariables(defaultTemplate) : ""),
+      language: node.config.language || "en",
+      bodyVariables: node.config.bodyVariables || "{{name}}, {{phone}}",
       ...(primaryWa && !node.config.senderPhoneNumberId ? { senderPhoneNumberId: primaryWa.accountId } : {}),
     },
   };
@@ -765,7 +758,7 @@ async function copyWebhookUrl() {
                     {whatsAppTemplates.length > 0 ? (
                       <select value={selected.config.templateName || ""} onChange={(event) => {
                         const tmpl = whatsAppTemplates.find((t) => t.name === event.target.value);
-                        patchNode(selected.id, { config: { ...selected.config, templateName: event.target.value, language: tmpl?.language || selected.config.language || "en", bodyVariables: tmpl ? defaultTemplateBodyVariables(tmpl) : selected.config.bodyVariables || "" } });
+                        patchNode(selected.id, { config: { ...selected.config, templateName: event.target.value, language: tmpl?.language || selected.config.language || "en" } });
                       }}>
                         <option value="">Choose an approved template</option>
                         {whatsAppTemplates.map((t) => <option key={t._id} value={t.name}>{t.name} ({t.category})</option>)}

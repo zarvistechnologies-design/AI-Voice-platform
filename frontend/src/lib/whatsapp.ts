@@ -597,11 +597,6 @@ export const whatsappApi = {
   syncTemplates: () => req<{ ok: boolean; synced: number; templates: WhatsAppTemplate[] }>("/api/whatsapp/templates/sync", {
     method: "POST",
   }),
-  sendTemplateTest: (id: string, to: string, bodyVariables: Record<string, string>) =>
-    req<{ ok: boolean; messageId: string; sentFromPhoneNumberId: string }>(`/api/whatsapp/templates/${encodeURIComponent(id)}/test-send`, {
-      method: "POST",
-      body: JSON.stringify({ to, bodyVariables }),
-    }),
   deleteTemplate: (id: string) => req<{ ok: boolean }>("/api/whatsapp/templates/" + id, {
     method: "DELETE",
   }),
