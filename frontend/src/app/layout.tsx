@@ -160,6 +160,15 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       >
         <head>
           <meta name="facebook-domain-verification" content="hs7xv0aby3bor2uybe6y440jg6wnkk" />
+          <script async src="https://www.googletagmanager.com/gtag/js?id=G-C4ZBBGK9SP" />
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-C4ZBBGK9SP');`,
+            }}
+          />
           <script
             dangerouslySetInnerHTML={{
               __html: `(function(){try{document.documentElement.setAttribute("data-dashboard-theme","light");document.documentElement.classList.remove("dark");localStorage.removeItem("vozon_dashboard_theme");}catch(e){}})()`,
