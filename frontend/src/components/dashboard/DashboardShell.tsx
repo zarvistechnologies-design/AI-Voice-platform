@@ -31,6 +31,7 @@ import {
   publicVoiceMessage,
   voiceApi,
   type AgentAnalysisPlan,
+  type AgentAutoFollowUpConfig,
   type AgentBehavior,
   type AgentBusinessHours,
   type AgentCallSettings,
@@ -91,6 +92,14 @@ const NativeAppointmentsPanel = dynamic(
   { ssr: false },
 );
 
+const AutoFollowUpPanel = dynamic(
+  () =>
+    import("@/components/dashboard/AutoFollowUpPanel").then(
+      (module) => module.AutoFollowUpPanel,
+    ),
+  { ssr: false },
+);
+
 type VoiceAgent = {
   id: string;
   name: string;
@@ -126,6 +135,7 @@ type VoiceAgent = {
   firstMessage: string;
   guidedSetup?: BackendAgent["guidedSetup"];
   nativeAppointments?: BackendAgent["nativeAppointments"];
+  autoFollowUp: AgentAutoFollowUpConfig;
   firstMessageMode: FirstMessageMode;
   behavior: AgentBehavior;
   callSettings: AgentCallSettings;
@@ -221,6 +231,19 @@ const businessDayLabels: Record<BusinessHoursDay["day"], string> = {
   sat: "Sat",
 };
 
+const defaultAutoFollowUp: AgentAutoFollowUpConfig = {
+  enabled: false,
+  triggerOn: "confirmed_booking",
+  scheduleMode: "booking_day_time",
+  reminderTime: "08:00",
+  offsetValue: 60,
+  timezone: "Asia/Kolkata",
+  targetAgentId: "",
+  goalPrompt: "",
+  maxRetries: 1,
+  retryDelayMinutes: 20,
+};
+
 const agents: VoiceAgent[] = [
   {
     id: "loading",
@@ -255,6 +278,7 @@ const agents: VoiceAgent[] = [
     success: "-",
     prompt: "",
     firstMessage: "",
+    autoFollowUp: defaultAutoFollowUp,
     firstMessageMode: "assistant-speaks-first",
     behavior: defaultBehavior,
     callSettings: defaultCallSettings,
@@ -5177,6 +5201,7 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
             endOfCallWebhook: savingAgent.endOfCallWebhook,
             googleCalendar: savingAgent.googleCalendar,
             googleSheets: savingAgent.googleSheets,
+            autoFollowUp: savingAgent.autoFollowUp,
             analysisPlan: savingAgent.analysisPlan,
             widget: savingAgent.widget,
             ...changes,
@@ -6993,6 +7018,12 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
 
                 {activeTab === "tools" ? (
                   <div className="grid gap-4">
+                    <AutoFollowUpPanel
+                      agentId={selectedAgent.id}
+                      config={selectedAgent.autoFollowUp}
+                      agents={agentList.map((item) => ({ id: item.id, name: item.name, status: item.status }))}
+                      onChange={(autoFollowUp) => updateSelectedAgent({ autoFollowUp })}
+                    />
                     {selectedAgent.nativeAppointments?.enabled ? (
                       <NativeAppointmentsPanel agentId={selectedAgent.id} timezone={selectedAgent.nativeAppointments.timezone} />
                     ) : null}
@@ -8953,6 +8984,11 @@ function mapBackendAgent(agent: BackendAgent): VoiceAgent {
     firstMessage: agent.firstMessage,
     guidedSetup: agent.guidedSetup,
     nativeAppointments: agent.nativeAppointments,
+    autoFollowUp: {
+      ...defaultAutoFollowUp,
+      timezone: agent.nativeAppointments?.timezone || "Asia/Kolkata",
+      ...agent.autoFollowUp,
+    },
     firstMessageMode,
     behavior: {
       ...defaultBehavior,
