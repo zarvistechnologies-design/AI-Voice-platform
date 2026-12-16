@@ -730,7 +730,12 @@ export function LeadAnalyzerShell() {
       "Call Date",
       ...dynCols.map(formatColumnLabel),
     ];
-    const escapeCsv = (val: unknown) => `"${String(val ?? "").replaceAll('"', '""')}"`;
+    const escapeCsv = (val: unknown) => {
+      const normalized = String(val ?? "")
+        .replace(/\r\n|\r|\n/g, " ")
+        .trim();
+      return `"${normalized.replaceAll('"', '""')}"`;
+    };
     const rows = sortedLeads.map((lead) => [
       leadPhoneLabel(lead),
       lead.direction,
@@ -742,14 +747,18 @@ export function LeadAnalyzerShell() {
       lead.createdAt,
       ...dynCols.map((col) => formatDetailValue(lead.leadAnalysis?.extractedDetails?.[col])),
     ]);
-    const csv = [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const csvBody = [
+      headers.map(escapeCsv).join(","),
+      ...rows.map((r) => r.map(escapeCsv).join(",")),
+    ].join("\r\n");
+    // Prepend UTF-8 BOM so Excel decodes Hindi/Unicode text and em-dashes cleanly instead of ANSI mojibake.
+    const blob = new Blob(["\uFEFF", csvBody], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
     link.download = `lead-analyzer-${(data.selectedAgent?.name || "agent").toLowerCase().replace(/\s+/g, "-")}.csv`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const counts = data?.counts ?? {
