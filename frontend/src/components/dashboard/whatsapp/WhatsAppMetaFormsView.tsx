@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { WhatsAppForm, WhatsAppFormField, WhatsAppFormSubmission } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
+import { downloadCsvFile } from "@/lib/csvExport";
 
 interface WhatsAppMetaFormsViewProps {
   forms: WhatsAppForm[];
@@ -181,28 +182,20 @@ export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsVie
     const headers = ["Lead Name", "Phone", "Submitted At", ...fieldKeys];
 
     const rows = submissions.map((sub) => {
-      const fieldValues = selectedForm.fields.map((f) => {
-        const val = sub.data?.[f.id] ?? sub.data?.[f.label] ?? "";
-        return `"${String(val).replace(/"/g, '""')}"`;
-      });
+      const fieldValues = selectedForm.fields.map((f) => sub.data?.[f.id] ?? sub.data?.[f.label] ?? "");
       return [
-        `"${sub.contactName || "Anonymous"}"`,
-        `"${sub.contactPhone || ""}"`,
-        `"${new Date(sub.submittedAt).toLocaleString()}"`,
+        sub.contactName || "Anonymous",
+        sub.contactPhone || "",
+        new Date(sub.submittedAt).toLocaleString(),
         ...fieldValues,
-      ].join(",");
+      ];
     });
 
-    const csvContent = [headers.join(","), ...rows].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${selectedForm.title.toLowerCase().replace(/[^a-z0-9]/g, "_")}_submissions.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsvFile(
+      `${selectedForm.title.toLowerCase().replace(/[^a-z0-9]/g, "_")}_submissions.csv`,
+      headers,
+      rows,
+    );
   }
 
   return (
