@@ -735,7 +735,7 @@ export function AutomationBuilder({ automationId }: { automationId: string }) {
                     </select>
                   </label>
                   <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm booked contacts may receive automated follow-up calls/messages.</label>
-                  <p className="automation-inspector-help">Starts automatically whenever a service booking or appointment is confirmed, carrying the client's name, booking date, and time into Wait &amp; Voice AI steps.</p>
+                  <p className="automation-inspector-help">Starts automatically whenever a service booking or appointment is confirmed, carrying the client&apos;s name, booking date, and time into Wait &amp; Voice AI steps.</p>
                 </>}
                 {selected.config.event === "call_completed" && <>
                   <label className="automation-field">Calls to trigger on

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   publicVoiceMessage,
@@ -31,39 +31,56 @@ export function AutoFollowUpPanel({
   agents: AgentOption[];
   onChange: (next: AgentAutoFollowUpConfig) => void;
 }) {
-  const [followUps, setFollowUps] = useState<ScheduledFollowUp[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [result, setResult] = useState<{
+    agentId: string;
+    followUps: ScheduledFollowUp[];
+    error: string;
+  } | null>(null);
   const [busyId, setBusyId] = useState("");
-  const [error, setError] = useState("");
-
-  const loadFollowUps = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await voiceApi.agentFollowUps(agentId);
-      setFollowUps(response.followUps);
-    } catch (reason) {
-      setError(publicVoiceMessage(reason, "Could not load scheduled follow-ups."));
-    } finally {
-      setLoading(false);
-    }
-  }, [agentId]);
+  const [actionError, setActionError] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
-    void loadFollowUps();
-  }, [loadFollowUps]);
+    let active = true;
+    void voiceApi
+      .agentFollowUps(agentId)
+      .then((response) => {
+        if (active) setResult({ agentId, followUps: response.followUps, error: "" });
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setResult({
+            agentId,
+            followUps: [],
+            error: publicVoiceMessage(reason, "Could not load scheduled follow-ups."),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [agentId, reloadTick]);
+
+  const current = result?.agentId === agentId ? result : null;
+  const loading = current === null;
+  const followUps = current?.followUps ?? [];
+  const error = actionError || current?.error || "";
 
   async function handleAction(followUpId: string, action: "cancel" | "retry") {
     setBusyId(followUpId);
-    setError("");
+    setActionError("");
     try {
       const res =
         action === "cancel"
           ? await voiceApi.cancelAgentFollowUp(agentId, followUpId)
           : await voiceApi.retryAgentFollowUp(agentId, followUpId);
-      setFollowUps((prev) => prev.map((item) => (item._id === followUpId ? res.followUp : item)));
+      setResult((prev) =>
+        prev && prev.agentId === agentId
+          ? { ...prev, followUps: prev.followUps.map((item) => (item._id === followUpId ? res.followUp : item)) }
+          : prev,
+      );
     } catch (reason) {
-      setError(publicVoiceMessage(reason, `Could not ${action} follow-up.`));
+      setActionError(publicVoiceMessage(reason, `Could not ${action} follow-up.`));
     } finally {
       setBusyId("");
     }
@@ -216,7 +233,7 @@ export function AutoFollowUpPanel({
           <button
             type="button"
             className="app-button-text rounded-lg border border-[#dbe4e1] bg-white px-3 py-1.5 text-xs text-[#29423b] hover:bg-[#fafcfb]"
-            onClick={() => void loadFollowUps()}
+            onClick={() => setReloadTick((tick) => tick + 1)}
           >
             Refresh queue
           </button>
