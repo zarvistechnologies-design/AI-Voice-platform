@@ -222,6 +222,45 @@ export type AgentAnalysisPlan = {
   fields: AgentAnalysisField[];
 };
 
+export type AgentAutoFollowUpConfig = {
+  enabled: boolean;
+  triggerOn: "confirmed_booking" | "hot_or_booking";
+  scheduleMode: "booking_day_time" | "minutes_before" | "days_after";
+  reminderTime: string;
+  offsetValue: number;
+  timezone: string;
+  targetAgentId: string;
+  goalPrompt: string;
+  maxRetries: number;
+  retryDelayMinutes: number;
+};
+
+export type ScheduledFollowUp = {
+  _id: string;
+  agentId: string;
+  targetAgentId: string;
+  sourceType: "native_appointment" | "call_extraction" | "workflow_record" | "webhook" | "manual";
+  sourceId: string;
+  customerName: string;
+  customerPhone: string;
+  serviceLabel: string;
+  providerName: string;
+  bookingReference: string;
+  bookingDate: string;
+  bookingAt: string;
+  bookingTimeText: string;
+  timezone: string;
+  scheduleMode: "booking_day_time" | "minutes_before" | "days_after";
+  followUpAt: string;
+  goalPrompt: string;
+  status: "scheduled" | "calling" | "completed" | "skipped" | "failed" | "cancelled";
+  attemptCount: number;
+  maxAttempts: number;
+  callId: string;
+  error: string;
+  createdAt: string;
+};
+
 export type NativeAppointment = {
   _id: string;
   agentId: string;
@@ -422,6 +461,7 @@ export type BackendAgent = {
     startTime: string;
     endTime: string;
   };
+  autoFollowUp?: AgentAutoFollowUpConfig;
   firstMessageMode?: FirstMessageMode;
   behavior: AgentBehavior;
   callSettings: AgentCallSettings;
@@ -1527,6 +1567,37 @@ export const voiceApi = {
   nativeWorkflowResults: (agentId: string) =>
     request<{ results: NativeWorkflowResult[] }>(
       `/agents/${encodeURIComponent(agentId)}/native-results`,
+    ),
+  agentFollowUps: (agentId: string) =>
+    request<{ followUps: ScheduledFollowUp[] }>(
+      `/agents/${encodeURIComponent(agentId)}/follow-ups`,
+    ),
+  createAgentFollowUp: (
+    agentId: string,
+    payload: {
+      customerName: string;
+      customerPhone: string;
+      bookingDate?: string;
+      bookingTime?: string;
+      bookingAt?: string;
+      serviceLabel?: string;
+      providerName?: string;
+      timezone?: string;
+    },
+  ) =>
+    mutation<{ followUp: ScheduledFollowUp }>(
+      `/agents/${encodeURIComponent(agentId)}/follow-ups`,
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  cancelAgentFollowUp: (agentId: string, followUpId: string) =>
+    mutation<{ followUp: ScheduledFollowUp }>(
+      `/agents/${encodeURIComponent(agentId)}/follow-ups/${encodeURIComponent(followUpId)}/cancel`,
+      { method: "POST" },
+    ),
+  retryAgentFollowUp: (agentId: string, followUpId: string) =>
+    mutation<{ followUp: ScheduledFollowUp }>(
+      `/agents/${encodeURIComponent(agentId)}/follow-ups/${encodeURIComponent(followUpId)}/retry`,
+      { method: "POST" },
     ),
   saveAgent: (agentId: string, changes: Partial<BackendAgent>) =>
     mutation<{ agent: BackendAgent; routingWarning: string }>(

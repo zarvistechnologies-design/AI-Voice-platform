@@ -298,6 +298,9 @@ export function AutomationBuilder({ automationId }: { automationId: string }) {
               phoneNumberId: node.config.phoneNumberId || "all",
               campaignId: node.config.campaignId || "all",
             } : {}),
+            ...(node.config.event === "booking_confirmed" ? {
+              agentId: node.config.agentId || "all",
+            } : {}),
           },
         };
       }
@@ -702,7 +705,7 @@ async function copyWebhookUrl() {
           </div>
 
           {inspectorOpen && <aside className="automation-inspector automation-floating-inspector"><div className="automation-panel-title"><span>{selected ? "STEP SETTINGS" : showChecks ? "PUBLISH CHECKS" : "WORKFLOW"}</span><button type="button" className="automation-panel-arrow" onClick={() => setInspectorOpen(false)} aria-label="Hide step settings" title="Close">×</button></div>{selected ? <><div className={`automation-inspector-hero automation-type-${selected.type}`}><div className="automation-inspector-icon">{palette.find((item) => item.type === selected.type)?.icon}</div><div><span className="automation-node-kicker">{blockTag(selected.type)}</span><p className="automation-inspector-hero-sub">{palette.find((item) => item.type === selected.type)?.detail}</p></div></div><label className="automation-field">Step name<input value={selected.title} onChange={(event) => patchNode(selected.id, { title: event.target.value })} /></label>
-            {selected.type === "trigger" && <><label className="automation-field">Start event<select value={selected.config.event || "manual"} onChange={(event) => patchConfig(selected.id, "event", event.target.value)}><option value="manual">Manual / API event</option><option value="webhook">External Webhook (Zapier / Meta / Site)</option><option value="call_completed">Call completed (Inbound / Outbound / Campaign)</option><option value="contact_added">Campaign lead imported</option><option value="missed_call">Missed inbound call</option><option value="whatsapp_inbound">WhatsApp message received</option><option value="whatsapp_form_submitted">WhatsApp form submitted</option><option value="case_created">Support case opened</option><option value="case_resolved">Support case resolved</option></select></label>
+            {selected.type === "trigger" && <><label className="automation-field">Start event<select value={selected.config.event || "manual"} onChange={(event) => patchConfig(selected.id, "event", event.target.value)}><option value="manual">Manual / API event</option><option value="webhook">External Webhook (Zapier / Meta / Site)</option><option value="booking_confirmed">Service / Appointment Booked</option><option value="call_completed">Call completed (Inbound / Outbound / Campaign)</option><option value="contact_added">Campaign lead imported</option><option value="missed_call">Missed inbound call</option><option value="whatsapp_inbound">WhatsApp message received</option><option value="whatsapp_form_submitted">WhatsApp form submitted</option><option value="case_created">Support case opened</option><option value="case_resolved">Support case resolved</option></select></label>
               {selected.config.event === "webhook" && <>
                 <label className="automation-field">Inbound Webhook URL (POST)
                   <input readOnly value={getWebhookUrl()} onFocus={(event) => event.currentTarget.select()} />
@@ -717,6 +720,16 @@ async function copyWebhookUrl() {
               </>}
               {selected.config.event === "contact_added" && <><label className="automation-field">Campaign<select value={selected.config.campaignId || ""} onChange={(event) => patchConfig(selected.id, "campaignId", event.target.value)}><option value="">Choose campaign</option><option value="all">All campaigns</option>{campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name}</option>)}</select></label><p className="automation-inspector-help">Only newly imported leads with confirmed workflow consent will start. A campaign may also call these leads separately.</p></>}
               {selected.config.event === "missed_call" && <><label className="automation-field">Inbound number<select value={selected.config.phoneNumberId || ""} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}><option value="">Choose number</option>{numbers.filter((number) => number.status === "Ready" && ["Inbound", "Both"].includes(number.direction)).map((number) => <option key={number._id} value={number._id}>{number.number}</option>)}</select></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm inbound callers may receive this follow-up.</label><p className="automation-inspector-help">Starts after an inbound call ends without a conversation. Existing opt-outs are excluded.</p></>}
+              {selected.config.event === "booking_confirmed" && <>
+                <label className="automation-field">Voice agent filter
+                  <select value={selected.config.agentId || "all"} onChange={(event) => patchConfig(selected.id, "agentId", event.target.value)}>
+                    <option value="all">All voice agents</option>
+                    {agents.map((agent) => <option key={agent._id} value={agent._id}>{agent.name} ({agent.status})</option>)}
+                  </select>
+                </label>
+                <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm booked contacts may receive automated follow-up calls/messages.</label>
+                <p className="automation-inspector-help">Starts automatically whenever a service booking or appointment is confirmed, carrying the client&apos;s name, booking date, and time into Wait &amp; Voice AI steps.</p>
+              </>}
               {selected.config.event === "call_completed" && <>
                 <label className="automation-field">Calls to trigger on
                   <select value={selected.config.callDirection || "all"} onChange={(event) => patchConfig(selected.id, "callDirection", event.target.value)}>
@@ -833,15 +846,27 @@ async function copyWebhookUrl() {
               <label className="automation-field">Wait mode
                 <select value={selected.config.waitMode || "duration"} onChange={(event) => patchConfig(selected.id, "waitMode", event.target.value)}>
                   <option value="duration">Fixed Duration Delay</option>
+                  <option value="until_booking_time">Until Booking Date at Fixed Time (e.g. 8:00 AM)</option>
                   <option value="whatsapp_reply">Wait for WhatsApp Reply (with timeout)</option>
                   <option value="payment_paid">Wait for Razorpay Payment (with timeout)</option>
                   <option value="case_resolved">Wait for Case Resolved (SLA timeout)</option>
                 </select>
               </label>
-              <label className="automation-field">{selected.config.waitMode && selected.config.waitMode !== "duration" ? "Max timeout (minutes)" : "Minutes to wait"}
-                <input type="number" min="1" max="43200" value={selected.config.minutes || ""} onChange={(event) => patchConfig(selected.id, "minutes", event.target.value)} />
-              </label>
-              <p className="automation-inspector-help">{selected.config.waitMode === "whatsapp_reply" ? "Wakes up immediately when the customer replies on WhatsApp, or continues after the timeout so a Conditional / AI Router can branch." : selected.config.waitMode === "payment_paid" ? "Wakes up immediately when Razorpay confirms payment, or continues after the timeout so a Conditional (Razorpay Payment Completed) can follow up." : selected.config.waitMode === "case_resolved" ? "Acts as an SLA timer: wakes up immediately when the Support Case is marked Resolved, or continues after timeout so you can trigger an SLA breach escalation." : "Pauses this contact for the configured number of minutes before running the next step."}</p>
+              {selected.config.waitMode === "until_booking_time" ? (
+                <div className="automation-field-row">
+                  <label className="automation-field">Target time (HH:mm)
+                    <input type="time" value={selected.config.targetTime || "08:00"} onChange={(event) => patchConfig(selected.id, "targetTime", event.target.value)} />
+                  </label>
+                  <label className="automation-field">Time zone
+                    <input value={selected.config.timezone || "Asia/Kolkata"} onChange={(event) => patchConfig(selected.id, "timezone", event.target.value)} />
+                  </label>
+                </div>
+              ) : (
+                <label className="automation-field">{selected.config.waitMode && selected.config.waitMode !== "duration" ? "Max timeout (minutes)" : "Minutes to wait"}
+                  <input type="number" min="1" max="43200" value={selected.config.minutes || ""} onChange={(event) => patchConfig(selected.id, "minutes", event.target.value)} />
+                </label>
+              )}
+              <p className="automation-inspector-help">{selected.config.waitMode === "until_booking_time" ? "Holds the contact until the scheduled booking date at this local time (e.g. 08:00 AM IST) before placing a reminder call or WhatsApp." : selected.config.waitMode === "whatsapp_reply" ? "Wakes up immediately when the customer replies on WhatsApp, or continues after the timeout so a Conditional / AI Router can branch." : selected.config.waitMode === "payment_paid" ? "Wakes up immediately when Razorpay confirms payment, or continues after the timeout so a Conditional (Razorpay Payment Completed) can follow up." : selected.config.waitMode === "case_resolved" ? "Acts as an SLA timer: wakes up immediately when the Support Case is marked Resolved, or continues after timeout so you can trigger an SLA breach escalation." : "Pauses this contact for the configured number of minutes before running the next step."}</p>
             </>}
             {selected.type === "case" && <>
               <label className="automation-field">Case Subject
