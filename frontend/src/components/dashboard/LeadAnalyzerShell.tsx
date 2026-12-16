@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { downloadCsvFile } from "@/lib/csvExport";
 import {
   useCallback,
   useEffect,
@@ -730,7 +731,6 @@ export function LeadAnalyzerShell() {
       "Call Date",
       ...dynCols.map(formatColumnLabel),
     ];
-    const escapeCsv = (val: unknown) => `"${String(val ?? "").replaceAll('"', '""')}"`;
     const rows = sortedLeads.map((lead) => [
       leadPhoneLabel(lead),
       lead.direction,
@@ -742,14 +742,11 @@ export function LeadAnalyzerShell() {
       lead.createdAt,
       ...dynCols.map((col) => formatDetailValue(lead.leadAnalysis?.extractedDetails?.[col])),
     ]);
-    const csv = [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `lead-analyzer-${(data.selectedAgent?.name || "agent").toLowerCase().replace(/\s+/g, "-")}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(
+      `lead-analyzer-${(data.selectedAgent?.name || "agent").toLowerCase().replace(/\s+/g, "-")}.csv`,
+      headers,
+      rows,
+    );
   }
 
   const counts = data?.counts ?? {
