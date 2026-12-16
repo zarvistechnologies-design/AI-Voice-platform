@@ -9,6 +9,7 @@ import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader"
 import "@/app/dashboard/whatsapp/whatsapp-flow-studio.css";
 import { getServerSession, getSession, logoutSession, subscribeToSession } from "@/lib/auth";
 import { billingApi, type BillingSummary } from "@/lib/billing";
+import { openRazorpayCheckout } from "@/lib/razorpayCheckout";
 import type {
   WhatsAppCampaign,
   WhatsAppConnectionStatus,
@@ -204,6 +205,40 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
     () => getScopedWhatsAppCache()?.publicWebhookBaseUrl || "",
   );
   const [billingSummary, setBillingSummary] = useState<BillingSummary | null>(() => billingApi.peekSummary() ?? null);
+  const [payingPlanId, setPayingPlanId] = useState("");
+  const [paywallNotice, setPaywallNotice] = useState("");
+  const [showManagePlanModal, setShowManagePlanModal] = useState(false);
+
+  const isWhiteLabelAccount = Boolean(billingSummary?.whiteLabel);
+  const hasActiveWhatsAppPlan = Boolean(
+    isWhiteLabelAccount
+    || (billingSummary?.subscription?.whatsappPlanStatus === "active" && billingSummary?.activeWhatsAppPlan),
+  );
+  const whatsappPaywallLocked = Boolean(billingSummary && !hasActiveWhatsAppPlan);
+  const awaitingBillingCheck = Boolean(session && !billingSummary);
+
+  async function purchaseWhatsAppPlan(planId: string, planName: string) {
+    if (!billingSummary?.configured) {
+      setPaywallNotice("INR Razorpay checkout is unavailable until Razorpay keys are configured.");
+      return;
+    }
+    setPayingPlanId(planId);
+    setPaywallNotice("");
+    try {
+      const checkout = await billingApi.createPlanOrder(planId);
+      const payment = await openRazorpayCheckout({ ...checkout, displayMode: "all" });
+      await billingApi.verifyPlanPayment(payment);
+      const refreshed = await billingApi.summary(true);
+      setBillingSummary(refreshed);
+      setShowManagePlanModal(false);
+      setNotice({ type: "success", text: `${planName} activated! Welcome to WhatsApp Automation.` });
+      void loadData(true);
+    } catch (error) {
+      setPaywallNotice(error instanceof Error ? error.message : `Could not complete ${planName} payment.`);
+    } finally {
+      setPayingPlanId("");
+    }
+  }
 
   // Load critical active-tab WhatsApp data first, then hydrate remaining tabs in background
   const loadData = async (force = false) => {
@@ -368,7 +403,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
   useEffect(() => {
     if (!session) return;
     let active = true;
-    void billingApi.summary(false).then((summary) => {
+    void billingApi.summary(true).then((summary) => {
       if (active) setBillingSummary(summary);
     }).catch(() => undefined);
     return () => { active = false; };
@@ -484,7 +519,46 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
         setShowUserSidebar={setShowUserSidebar}
       />
 
-      <section className={`grid min-w-0 ${activeTab === "flow-maker" ? "grid-rows-[auto_minmax(0,1fr)] min-h-screen" : "content-start"} bg-[#fafafa] dark:bg-[#09090b]`}>
+      <section
+        className={`relative grid min-w-0 ${activeTab === "flow-maker" ? "grid-rows-[auto_minmax(0,1fr)] min-h-screen" : "content-start"} bg-[#ffffff] dark:bg-[#09090b] ${(whatsappPaywallLocked || awaitingBillingCheck) ? "max-h-screen overflow-hidden" : ""}`}
+        style={{ backgroundColor: "#ffffff" }}
+      >
+        {(whatsappPaywallLocked || awaitingBillingCheck) ? (
+          <div
+            aria-hidden="true"
+            className="grid min-h-screen content-start pointer-events-none select-none blur-[1.5px]"
+            style={{ backgroundColor: "#ffffff" }}
+          >
+            <DashboardPageHeader
+              eyebrow="WhatsApp workspace"
+              title={tabTitles[activeTab].title}
+              description={tabTitles[activeTab].desc}
+              compact
+            />
+            <div className="mx-auto grid w-full max-w-[1280px] gap-4 px-4 py-5 sm:px-6">
+              <div
+                className="overflow-hidden rounded-xl border"
+                style={{ backgroundColor: "#ffffff", borderColor: "#eaeaea" }}
+              >
+                <div
+                  className="flex items-center justify-between gap-3 border-b px-4 py-3"
+                  style={{ backgroundColor: "#fafafa", borderColor: "#eaeaea" }}
+                >
+                  <div className="h-8 w-64 rounded-lg border" style={{ backgroundColor: "#ffffff", borderColor: "#e5e7eb" }} />
+                  <div className="h-8 w-28 rounded-lg border" style={{ backgroundColor: "#ffffff", borderColor: "#e5e7eb" }} />
+                </div>
+                <div className="grid place-items-center py-20 text-center">
+                  <p className="m-0 text-xs font-medium text-slate-400">
+                    {tabTitles[activeTab].title} · Plan required to access
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+        <div
+          className={`min-w-0 bg-white ${activeTab === "flow-maker" ? "grid grid-rows-[auto_minmax(0,1fr)] min-h-screen" : "grid content-start"}`}
+        >
         {/* Workspace and Header */}
         {activeTab === "flow-maker" ? (
           <DashboardPageHeader workspaceBarOnly />
@@ -566,24 +640,22 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
                         : ""}
                     </span>
                   </div>
-                  <Link className="font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-950" href="/dashboard/billing#whatsapp-plans-grid">
-                    Manage package
-                  </Link>
+                  <button
+                    className="inline-flex h-8 items-center rounded-lg border border-emerald-300 bg-white px-3 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 hover:text-emerald-950"
+                    onClick={() => setShowManagePlanModal(true)}
+                    type="button"
+                  >
+                    Upgrade / Renew package
+                  </button>
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
                   <div>
                     <strong className="block text-sm font-bold text-amber-950">Take a package to start WhatsApp Automation</strong>
                     <span className="mt-0.5 block text-amber-900">
-                      Choose Starter (₹999/mo), Growth (₹1,499/mo · Razorpay &amp; ₹1.5/broadcast), or Pro (₹1,999/mo) in Billing.
+                      Choose Starter (₹999/mo), Growth (₹1,499/mo · Razorpay &amp; ₹1.5/broadcast), or Pro (₹1,999/mo) to unlock.
                     </span>
                   </div>
-                  <Link
-                    className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-[#171717] px-3.5 text-xs font-semibold text-white hover:bg-black"
-                    href="/dashboard/billing#whatsapp-plans-grid"
-                  >
-                    Take a package
-                  </Link>
                 </div>
               )
             ) : null}
@@ -708,6 +780,200 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
             )}
           </div>
         )}
+        </div>
+        )}
+
+        {awaitingBillingCheck ? (
+          <div
+            className={`vozon-backdrop fixed top-0 right-0 bottom-0 left-0 z-30 flex items-center justify-center p-6 ${showUserSidebar ? "lg:left-[248px]" : "lg:left-[64px]"}`}
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.52)", backdropFilter: "blur(5px)" }}
+          >
+            <div className="vozon-modal-pop rounded-3xl border border-slate-200/90 bg-white px-7 py-6 text-center shadow-[0_20px_60px_-15px_rgba(15,23,42,0.12)]">
+              <span className="mx-auto block size-6 animate-spin rounded-full border-2 border-[#2563eb] border-t-transparent" />
+              <p className="mt-3 mb-0 text-xs font-semibold text-slate-800">Checking WhatsApp subscription...</p>
+            </div>
+          </div>
+        ) : null}
+
+        {whatsappPaywallLocked || showManagePlanModal ? (
+          <div
+            aria-modal="true"
+            className={`vozon-backdrop fixed top-0 right-0 bottom-0 left-0 z-50 flex items-center justify-center overflow-y-auto px-4 py-6 sm:px-6 ${showUserSidebar ? "lg:left-[248px]" : "lg:left-[64px]"}`}
+            role="dialog"
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.58)", backdropFilter: "blur(4px)" }}
+          >
+            <div
+              className="vozon-modal-pop relative my-auto w-full max-w-[920px] overflow-hidden border bg-white p-5 sm:p-6"
+              style={{
+                borderRadius: "20px",
+                borderColor: "#e2e8f0",
+                backgroundColor: "#ffffff",
+                boxShadow: "0 24px 64px -16px rgba(15, 23, 42, 0.16), 0 4px 16px -4px rgba(15, 23, 42, 0.06)",
+              }}
+            >
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
+                style={{ background: "linear-gradient(90deg, #2563eb 0%, #6366f1 55%, #06b6d4 100%)" }}
+              />
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[11px] font-bold"
+                      style={{ backgroundColor: "#eff6ff", color: "#1d4ed8", borderColor: "#bfdbfe" }}
+                    >
+                      <span className="size-1.5 rounded-full" style={{ backgroundColor: "#2563eb" }} />
+                      {whatsappPaywallLocked ? "WhatsApp Plan Required" : `Active Plan: ${billingSummary?.activeWhatsAppPlan?.name ?? ""}`}
+                    </span>
+                    <span
+                      className="rounded-full border px-3 py-0.5 text-[11px] font-semibold"
+                      style={{ backgroundColor: "#f8fafc", borderColor: "#e2e8f0", color: "#334155" }}
+                    >
+                      Instant Razorpay Activation · +18% GST
+                    </span>
+                  </div>
+                  <h2 className="mt-2 mb-0 text-xl font-extrabold tracking-tight text-slate-900 sm:text-[22px]">
+                    {whatsappPaywallLocked
+                      ? "Take a package to unlock WhatsApp Automation"
+                      : "Upgrade or Renew WhatsApp Plan"}
+                  </h2>
+                  <p className="mt-1 mb-0 text-xs text-slate-500">
+                    Instant access to Templates, Contact Groups, Campaigns, Agents, Live Chat, Meta Forms &amp; Flow Maker via Razorpay.
+                  </p>
+                </div>
+                {!whatsappPaywallLocked ? (
+                  <button
+                    className="inline-flex h-8.5 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                    disabled={Boolean(payingPlanId)}
+                    onClick={() => setShowManagePlanModal(false)}
+                    type="button"
+                  >
+                    Close
+                  </button>
+                ) : null}
+              </div>
+
+              {paywallNotice ? (
+                <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
+                  {paywallNotice}
+                </div>
+              ) : null}
+
+              <div className="mt-4 grid gap-3.5 md:grid-cols-3">
+                {(billingSummary?.whatsappPlans ?? []).map((wa, index) => {
+                  const isPaying = payingPlanId === wa.id;
+                  const isFeatured = Boolean(wa.badge);
+                  const isCurrent = billingSummary?.subscription?.whatsappPlan === wa.id && billingSummary?.subscription?.whatsappPlanStatus === "active";
+                  return (
+                    <div
+                      className="vozon-card-stagger group relative flex flex-col justify-between border p-4 transition-all duration-200 hover:-translate-y-0.5"
+                      key={wa.id}
+                      style={{
+                        animationDelay: `${index * 65}ms`,
+                        borderRadius: "16px",
+                        ...(isFeatured
+                          ? {
+                              borderColor: "#2563eb",
+                              borderWidth: "1.5px",
+                              background: "linear-gradient(180deg, #eff6ff 0%, #ffffff 42%, #ffffff 100%)",
+                              boxShadow: "0 14px 32px -12px rgba(37, 99, 235, 0.22)",
+                            }
+                          : {
+                              borderColor: "#e2e8f0",
+                              backgroundColor: "#ffffff",
+                              boxShadow: "0 2px 10px -4px rgba(15, 23, 42, 0.06)",
+                            }),
+                      }}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
+                            {wa.name}
+                          </span>
+                          {wa.badge ? (
+                            <span
+                              className="rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                              style={{ backgroundColor: "#2563eb", color: "#ffffff" }}
+                            >
+                              {wa.badge}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 mb-0 min-h-[32px] text-[11.5px] leading-snug text-slate-500">
+                          {wa.tagline}
+                        </p>
+
+                        <div
+                          className="mt-3 rounded-xl border p-3"
+                          style={{
+                            backgroundColor: isFeatured ? "#ffffff" : "#f8fafc",
+                            borderColor: isFeatured ? "#dbeafe" : "#e2e8f0",
+                          }}
+                        >
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-[22px] font-extrabold tabular-nums text-slate-900">
+                              ₹{wa.priceInr.toLocaleString("en-IN")}
+                            </span>
+                            <span className="text-xs font-medium text-slate-500">/ month</span>
+                          </div>
+                          <p className="mt-0.5 mb-0 text-[11px] text-slate-500">
+                            + ₹{wa.gstInr.toLocaleString("en-IN")} GST (18%) ={" "}
+                            <strong className="text-slate-900">₹{wa.totalPayableInr.toLocaleString("en-IN")}</strong>
+                          </p>
+                        </div>
+
+                        <ul className="mt-3 grid gap-1.5 p-0 text-[11.5px] text-slate-700 list-none">
+                          {wa.features.map((feat) => (
+                            <li className="flex items-start gap-2" key={feat}>
+                              <span
+                                className="mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-[10px] font-bold"
+                                style={{ backgroundColor: "#dcfce7", color: "#15803d" }}
+                              >
+                                ✓
+                              </span>
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-slate-100">
+                        <button
+                          className="inline-flex h-9 w-full items-center justify-center rounded-xl px-4 text-xs font-semibold text-white shadow-sm transition-all duration-150 hover:opacity-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                          style={{ backgroundColor: "#2563eb", color: "#ffffff" }}
+                          disabled={Boolean(payingPlanId) || !billingSummary?.configured}
+                          onClick={() => void purchaseWhatsAppPlan(wa.id, wa.name)}
+                          type="button"
+                        >
+                          {isPaying
+                            ? "Opening Razorpay..."
+                            : isCurrent
+                              ? `Renew Plan · ₹${wa.totalPayableInr.toLocaleString("en-IN")}`
+                              : `Choose & Pay ₹${wa.totalPayableInr.toLocaleString("en-IN")}`}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3.5 text-[11.5px] text-slate-500">
+                <span>Instant activation via Razorpay · Unlocks immediately after payment verification.</span>
+                {whatsappPaywallLocked ? (
+                  <Link
+                    className="inline-flex h-8.5 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 no-underline shadow-2xs transition hover:border-slate-300 hover:bg-slate-50"
+                    href="/dashboard"
+                  >
+                    <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span>Back to Dashboard</span>
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       {/* Embedded Signup & Connection Modal */}

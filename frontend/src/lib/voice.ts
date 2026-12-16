@@ -470,6 +470,10 @@ export type BackendPhoneNumber = {
   providerNumberId: string;
   monthlyFee: number;
   currency: string;
+  billingStatus?: "active" | "grace_period";
+  lastBilledAt?: string | null;
+  nextBillingAt?: string | null;
+  graceEndsAt?: string | null;
   updatedAt: string;
   agentId: BackendAgent | null;
   createdAt: string;
@@ -559,6 +563,15 @@ export type VobizNumberList = {
   source?: "byo" | "master";
   masterConfigured?: boolean;
   defaultNumberPriceInr?: number;
+  inrPerUsd?: number;
+  razorpayConfigured?: boolean;
+  concurrencyCapacity?: {
+    limit: number | null;
+    reserved: number;
+    legacyOpen: number;
+    available: number | null;
+    subscriptionStatus: string;
+  };
   wallet?: {
     balanceCredits: number;
     currency: string;

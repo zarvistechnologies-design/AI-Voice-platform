@@ -873,7 +873,7 @@ function WorkflowVisual({
         background: `radial-gradient(circle at 22% 18%, ${softColor} 0, ${color} 24%, transparent 42%), radial-gradient(circle at 82% 26%, ${color} 0, #0f172a 32%, transparent 56%), linear-gradient(135deg, #111827, #1f2937 45%, ${color})`,
       }}
     >
-      <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(circle,#fff_1px,transparent_1px)] [background-size:4px_4px]" />
+      {/* Clean gradient card background without dot grid */}
       {type === "routing" ? (
         <div className="relative mx-auto mt-16 grid max-w-sm place-items-center gap-8 text-sm">
           <div className="rounded-full px-5 py-2 font-medium text-slate-950 shadow-xl" style={{ backgroundColor: color }}>

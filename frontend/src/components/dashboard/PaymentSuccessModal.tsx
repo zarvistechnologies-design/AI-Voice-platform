@@ -18,6 +18,7 @@ type PaymentSuccessModalProps = {
   onClose: () => void;
   onDownloadInvoice?: (invoiceId: string) => void;
   money: (value: number, currency?: string) => string;
+  sidebarOffsetClass?: string;
 };
 
 export function PaymentSuccessModal({
@@ -25,6 +26,7 @@ export function PaymentSuccessModal({
   onClose,
   onDownloadInvoice,
   money,
+  sidebarOffsetClass = "",
 }: PaymentSuccessModalProps) {
   const [copied, setCopied] = useState(false);
 
@@ -56,19 +58,25 @@ export function PaymentSuccessModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0b211c]/45 backdrop-blur-sm animate-in fade-in duration-200"
+      className={`vozon-backdrop fixed top-0 right-0 bottom-0 left-0 z-50 ${sidebarOffsetClass} flex items-center justify-center p-4`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="success-modal-title"
+      style={{ backgroundColor: "rgba(255, 255, 255, 0.48)", backdropFilter: "blur(5px)" }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl border border-[#dbe6e2] p-6 sm:p-7 text-[#14231f] transition-all transform animate-in zoom-in-95 duration-200">
+      <div className="vozon-modal-pop relative w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 text-[#14231f] shadow-[0_24px_70px_-18px_rgba(15,23,42,0.14)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
+          style={{ background: "linear-gradient(90deg, #10b981 0%, #2563eb 100%)" }}
+        />
         {/* Close Button */}
         <button
           aria-label="Close"
-          className="absolute right-4 top-4 grid size-8 place-items-center rounded-full text-[#71817d] hover:bg-[#f0f4f2] hover:text-[#14231f] transition"
+          className="absolute right-4 top-4 grid size-8 place-items-center rounded-xl border border-slate-200 text-[#71817d] hover:bg-[#f0f4f2] hover:text-[#14231f] transition"
           onClick={onClose}
           type="button"
         >
@@ -78,7 +86,10 @@ export function PaymentSuccessModal({
         </button>
 
         {/* Celebration Icon */}
-        <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-[#f4f4f5] ring-8 ring-[#fafafa] text-[#171717]">
+        <div
+          className="mx-auto mt-2 flex size-16 items-center justify-center rounded-full"
+          style={{ backgroundColor: "#ecfdf5", color: "#059669", boxShadow: "0 0 0 8px #f8fafc" }}
+        >
           <svg className="size-8 stroke-[2.5]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
           </svg>

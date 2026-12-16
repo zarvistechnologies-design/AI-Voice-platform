@@ -483,10 +483,7 @@ export function DashboardSidebar(props: DashboardSidebarProps) {
 
 function DashboardSidebarChrome({
   activeLabel = "Voice Agents",
-  userInitials,
-  userName,
   userEmail,
-  onLogout,
   onBeforeNavigate,
   showUserSidebar,
   setShowUserSidebar,
@@ -496,9 +493,7 @@ function DashboardSidebarChrome({
   const pathname = usePathname();
   const router = useRouter();
   const prefetchTimer = useRef<number | null>(null);
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
-  const accountMenuRef = useRef<HTMLDivElement>(null);
 
   function cancelRoutePrefetch() {
     if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current);
@@ -691,23 +686,6 @@ function DashboardSidebarChrome({
       /* local storage may be unavailable */
     }
   }, [setShowUserSidebar]);
-
-  useEffect(() => {
-    if (!accountMenuOpen) return undefined;
-    function closeAccountMenu(event: PointerEvent) {
-      if (!accountMenuRef.current?.contains(event.target as Node))
-        setAccountMenuOpen(false);
-    }
-    function closeAccountMenuWithKeyboard(event: KeyboardEvent) {
-      if (event.key === "Escape") setAccountMenuOpen(false);
-    }
-    document.addEventListener("pointerdown", closeAccountMenu);
-    document.addEventListener("keydown", closeAccountMenuWithKeyboard);
-    return () => {
-      document.removeEventListener("pointerdown", closeAccountMenu);
-      document.removeEventListener("keydown", closeAccountMenuWithKeyboard);
-    };
-  }, [accountMenuOpen]);
 
   function beginNavigation(href: string) {
     const targetPathname = href.split(/[?#]/, 1)[0];
@@ -1119,44 +1097,6 @@ function DashboardSidebarChrome({
             </div>
           ))}
         </nav>
-
-        <div className="relative shrink-0 lg:mb-2" ref={accountMenuRef}>
-          <button
-            type="button"
-            aria-label="Account menu"
-            aria-haspopup="menu"
-            aria-expanded={accountMenuOpen}
-            onClick={() => setAccountMenuOpen((open) => !open)}
-            className={`flex h-9 items-center gap-2 rounded-md border border-[#eaeaea] bg-white px-1.5 text-left text-[#171717] hover:bg-[#f4f4f5] ${showUserSidebar ? "w-full" : "w-9 justify-center"}`}
-          >
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-blue-600 text-[10px] font-semibold text-white">
-              {userInitials || "?"}
-            </span>
-            {showUserSidebar ? <span className="hidden min-w-0 lg:block"><strong className="block truncate text-xs">{userName}</strong><small className="block truncate text-[10px] text-[#71717a]">{userEmail}</small></span> : null}
-          </button>
-          {accountMenuOpen ? (
-            <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-50 min-w-52 rounded-lg border border-[#eaeaea] bg-white p-1.5 shadow-lg lg:bottom-[calc(100%+8px)] lg:left-0 lg:right-auto lg:top-auto">
-              {visibleAccountMenuItems.map((item) => (
-                <Link
-                  key={item.href}
-                  role="menuitem"
-                  href={item.href}
-                  onClick={(event) => {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-                    if (!beginNavigation(item.href)) event.preventDefault();
-                    else setAccountMenuOpen(false);
-                  }}
-                  className="flex items-center gap-2 rounded-md px-2.5 py-2 text-xs text-[#171717] hover:bg-[#f4f4f5]"
-                >
-                  <AccountMenuIcon icon={item.icon} />{item.label}
-                </Link>
-              ))}
-              <button role="menuitem" type="button" onClick={() => { setAccountMenuOpen(false); onLogout(); }} className="w-full rounded-md px-2.5 py-2 text-left text-xs text-rose-600 hover:bg-rose-50">
-                Sign out
-              </button>
-            </div>
-          ) : null}
-        </div>
 
         <div className="hidden lg:block lg:pt-2.5">
           <button

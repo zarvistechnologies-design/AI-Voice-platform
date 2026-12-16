@@ -1,0 +1,226 @@
+/*
+ * Vozon motion & polish layer.
+ *
+ * Rules live in `@layer components` behind zero-specificity `:where()` so
+ * any existing component CSS (unlayered) and Tailwind utilities still win.
+ * Keyframes omit the `to` step and use `backwards` fill so animated
+ * elements always settle on their own designed opacity / translate.
+ * Spatial motion is opt-in via `prefers-reduced-motion: no-preference`.
+ */
+
+/* ------------------------------------------------------------------ */
+/* Typography (unlayered + !important to outrank the global one-font   */
+/* rule in globals.css that targets `html body *:not(svg)`).           */
+/* ------------------------------------------------------------------ */
+
+html body :is(
+  .marketing-site main,
+  main.hcr-page,
+  main#product-detail-page,
+  main.solution-shared,
+  .page.pricing-page-refresh,
+  #contact-page,
+  .cmp-page,
+  .company-page,
+  .home-design-four main
+) :is(h1, h2, h3, h1 *, h2 *, h3 *):not(svg, svg *) {
+  font-family: var(--font-display), var(--font-site-sans), ui-sans-serif, system-ui, sans-serif !important;
+}
+
+html body :is(code, kbd, samp, pre, pre *, code *):not(svg, svg *) {
+  font-family: var(--font-commit-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+}
+
+/* Smooth anchor scrolling only for people who have not asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Keyframes                                                          */
+/* ------------------------------------------------------------------ */
+
+@keyframes vz-rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+@keyframes vz-rise-soft {
+  from {
+    translate: 0 14px;
+  }
+}
+
+@keyframes vz-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@layer components {
+  /* ---------------------------------------------------------------- */
+  /* Text polish                                                      */
+  /* ---------------------------------------------------------------- */
+
+  :where(h1, h2, h3) {
+    text-wrap: balance;
+  }
+
+  :where(
+    .marketing-site main,
+    main.hcr-page,
+    main#product-detail-page,
+    main.solution-shared,
+    .page.pricing-page-refresh,
+    #contact-page,
+    .cmp-page,
+    .company-page,
+    .home-design-four main
+  ) :where(p, li) {
+    text-wrap: pretty;
+  }
+
+  /* Prices, stats, tables and timestamps line up digit-for-digit. */
+  :where(table, time, .pricing-plan-price, .priceRow strong, [class*="price"] strong, [class*="stat"] strong) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where(
+    .marketing-site,
+    main.hcr-page,
+    main#product-detail-page,
+    main.solution-shared,
+    .page.pricing-page-refresh,
+    #contact-page,
+    .home-design-four
+  ) ::selection {
+    background-color: rgb(37 99 235 / 0.18);
+  }
+
+  /* Consistent, visible keyboard focus everywhere. */
+  :where(a, button, [role="button"], summary):focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* Motion (opt-in)                                                  */
+  /* ---------------------------------------------------------------- */
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* 1. Hero entrance: copy blocks rise in sequence on page load.
+          Headings move without fading so they stay LCP-friendly. */
+    :where(
+      .marketing-site main,
+      main.hcr-page,
+      main#product-detail-page,
+      main.solution-shared,
+      .page.pricing-page-refresh,
+      #contact-page,
+      .cmp-page,
+      .company-page,
+      .home-design-four main
+    ) :where(.cmp-hero-left, .heroCopy, .agentvoice-hero-content, [class*="hero-copy"], [class*="heroCopy"], [class*="hero-content"], [class*="heroContent"]) > :where(*) {
+      animation: vz-rise 640ms cubic-bezier(0.2, 0.75, 0.25, 1) backwards;
+    }
+
+    :where(.cmp-hero-left, .heroCopy, .agentvoice-hero-content, [class*="hero-copy"], [class*="heroCopy"], [class*="hero-content"], [class*="heroContent"]) > :where(h1) {
+      animation-name: vz-rise-soft;
+    }
+
+    :where(.cmp-hero-left, .heroCopy, .agentvoice-hero-content, [class*="hero-copy"], [class*="heroCopy"], [class*="hero-content"], [class*="heroContent"]) > :where(:nth-child(2)) { animation-delay: 70ms; }
+    :where(.cmp-hero-left, .heroCopy, .agentvoice-hero-content, [class*="hero-copy"], [class*="heroCopy"], [class*="hero-content"], [class*="heroContent"]) > :where(:nth-child(3)) { animation-delay: 140ms; }
+    :where(.cmp-hero-left, .heroCopy, .agentvoice-hero-content, [class*="hero-copy"], [class*="heroCopy"], [class*="hero-content"], [class*="heroContent"]) > :where(:nth-child(4)) { animation-delay: 210ms; }
+    :where(.cmp-hero-left, .heroCopy, .agentvoice-hero-content, [class*="hero-copy"], [class*="heroCopy"], [class*="hero-content"], [class*="heroContent"]) > :where(:nth-child(n + 5)) { animation-delay: 280ms; }
+
+    /* 2. Cards rise into view as you scroll (native scroll-driven
+          animation; browsers without support simply show them). Only
+          outermost cards animate, never cards nested inside cards. */
+    @supports (animation-timeline: view()) {
+      :where(
+        .marketing-site main,
+        main.hcr-page,
+        main#product-detail-page,
+        main.solution-shared,
+        .page.pricing-page-refresh,
+        #contact-page,
+        .cmp-page,
+        .company-page,
+        .home-design-four main > section:not(.home-design-four__hero)
+      ) :where(article, [class*="card"], [class*="Card"]):where(:not(:is(article, [class*="card"], [class*="Card"]) *)) {
+        animation: vz-rise linear backwards;
+        animation-timeline: view();
+        animation-range: entry 0% entry 60%;
+      }
+    }
+
+    /* 3. Cards lift slightly on hover (mouse / trackpad only). */
+    @media (hover: hover) and (pointer: fine) {
+      :where(
+        .marketing-site main,
+        main.hcr-page,
+        main#product-detail-page,
+        main.solution-shared,
+        .page.pricing-page-refresh,
+        #contact-page,
+        .cmp-page,
+        .company-page,
+        .home-design-four main
+      ) :where(article, [class*="card"], [class*="Card"]):where(:not(:is(article, [class*="card"], [class*="Card"]) *)) {
+        transition:
+          translate 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+          box-shadow 280ms cubic-bezier(0.2, 0.8, 0.2, 1),
+          border-color 280ms ease;
+      }
+
+      :where(
+        .marketing-site main,
+        main.hcr-page,
+        main#product-detail-page,
+        main.solution-shared,
+        .page.pricing-page-refresh,
+        #contact-page,
+        .cmp-page,
+        .company-page,
+        .home-design-four main
+      ) :where(article, [class*="card"], [class*="Card"]):where(:not(:is(article, [class*="card"], [class*="Card"]) *)):hover {
+        translate: 0 -3px;
+        box-shadow:
+          0 1px 2px rgb(15 23 42 / 0.04),
+          0 8px 20px -6px rgb(15 23 42 / 0.10),
+          0 18px 40px -16px rgb(37 99 235 / 0.16);
+      }
+    }
+
+    /* 4. Buttons: tactile press + arrow nudge. */
+    :where(.cmp-btn-primary, .cmp-btn-secondary, .saas-primary, [class*="btn-primary"], [class*="btn-secondary"], [class*="btnPrimary"], [class*="btnSecondary"]) {
+      transition:
+        scale 120ms ease,
+        box-shadow 200ms ease,
+        background-color 200ms ease,
+        color 200ms ease;
+    }
+
+    :where(.cmp-btn-primary, .cmp-btn-secondary, .saas-primary, [class*="btn-primary"], [class*="btn-secondary"], [class*="btnPrimary"], [class*="btnSecondary"]):active {
+      scale: 0.97;
+    }
+
+    :where(.cmp-btn-primary, .cmp-btn-secondary, [class*="btn-primary"], [class*="btn-secondary"]) :where(span[aria-hidden="true"]) {
+      display: inline-block;
+      transition: translate 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    :where(.cmp-btn-primary, .cmp-btn-secondary, [class*="btn-primary"], [class*="btn-secondary"]):hover :where(span[aria-hidden="true"]) {
+      translate: 2px -1px;
+    }
+
+    /* 5. Dashboard: quiet fade when a workspace page mounts. */
+    :where(main.dashboard-home-theme) > :where(*) {
+      animation: vz-fade 220ms ease-out backwards;
+    }
+  }
+}

@@ -28,9 +28,32 @@ export type CallingPlanDefinition = {
   dailyCallMin: number | null;
   dailyCallLimit: number | null;
   includedCalls: number | null;
+  includedConcurrency?: number;
   unlimitedMessaging: boolean;
   inboundAndOutboundShared: boolean;
   features: string[];
+};
+
+export type ConcurrencyPackDefinition = {
+  id: string;
+  name: string;
+  tagline: string;
+  badge?: string;
+  slots: number;
+  priceInr: number;
+  gstInr: number;
+  totalPayableInr: number;
+  gstRateBps: number;
+  billingCycle: "monthly";
+  features: string[];
+};
+
+export type ConcurrencyCapacity = {
+  limit: number | null;
+  reserved: number;
+  legacyOpen: number;
+  available: number | null;
+  subscriptionStatus: string;
 };
 
 export type WhatsAppPlanDefinition = {
@@ -125,7 +148,7 @@ export type BillingTransaction = {
   _id: string;
   orgId: string;
   type: "topup" | "deduction" | "refund" | "auto_reload";
-  category: "payment" | "call" | "adjustment" | "auto_reload";
+  category: "payment" | "call" | "adjustment" | "auto_reload" | "plan" | "concurrency" | "phone_number";
   amountCredits: number;
   currency: string;
   description: string;
@@ -162,6 +185,10 @@ export type BillingSummary = {
   callAllowance?: CallAllowanceStatus;
   callingPlans?: CallingPlanDefinition[];
   whatsappPlans?: WhatsAppPlanDefinition[];
+  concurrencyPacks?: ConcurrencyPackDefinition[];
+  concurrencyCapacity?: ConcurrencyCapacity;
+  concurrencySlotPriceInr?: number;
+  defaultFreeConcurrency?: number;
   activeCallingPlan?: CallingPlanDefinition;
   activeWhatsAppPlan?: WhatsAppPlanDefinition | null;
   billingProfile?: { companyName: string; gstin: string; address: string; phone: string; country: string; state: string; postalCode: string };
@@ -182,6 +209,8 @@ export type BillingSummary = {
     planVersion?: number;
     billingMode?: "default" | "per_minute" | "per_call";
     dailyCallLimit?: number | null;
+    concurrentCallLimit?: number | null;
+    activeCallSlots?: number;
     customPerMinuteInr?: number | null;
     whatsappPlan?: string;
     whatsappPlanStatus?: string;
@@ -362,6 +391,35 @@ export const billingApi = {
     });
     invalidateApiCache("billing");
     return verified;
+  },
+  createConcurrencyOrder: (packId: string) =>
+    request<RazorpayCheckoutPayload & { packId: string; packName: string; slots: number }>("/concurrency/order", {
+      method: "POST",
+      body: JSON.stringify({ packId }),
+    }),
+  verifyConcurrencyPayment: async (result: { razorpay_order_id?: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+    const verified = await request<{ success: boolean; packId: string; slotsAdded: number; concurrentCallLimit: number; invoiceId: string }>("/concurrency/verify", {
+      method: "POST",
+      body: JSON.stringify(result),
+    });
+    invalidateApiCache("billing");
+    return verified;
+  },
+  purchaseConcurrencyFromWallet: async (additionalSlots: number, idempotencyKey?: string) => {
+    const result = await request<{
+      success: boolean;
+      slotsAdded: number;
+      previousLimit: number;
+      concurrentCallLimit: number;
+      costInr: number;
+      wallet: CreditWallet;
+      concurrencyCapacity: ConcurrencyCapacity;
+    }>("/concurrency/purchase-wallet", {
+      method: "POST",
+      body: JSON.stringify({ additionalSlots, ...(idempotencyKey ? { idempotencyKey } : {}) }),
+    });
+    invalidateApiCache("billing");
+    return result;
   },
   whiteLabelCheckout: async () => {
     const checkout = await request<(RazorpayCheckoutPayload & { settled: false }) | { settled: true; invoice: BillingSummary["currentInvoice"] }>("/white-label/checkout", {

@@ -21,6 +21,61 @@ dialog::backdrop {
   background-color: #18181b;
 }
 
+@keyframes vozonBackdropIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vozonModalPop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.965);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vozonCardStagger {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vozon-backdrop {
+  animation: vozonBackdropIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vozon-modal-pop {
+  animation: vozonModalPop 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vozon-card-stagger {
+  animation: vozonCardStagger 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .vozon-backdrop,
+  .vozon-modal-pop,
+  .vozon-card-stagger {
+    animation: none !important;
+  }
+}
+
 /* Suppress dev indicator overlays so they never overlap dashboard sidebar */
 nextjs-portal,
 [data-nextjs-dev-overlay],
@@ -1264,51 +1319,6 @@ html:not([data-brand-source="white_label"]) :is(.dashboard-home-theme, .agents-h
     background: #2563eb !important;
   }
 
-  @supports (appearance: base-select) {
-
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple]),
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple])::picker(select) {
-      appearance: base-select;
-    }
-
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple])::picker-icon {
-      display: none;
-    }
-
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple])::picker(select) {
-      margin-block: 0.35rem;
-      border: 1px solid #e4e4e7;
-      border-radius: 0.5rem;
-      background: #ffffff;
-      box-shadow: 0 14px 36px rgb(0 0 0 / 0.12);
-    }
-
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple]) option {
-      min-height: 2.15rem;
-      padding: 0.45rem 0.65rem;
-      border-radius: 0.375rem;
-      color: #171717 !important;
-      background: #ffffff !important;
-      box-shadow: none !important;
-    }
-
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple]) option:hover,
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple]) option:focus {
-      color: #171717 !important;
-      background: #f4f4f5 !important;
-    }
-
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple]) option:checked {
-      color: #ffffff !important;
-      background: #171717 !important;
-      font-weight: 600;
-    }
-
-    .dashboard-home-theme.dashboard-home-theme select:not([multiple]) option::checkmark {
-      color: currentColor;
-    }
-  }
-
   .dashboard-home-theme.dashboard-home-theme :is(button, a[href]):is([class~="bg-[#118778]"],
     [class~="bg-[#0e6f62]"],
     [class~="bg-[#126f62]"],
@@ -1785,9 +1795,9 @@ html:not([data-brand-source="white_label"]) :is(.dashboard-home-theme, .agents-h
   }
 
   /* Top-level dashboard cards use crisp 1px #eaeaea borders and zero heavy drop shadows. */
-  .dashboard-home-theme.dashboard-home-theme main>section>div:not(.dashboard-workspace-bar)> :is(section, article)[class*="rounded-2xl"],
-  .dashboard-home-theme.dashboard-home-theme :is(section, article, div)[class*="rounded-2xl"],
-  .dashboard-home-theme.dashboard-home-theme :is(section, article, div)[class*="rounded-3xl"] {
+  .dashboard-home-theme.dashboard-home-theme main>section>div:not(.dashboard-workspace-bar)> :is(section, article)[class*="rounded-2xl"]:not(.vozon-modal-pop):not(.vozon-card-stagger),
+  .dashboard-home-theme.dashboard-home-theme :is(section, article, div)[class*="rounded-2xl"]:not(.vozon-modal-pop):not(.vozon-card-stagger),
+  .dashboard-home-theme.dashboard-home-theme :is(section, article, div)[class*="rounded-3xl"]:not(.vozon-modal-pop):not(.vozon-card-stagger) {
     border-color: #eaeaea !important;
     border-radius: 0.5rem !important;
     box-shadow: none !important;
@@ -2174,7 +2184,7 @@ textarea.ai-prompt-textarea:focus-visible {
     color: #f4f4f5 !important;
   }
 
-  :is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .dashboard-workspace-bar a[href="/dashboard/billing"] > span {
+  :is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .dashboard-workspace-bar a[href="/dashboard/billing"]>span {
     color: #f4f4f5 !important;
   }
 
@@ -2559,7 +2569,7 @@ textarea.ai-prompt-textarea:focus-visible {
     color: #e4e4e7 !important;
   }
 
-  :is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .test-call-modal .test-call-diagnostics > span {
+  :is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .test-call-modal .test-call-diagnostics>span {
     background: #27272a !important;
     border-color: #3f3f46 !important;
     color: #e4e4e7 !important;
@@ -2662,7 +2672,7 @@ textarea.ai-prompt-textarea:focus-visible {
     line-height: 1.3 !important;
   }
 
-  main.voice-agent-theme.dashboard-home-theme .dashboard-page-header-inner h1 > span {
+  main.voice-agent-theme.dashboard-home-theme .dashboard-page-header-inner h1>span {
     align-items: center;
   }
 
@@ -2687,65 +2697,128 @@ textarea.ai-prompt-textarea:focus-visible {
   }
 }
 
-/* Keep public-page dots inside content cards; page and homepage canvases stay plain. */
+/* Keep subtle dot texture strictly on landing/hero stage cards; all regular white/small content cards stay clean. */
 .public-dotted-canvas {
   background-image: none !important;
 }
 
-:is(main.hcr-page, main#product-detail-page, main.solution-shared, .page.pricing-page-refresh, .home-design-four:not(.footer-home-shell), .marketing-site) :is(article, [class*="card"], [class*="Card"], [class*="panel"], [class*="Panel"]):not(.wf-card-agent),
-#contact-page .contact-channel-card,
-#contact-page .contact-page-form,
-#contact-page .contact-page-support,
-:is(.company-page, .cmp-page) :is(.cmp-hero-stage, .cmp-ledger, .company-conversation, .company-career-visual, .company-platform, .company-channel-list, .company-partner-frame, .company-article-card, .company-cta) {
-  background-image: radial-gradient(circle, rgb(37 99 235 / 0.2) 1px, transparent 1.2px);
+:is(.home-design-four:not(.footer-home-shell) .home-design-four__hero :is([class*="card"], [class*="Card"], [class*="panel"], [class*="Panel"]),
+  main.hcr-page :is(.hcr-hero-stage:not(.vc-hero-stage):not(.wa-hero-stage), .cmp-hero-stage),
+  main#product-detail-page :is([class*="hero"] [class*="card"], [class*="hero"] [class*="panel"]),
+  main.solution-shared :is([class*="hero"] [class*="card"], [class*="hero"] [class*="panel"]),
+  .page.pricing-page-refresh :is([class*="hero"] [class*="card"], [class*="hero"] [class*="panel"]),
+  :is(.company-page, .cmp-page) .cmp-hero-stage) {
+  background-image: radial-gradient(circle, rgb(37 99 235 / 0.18) 1px, transparent 1.2px);
   background-size: 20px 20px;
   background-position: 0 0;
 }
 
 /* Laptop-width workspace pages keep the same compact hierarchy as the dashboard. */
 @media (min-width: 640px) and (max-width: 1440px) {
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-xs"] { font-size: 11px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-sm"] { font-size: 12px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-base"] { font-size: 13px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-lg"] { font-size: 15px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-xl"] { font-size: 17px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-2xl"] { font-size: 19px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-3xl"] { font-size: 22px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-4xl"] { font-size: 26px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) .dashboard-page-header-inner h1 { font-size: 18px !important; }
-  main.dashboard-home-theme:not(.agents-home-palette) :is(h1, h2, h3) { line-height: 1.3; }
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-xs"] {
+    font-size: 11px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-sm"] {
+    font-size: 12px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-base"] {
+    font-size: 13px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-lg"] {
+    font-size: 15px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-xl"] {
+    font-size: 17px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-2xl"] {
+    font-size: 19px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-3xl"] {
+    font-size: 22px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) [class*="text-4xl"] {
+    font-size: 26px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) .dashboard-page-header-inner h1 {
+    font-size: 18px !important;
+  }
+
+  main.dashboard-home-theme:not(.agents-home-palette) :is(h1, h2, h3) {
+    line-height: 1.3;
+  }
 }
 
 /* Public website pages use fluid headings and a tighter text scale on laptop screens. */
 @media (min-width: 641px) and (max-width: 1440px) {
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-xs"] { font-size: 11px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-sm"] { font-size: 13px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-base"] { font-size: 14px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-lg"] { font-size: 16px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-xl"] { font-size: 18px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-2xl"] { font-size: 21px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-3xl"] { font-size: 25px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-4xl"] { font-size: 30px !important; }
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-5xl"] { font-size: 36px !important; }
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-xs"] {
+    font-size: 11px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-sm"] {
+    font-size: 13px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-base"] {
+    font-size: 14px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-lg"] {
+    font-size: 16px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-xl"] {
+    font-size: 18px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-2xl"] {
+    font-size: 21px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-3xl"] {
+    font-size: 25px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-4xl"] {
+    font-size: 30px !important;
+  }
+
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-5xl"] {
+    font-size: 36px !important;
+  }
+
   :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-6xl"],
-  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-7xl"] { font-size: 42px !important; }
+  :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) [class*="text-7xl"] {
+    font-size: 42px !important;
+  }
 
   :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) :is(h1, .heroCopy h1, .pricing-center h1, .company-page h1) {
     font-size: clamp(34px, 3.4vw, 48px) !important;
     line-height: 1.08 !important;
   }
+
   :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) :is(h2, .sectionHeading h2, .pricing-faq-intro h2, .company-page h2) {
     font-size: clamp(27px, 2.8vw, 39px) !important;
     line-height: 1.12 !important;
   }
+
   :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) :is(h3, .company-page h3) {
     font-size: clamp(19px, 1.8vw, 25px) !important;
     line-height: 1.25 !important;
   }
+
   :is(.marketing-site main, main.hcr-page, main#product-detail-page, main.solution-shared, .home-design-four:not(.footer-home-shell)) :is(.company-lead, .pricing-center-description, .heroCopy > p) {
     font-size: 15px !important;
     line-height: 1.6 !important;
   }
+
   .page.pricing-page-refresh.page.pricing-page-refresh .heroCopy h1,
   .page.pricing-page-refresh.page.pricing-page-refresh .sectionHeading h2,
   .page.pricing-page-refresh.page.pricing-page-refresh .faqIntro h2,
@@ -2753,10 +2826,14 @@ textarea.ai-prompt-textarea:focus-visible {
     font-size: clamp(28px, 3.2vw, 46px) !important;
     line-height: 1.08 !important;
   }
-  .page.pricing-page-refresh.page.pricing-page-refresh .heroCopy > p { font-size: 15px !important; }
+
+  .page.pricing-page-refresh.page.pricing-page-refresh .heroCopy>p {
+    font-size: 15px !important;
+  }
+
   .page.pricing-page-refresh.page.pricing-page-refresh .priceRow strong,
   .page.pricing-page-refresh.page.pricing-page-refresh .pricing-plan-price,
-  .page.pricing-page-refresh.page.pricing-page-refresh .pricing-estimate-panel > div:nth-child(2) > strong {
+  .page.pricing-page-refresh.page.pricing-page-refresh .pricing-estimate-panel>div:nth-child(2)>strong {
     font-size: clamp(34px, 3.2vw, 46px) !important;
   }
 }
@@ -2776,7 +2853,9 @@ main.hcr-page.cmp-page h1,
 }
 
 @media (max-width: 900px) {
-  #contact-page .contact-page-hero h1 { font-size: clamp(30px, 4.4vw, 40px) !important; }
+  #contact-page .contact-page-hero h1 {
+    font-size: clamp(30px, 4.4vw, 40px) !important;
+  }
 }
 
 /* Keep the guided setup dialog in one theme and use blue for its active controls. */
@@ -3011,19 +3090,15 @@ main.dashboard-home-theme .guided-agent-dialog-header {
   -webkit-text-fill-color: #93c5fd !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme.voice-agent-theme :is(
-  [class~="border-[#edf0f4]"],
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme.voice-agent-theme :is([class~="border-[#edf0f4]"],
   [class~="border-[#edf0f5]"],
-  [class~="border-[#dfe2f0]"]
-) {
+  [class~="border-[#dfe2f0]"]) {
   border-color: transparent !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme.voice-agent-theme :is(
-  [class*="divide-[#edf0f4]"],
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme.voice-agent-theme :is([class*="divide-[#edf0f4]"],
   [class*="divide-[#edf0f5]"],
-  [class*="divide-[#dfe2f0]"]
-) > :not(:last-child) {
+  [class*="divide-[#dfe2f0]"])> :not(:last-child) {
   border-color: transparent !important;
 }
 
@@ -3049,7 +3124,7 @@ main.dashboard-home-theme .guided-agent-dialog-header {
   border-color: #3b82f6 !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .voice-agent-theme .agent-runtime-health-summary > div:last-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .voice-agent-theme .agent-runtime-health-summary>div:last-child {
   border-color: transparent !important;
 }
 
@@ -3118,6 +3193,7 @@ main.dashboard-home-theme .guided-agent-dialog-header {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-primary) 14%, transparent) !important;
   }
 }
+
 main.dashboard-home-theme,
 main.dashboard-home-theme :is(button, a, input, select, textarea) {
   font-family: var(--font-site-sans), Roboto, Arial, sans-serif !important;
@@ -3583,31 +3659,25 @@ html.theme-switching * {
   color: #a1a1aa !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .wa-integration-dialog :is(
-  h2,
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .wa-integration-dialog :is(h2,
   strong,
   [class~="text-slate-950"],
   [class~="text-slate-900"],
-  [class~="text-[#123d35]"]
-) {
+  [class~="text-[#123d35]"]) {
   color: #f4f4f5 !important;
   -webkit-text-fill-color: #f4f4f5 !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .wa-integration-dialog :is(
-  [class~="text-slate-700"],
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .wa-integration-dialog :is([class~="text-slate-700"],
   [class~="text-slate-600"],
   [class~="text-slate-500"],
-  [class~="text-slate-400"]
-) {
+  [class~="text-slate-400"]) {
   color: #a1a1aa !important;
   -webkit-text-fill-color: #a1a1aa !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .wa-integration-dialog :is(
-  [class~="text-[#0e6f62]"],
-  [class~="text-[#118778]"]
-) {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme .wa-integration-dialog :is([class~="text-[#0e6f62]"],
+  [class~="text-[#118778]"]) {
   color: #93c5fd !important;
   -webkit-text-fill-color: #93c5fd !important;
 }
@@ -3786,9 +3856,9 @@ main.dashboard-home-theme .call-transcript-user-message :where(*) {
   box-shadow: 0 28px 84px rgb(0 0 0 / 58%) !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog > header,
-:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog > footer,
-:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog > div,
+:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog>header,
+:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog>footer,
+:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog>div,
 :is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog main {
   background: #121215 !important;
   border-color: #303036 !important;
@@ -3801,15 +3871,13 @@ main.dashboard-home-theme .call-transcript-user-message :where(*) {
   color: #f4f4f5 !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog :is(
-  [class~="bg-white"],
+:is(html[data-dashboard-theme="dark"], html.dark) .agent-stack-config-dialog :is([class~="bg-white"],
   [class~="bg-[#ffffff]"],
   [class~="bg-[#fafcfb]"],
   [class~="bg-[#fbfbfe]"],
   [class~="bg-[#fbfdff]"],
   [class~="bg-[#f8fafc]"],
-  [class~="bg-[#f8fbff]"]
-) {
+  [class~="bg-[#f8fbff]"]) {
   background-color: #18181b !important;
   background-image: none !important;
   border-color: #303036 !important;
@@ -3884,56 +3952,73 @@ html {
     font-size: clamp(14px, 4vw, 16px);
   }
 
-  :is(
-    .marketing-site main,
+  :is(.marketing-site main,
     .website-content,
     main.hcr-page,
     main#product-detail-page,
     main.solution-shared,
     .home-design-four:not(.footer-home-shell),
     .company-page,
-    .cmp-page
-  ) :is(h1, .heroCopy h1, .pricing-center h1, .company-page h1) {
+    .cmp-page) :is(h1, .heroCopy h1, .pricing-center h1, .company-page h1) {
     font-size: clamp(27px, 7.4vw, 34px) !important;
     line-height: 1.16 !important;
   }
 
-  :is(
-    .marketing-site main,
+  :is(.marketing-site main,
     .website-content,
     main.hcr-page,
     main#product-detail-page,
     main.solution-shared,
     .home-design-four:not(.footer-home-shell),
     .company-page,
-    .cmp-page
-  ) :is(h2, .sectionHeading h2, .pricing-faq-intro h2, .company-page h2) {
+    .cmp-page) :is(h2, .sectionHeading h2, .pricing-faq-intro h2, .company-page h2) {
     font-size: clamp(21px, 6vw, 28px) !important;
     line-height: 1.2 !important;
   }
 
-  :is(
-    .marketing-site main,
+  :is(.marketing-site main,
     .website-content,
     main.hcr-page,
     main#product-detail-page,
     main.solution-shared,
     .home-design-four:not(.footer-home-shell),
     .company-page,
-    .cmp-page
-  ) :is(h3, .company-page h3) {
+    .cmp-page) :is(h3, .company-page h3) {
     font-size: clamp(17px, 4.8vw, 22px) !important;
     line-height: 1.25 !important;
   }
 
-  main.dashboard-home-theme [class*="text-xs"] { font-size: 10px !important; }
-  main.dashboard-home-theme [class*="text-sm"] { font-size: 12px !important; }
-  main.dashboard-home-theme [class*="text-base"] { font-size: 13px !important; }
-  main.dashboard-home-theme [class*="text-lg"] { font-size: 15px !important; }
-  main.dashboard-home-theme [class*="text-xl"] { font-size: 17px !important; }
-  main.dashboard-home-theme [class*="text-2xl"] { font-size: 19px !important; }
-  main.dashboard-home-theme [class*="text-3xl"] { font-size: 22px !important; }
-  main.dashboard-home-theme [class*="text-4xl"] { font-size: 26px !important; }
+  main.dashboard-home-theme [class*="text-xs"] {
+    font-size: 10px !important;
+  }
+
+  main.dashboard-home-theme [class*="text-sm"] {
+    font-size: 12px !important;
+  }
+
+  main.dashboard-home-theme [class*="text-base"] {
+    font-size: 13px !important;
+  }
+
+  main.dashboard-home-theme [class*="text-lg"] {
+    font-size: 15px !important;
+  }
+
+  main.dashboard-home-theme [class*="text-xl"] {
+    font-size: 17px !important;
+  }
+
+  main.dashboard-home-theme [class*="text-2xl"] {
+    font-size: 19px !important;
+  }
+
+  main.dashboard-home-theme [class*="text-3xl"] {
+    font-size: 22px !important;
+  }
+
+  main.dashboard-home-theme [class*="text-4xl"] {
+    font-size: 26px !important;
+  }
 
   /* Preserve comfortable tap targets and prevent iOS input zoom. */
   main.dashboard-home-theme :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
@@ -3982,11 +4067,11 @@ html[data-brand-source="white_label"] .dashboard-home-theme :is(button, a[href])
 }
 
 /* Keep cost table separators quiet in dark mode instead of bright white. */
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .call-cost-breakdown tbody tr + tr {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .call-cost-breakdown tbody tr+tr {
   border-top: 1px solid #303036 !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .call-cost-breakdown .divide-y > article + article {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .call-cost-breakdown .divide-y>article+article {
   border-top: 1px solid #303036 !important;
 }
 
@@ -4016,24 +4101,40 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
 }
 
 /* Each button sits inside its own display:contents wrapper. */
-.voice-agent-theme .voice-pipeline-flow > .contents:nth-child(1) .voice-pipeline-node { --pipeline-accent: #0f9b8e; --pipeline-tint: #e3f6f2; }
-.voice-agent-theme .voice-pipeline-flow > .contents:nth-child(2) .voice-pipeline-node { --pipeline-accent: #8057c7; --pipeline-tint: #f0eafa; }
-.voice-agent-theme .voice-pipeline-flow > .contents:nth-child(3) .voice-pipeline-node { --pipeline-accent: #d28a24; --pipeline-tint: #fbf1df; }
-.voice-agent-theme .voice-pipeline-node > span.absolute {
+.voice-agent-theme .voice-pipeline-flow>.contents:nth-child(1) .voice-pipeline-node {
+  --pipeline-accent: #0f9b8e;
+  --pipeline-tint: #e3f6f2;
+}
+
+.voice-agent-theme .voice-pipeline-flow>.contents:nth-child(2) .voice-pipeline-node {
+  --pipeline-accent: #8057c7;
+  --pipeline-tint: #f0eafa;
+}
+
+.voice-agent-theme .voice-pipeline-flow>.contents:nth-child(3) .voice-pipeline-node {
+  --pipeline-accent: #d28a24;
+  --pipeline-tint: #fbf1df;
+}
+
+.voice-agent-theme .voice-pipeline-node>span.absolute {
   background-color: var(--pipeline-accent) !important;
 }
-.voice-agent-theme .voice-pipeline-node > span:first-child > span:first-child > span:first-child {
+
+.voice-agent-theme .voice-pipeline-node>span:first-child>span:first-child>span:first-child {
   background-color: var(--pipeline-tint) !important;
   color: var(--pipeline-accent) !important;
 }
-.voice-agent-theme .voice-pipeline-node > span:first-child > span:last-child {
+
+.voice-agent-theme .voice-pipeline-node>span:first-child>span:last-child {
   border-color: color-mix(in srgb, var(--pipeline-accent) 24%, transparent) !important;
 }
-.voice-agent-theme .voice-pipeline-node > span:first-child > span:last-child:hover {
+
+.voice-agent-theme .voice-pipeline-node>span:first-child>span:last-child:hover {
   border-color: var(--pipeline-accent) !important;
   background-color: var(--pipeline-tint) !important;
   color: var(--pipeline-accent) !important;
 }
+
 .voice-agent-theme .voice-pipeline-node[aria-pressed="true"] {
   border-color: var(--pipeline-accent) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--pipeline-accent) 16%, transparent) !important;
@@ -4079,7 +4180,7 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
     background-color: #202024 !important;
   }
 
-  :is(html[data-dashboard-theme="dark"], html.dark) main.voice-agent-theme.dashboard-home-theme .voice-pipeline-node > span:first-child > span:first-child > span:first-child {
+  :is(html[data-dashboard-theme="dark"], html.dark) main.voice-agent-theme.dashboard-home-theme .voice-pipeline-node>span:first-child>span:first-child>span:first-child {
     background-color: color-mix(in srgb, var(--pipeline-accent) 22%, #18181b) !important;
     color: color-mix(in srgb, var(--pipeline-accent) 62%, white) !important;
   }
@@ -4112,7 +4213,7 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
   flex: none;
 }
 
-.dashboard-home-theme .dashboard-page-header > .dashboard-workspace-bar {
+.dashboard-home-theme .dashboard-page-header>.dashboard-workspace-bar {
   position: fixed !important;
   inset: 0 0 auto 0 !important;
   z-index: 35 !important;
@@ -4121,17 +4222,23 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
 }
 
 @media (min-width: 1024px) {
-  .dashboard-home-theme:has(.dashboard-sidebar-shell[data-expanded="true"]) .dashboard-page-header > .dashboard-workspace-bar {
+  .dashboard-home-theme .dashboard-sidebar-shell {
+    z-index: 60 !important;
+  }
+
+  .dashboard-home-theme:has(.dashboard-sidebar-shell[data-expanded="true"]) .dashboard-page-header>.dashboard-workspace-bar,
+  .dashboard-home-theme:has(.dashboard-sidebar-shell[data-expanded="true"]) .vozon-backdrop {
     left: 248px !important;
   }
 
-  .dashboard-home-theme:has(.dashboard-sidebar-shell[data-expanded="false"]) .dashboard-page-header > .dashboard-workspace-bar {
+  .dashboard-home-theme:has(.dashboard-sidebar-shell[data-expanded="false"]) .dashboard-page-header>.dashboard-workspace-bar,
+  .dashboard-home-theme:has(.dashboard-sidebar-shell[data-expanded="false"]) .vozon-backdrop {
     left: 64px !important;
   }
 }
 
 @media (max-width: 1023px) {
-  .dashboard-home-theme .dashboard-page-header > .dashboard-workspace-bar {
+  .dashboard-home-theme .dashboard-page-header>.dashboard-workspace-bar {
     top: 62px !important;
   }
 }
@@ -4146,12 +4253,12 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
   border-color: #29292e !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart > div:first-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart>div:first-child {
   border-color: #29292e !important;
   background-color: #111113 !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart > div:nth-child(2) {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart>div:nth-child(2) {
   border-color: #29292e !important;
   background-color: #18181b !important;
   color: #a1a1aa !important;
@@ -4172,15 +4279,15 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
 }
 
 /* Keep the Meta Forms workspace layered and readable in dark mode. */
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:first-child > div:last-child,
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:last-child > div:last-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:first-child>div:last-child,
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:last-child>div:last-child {
   border-color: #303038 !important;
   background-color: #151519 !important;
   border-radius: 0.875rem !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:last-child > div:last-child > div > div:first-child,
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:last-child > div:last-child > div > div > div:first-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:last-child>div:last-child>div>div:first-child,
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:last-child>div:last-child>div>div>div:first-child {
   border-color: #303038 !important;
   background-color: #1b1b20 !important;
 }
@@ -4248,6 +4355,156 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
   background-color: #20232b !important;
 }
 
+/* Dashboard customizable select pickers: theme-matched menu, alignment, and smooth transition. */
+@supports (appearance: base-select) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]),
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    appearance: base-select;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding-right: 2.15rem !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 0.12) !important;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker-icon {
+    display: none;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    min-width: anchor-size(width);
+    margin-block: 0.375rem;
+    padding: 0.35rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    color: #0f172a;
+    -webkit-text-fill-color: currentColor;
+    box-shadow:
+      0 18px 40px -12px rgb(15 23 42 / 0.14),
+      0 4px 12px -2px rgb(15 23 42 / 0.06);
+    transition:
+      display,
+      overlay,
+      opacity cubic-bezier(0.16, 1, 0.3, 1),
+      transform cubic-bezier(0.16, 1, 0.3, 1);
+    transition-duration: 180ms;
+    transition-behavior: allow-discrete;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open::picker(select) {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-height: 2.125rem;
+    padding: 0.4rem 0.65rem;
+    border-radius: 0.5rem;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: #334155 !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:hover,
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:focus-visible {
+    color: #0f172a !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: #f1f5f9 !important;
+    outline: none;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked {
+    color: #1d4ed8 !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: #eff6ff !important;
+    font-weight: 600;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked:hover,
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked:focus-visible {
+    color: #1e40af !important;
+    background: #dbeafe !important;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option::checkmark {
+    order: 2;
+    margin-left: auto;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #2563eb;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 3px rgb(59 130 246 / 0.2) !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    border-color: #27272a;
+    background: #141418;
+    color: #f4f4f5;
+    box-shadow: 0 20px 44px -12px rgb(0 0 0 / 0.65);
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option {
+    color: #d4d4d8 !important;
+    background: transparent !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:hover,
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:focus-visible {
+    color: #ffffff !important;
+    background: #27272a !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked {
+    color: #93c5fd !important;
+    background: rgb(37 99 235 / 0.22) !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option::checkmark {
+    color: #60a5fa;
+  }
+}
+
+@starting-style {
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open::picker(select) {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    transition: none !important;
+  }
+}
+
 .whatsapp-workspace .whatsapp-search-field {
   border-color: #d4d4d8;
 }
@@ -4277,7 +4534,7 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
   -webkit-text-fill-color: #ffffff !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme.whatsapp-workspace .whatsapp-live-chat .whatsapp-message-outbound > div:first-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme.dashboard-home-theme.whatsapp-workspace .whatsapp-live-chat .whatsapp-message-outbound>div:first-child {
   color: #ffffff !important;
   -webkit-text-fill-color: #ffffff !important;
 }
@@ -4316,24 +4573,24 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
   z-index: auto !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-overview > section:first-child .developer-stat {
+:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-overview>section:first-child .developer-stat {
   border-color: #34343b !important;
   background: #1a1b21 !important;
   transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-overview > section:first-child .developer-stat:hover {
+:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-overview>section:first-child .developer-stat:hover {
   border-color: #465064 !important;
   background: #20232b !important;
   transform: translateY(-1px);
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-overview > section:first-child .developer-step-panel {
+:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-overview>section:first-child .developer-step-panel {
   border-color: #30343d !important;
   background: #17181d !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-activity-panel > div:first-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-activity-panel>div:first-child {
   border-color: #30343d !important;
   background: #17181d !important;
 }
@@ -4383,7 +4640,7 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
 }
 
 @media (max-width: 1023px) {
-  .dashboard-home-theme .dashboard-page-header > .dashboard-workspace-bar {
+  .dashboard-home-theme .dashboard-page-header>.dashboard-workspace-bar {
     top: 62px !important;
   }
 }
@@ -4398,12 +4655,12 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
   border-color: #29292e !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart > div:first-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart>div:first-child {
   border-color: #29292e !important;
   background-color: #111113 !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart > div:nth-child(2) {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .agent-performance-chart>div:nth-child(2) {
   border-color: #29292e !important;
   background-color: #18181b !important;
   color: #a1a1aa !important;
@@ -4424,14 +4681,14 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
 }
 
 /* Keep the Meta Forms workspace layered and readable in dark mode. */
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:first-child > div:last-child,
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:last-child > div:last-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:first-child>div:last-child,
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:last-child>div:last-child {
   border-color: #303038 !important;
   background-color: #151519 !important;
 }
 
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:last-child > div:last-child > div > div:first-child,
-:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms > .grid > div:last-child > div:last-child > div > div > div:first-child {
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:last-child>div:last-child>div>div:first-child,
+:is(html[data-dashboard-theme="dark"], html.dark) .dashboard-home-theme .whatsapp-forms>.grid>div:last-child>div:last-child>div>div>div:first-child {
   border-color: #303038 !important;
   background-color: #1b1b20 !important;
 }
@@ -4475,4 +4732,154 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
 :is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-activity-panel .developer-activity-row:hover,
 :is(html[data-dashboard-theme="dark"], html.dark) .developer-workspace .developer-activity-panel .developer-activity-row:focus-visible {
   background-color: #20232b !important;
+}
+
+/* Dashboard customizable select pickers: theme-matched menu, alignment, and smooth transition. */
+@supports (appearance: base-select) {
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]),
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    appearance: base-select;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding-right: 2.15rem !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 0.12) !important;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker-icon {
+    display: none;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    min-width: anchor-size(width);
+    margin-block: 0.375rem;
+    padding: 0.35rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    color: #0f172a;
+    -webkit-text-fill-color: currentColor;
+    box-shadow:
+      0 18px 40px -12px rgb(15 23 42 / 0.14),
+      0 4px 12px -2px rgb(15 23 42 / 0.06);
+    transition:
+      display,
+      overlay,
+      opacity cubic-bezier(0.16, 1, 0.3, 1),
+      transform cubic-bezier(0.16, 1, 0.3, 1);
+    transition-duration: 180ms;
+    transition-behavior: allow-discrete;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open::picker(select) {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-height: 2.125rem;
+    padding: 0.4rem 0.65rem;
+    border-radius: 0.5rem;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: #334155 !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:hover,
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:focus-visible {
+    color: #0f172a !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: #f1f5f9 !important;
+    outline: none;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked {
+    color: #1d4ed8 !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: #eff6ff !important;
+    font-weight: 600;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked:hover,
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked:focus-visible {
+    color: #1e40af !important;
+    background: #dbeafe !important;
+  }
+
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option::checkmark {
+    order: 2;
+    margin-left: auto;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #2563eb;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 3px rgb(59 130 246 / 0.2) !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    border-color: #27272a;
+    background: #141418;
+    color: #f4f4f5;
+    box-shadow: 0 20px 44px -12px rgb(0 0 0 / 0.65);
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option {
+    color: #d4d4d8 !important;
+    background: transparent !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:hover,
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:focus-visible {
+    color: #ffffff !important;
+    background: #27272a !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option:checked {
+    color: #93c5fd !important;
+    background: rgb(37 99 235 / 0.22) !important;
+  }
+
+  :is(html[data-dashboard-theme="dark"], html.dark) :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]) option::checkmark {
+    color: #60a5fa;
+  }
+}
+
+@starting-style {
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple]):open::picker(select) {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.dashboard-home-theme, .agents-home-palette) select:not([multiple])::picker(select) {
+    transition: none !important;
+  }
 }

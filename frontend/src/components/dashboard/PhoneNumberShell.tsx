@@ -23,6 +23,10 @@ import {
   subscribeToSession,
   validateStoredSession,
 } from "@/lib/auth";
+import Link from "next/link";
+import { invalidateApiCache } from "@/lib/apiCache";
+import { billingApi, type BillingSummary } from "@/lib/billing";
+import { openRazorpayCheckout } from "@/lib/razorpayCheckout";
 import {
   publicVoiceMessage,
   voiceApi,
@@ -244,6 +248,14 @@ export function PhoneNumberShell() {
   const [readinessFilter, setReadinessFilter] = useState("");
   const [assignmentNumber, setAssignmentNumber] =
     useState<BackendPhoneNumber | null>(null);
+  const [billingSummary, setBillingSummary] = useState<BillingSummary | null>(
+    () => billingApi.peekSummary() ?? null,
+  );
+  const [showRechargeModal, setShowRechargeModal] = useState(false);
+  const [showConcurrencyModal, setShowConcurrencyModal] = useState(false);
+  const [additionalConcurrencySlots, setAdditionalConcurrencySlots] = useState(1);
+  const [rechargeAmountInr, setRechargeAmountInr] = useState(1000);
+  const [paymentBusy, setPaymentBusy] = useState("");
   const [showUserSidebar, setShowUserSidebar] = useState(
     getDashboardSidebarInitialState,
   );
@@ -334,10 +346,15 @@ export function PhoneNumberShell() {
       return;
     }
     void validateStoredSession();
-    void Promise.all([voiceApi.phoneNumbers(), voiceApi.agentSummaries()])
-      .then(([numberResponse, agentResponse]) => {
+    void Promise.all([
+      voiceApi.phoneNumbers(),
+      voiceApi.agentSummaries(),
+      billingApi.summary().catch(() => null),
+    ])
+      .then(([numberResponse, agentResponse, billingResponse]) => {
         setNumbers(numberResponse.numbers);
         setAgents(agentResponse.agents);
+        if (billingResponse) setBillingSummary(billingResponse);
       })
       .catch((caught: unknown) => setError(errorMessage(caught)))
       .finally(() => setLoading(false));
@@ -422,10 +439,54 @@ export function PhoneNumberShell() {
       showMessage(
         `${result.number.number} purchased. You can now link any agent.`,
       );
+      invalidateApiCache("billing");
+      void billingApi.summary(true).then(setBillingSummary).catch(() => undefined);
     } catch (caught) {
       showMessage(errorMessage(caught), true);
     } finally {
       finishRequest();
+    }
+  }
+
+  async function rechargeWalletWithRazorpay(amountInr: number) {
+    if (!billingSummary?.configured) {
+      showMessage("INR checkout is unavailable until Razorpay keys are configured.", true);
+      return;
+    }
+    setPaymentBusy("wallet");
+    showMessage("");
+    try {
+      const checkout = await billingApi.topUp(amountInr);
+      const payment = await openRazorpayCheckout({ ...checkout, displayMode: "all" });
+      await billingApi.verifyTopUp(payment);
+      const updated = await billingApi.summary(true);
+      setBillingSummary(updated);
+      setShowRechargeModal(false);
+      showMessage(`Wallet recharged via Razorpay. Updated balance: ${updated.wallet.currency} ${updated.wallet.balanceCredits.toFixed(2)}`);
+    } catch (caught) {
+      showMessage(errorMessage(caught), true);
+    } finally {
+      setPaymentBusy("");
+    }
+  }
+
+  async function purchaseConcurrencyWithWallet() {
+    if (additionalConcurrencySlots < 1) return;
+    setPaymentBusy("conc:wallet");
+    showMessage("");
+    try {
+      const result = await billingApi.purchaseConcurrencyFromWallet(additionalConcurrencySlots);
+      const updated = await billingApi.summary(true);
+      setBillingSummary(updated);
+      setShowConcurrencyModal(false);
+      setAdditionalConcurrencySlots(1);
+      showMessage(
+        `Added +${result.slotsAdded} parallel call slot${result.slotsAdded === 1 ? "" : "s"} (${result.previousLimit} -> ${result.concurrentCallLimit} total). ₹${result.costInr.toLocaleString("en-IN")} deducted from wallet.`,
+      );
+    } catch (caught) {
+      showMessage(errorMessage(caught), true);
+    } finally {
+      setPaymentBusy("");
     }
   }
 
@@ -525,13 +586,31 @@ export function PhoneNumberShell() {
         showUserSidebar={showUserSidebar}
         setShowUserSidebar={setShowUserSidebar}
       />
-      <section className="grid min-w-0 content-start">
+      <section className={`grid min-w-0 content-start bg-white transition duration-200 ${(showImport || showBuy || Boolean(assignmentNumber) || showRechargeModal || showConcurrencyModal) ? "blur-[1.5px] pointer-events-none select-none" : ""}`}>
         <DashboardPageHeader
           eyebrow="Telephony"
           title="Phone numbers"
           description="Import or buy telephony numbers, then link them to any voice agent."
           actions={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {billingSummary && !billingSummary.whiteLabel?.managedByPartner ? (
+                <button
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50/80 px-3 text-[12.5px] font-semibold text-blue-700 transition hover:border-blue-300 hover:bg-blue-100/80 disabled:opacity-50"
+                  disabled={Boolean(paymentBusy) || loading}
+                  onClick={() => {
+                    setAdditionalConcurrencySlots(1);
+                    setShowConcurrencyModal(true);
+                    showMessage("");
+                  }}
+                  type="button"
+                >
+                  <span className="size-1.5 rounded-full bg-blue-600" />
+                  <span>Buy Concurrency</span>
+                  <span className="rounded bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-blue-800 shadow-2xs">
+                    {billingSummary.concurrencyCapacity?.limit ?? billingSummary.defaultFreeConcurrency ?? 3} slots
+                  </span>
+                </button>
+              ) : null}
               <button
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] font-medium text-[#171717] transition hover:bg-[#fafafa] disabled:opacity-50"
                 disabled={busy || loading}
@@ -796,6 +875,7 @@ export function PhoneNumberShell() {
           requestError={error}
           showBuy={showBuy}
           showImport={showImport}
+          sidebarOffsetClass={showUserSidebar ? "lg:left-[248px]" : "lg:left-[64px]"}
           onAssign={(agentId) => void assignAgent(agentId)}
           onCloseAgent={() => {
             if (!busyRef.current) setAssignmentNumber(null);
@@ -807,10 +887,305 @@ export function PhoneNumberShell() {
             if (!busyRef.current) setShowImport(false);
           }}
           onImport={(input) => void importNumber(input)}
+          onOpenRecharge={() => setShowRechargeModal(true)}
           onPurchase={(number, label) => void purchaseNumber(number, label)}
           onSearchInventory={searchVobizInventory}
         />
       ) : null}
+
+      {showRechargeModal ? (
+        <div
+          className={`vozon-backdrop fixed top-0 right-0 bottom-0 left-0 z-50 flex items-center justify-center p-4 ${showUserSidebar ? "lg:left-[248px]" : "lg:left-[64px]"}`}
+          style={{ backgroundColor: "rgba(255, 255, 255, 0.48)", backdropFilter: "blur(5px)" }}
+        >
+          <div className="vozon-modal-pop relative w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_24px_70px_-18px_rgba(15,23,42,0.14)]">
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
+              style={{ background: "linear-gradient(90deg, #2563eb 0%, #4f46e5 55%, #10b981 100%)" }}
+            />
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="m-0 text-lg font-extrabold tracking-tight text-slate-900">Recharge Prepaid Wallet</h2>
+                <p className="mt-1 mb-0 text-xs text-slate-500">
+                  Add credits via Razorpay to buy Master Vobiz phone numbers and fund voice calls (+18% GST).
+                </p>
+              </div>
+              <button
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                disabled={Boolean(paymentBusy)}
+                onClick={() => setShowRechargeModal(false)}
+                type="button"
+              >
+                Close
+              </button>
+            </div>
+            <div className="mt-4 grid grid-cols-4 gap-2">
+              {[1000, 2500, 5000, 10000].map((preset) => (
+                <button
+                  className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
+                    rechargeAmountInr === preset
+                      ? "border-[#171717] bg-[#171717] text-white"
+                      : "border-[#e5e7eb] bg-white text-[#171717] hover:bg-[#fafafa]"
+                  }`}
+                  key={preset}
+                  onClick={() => setRechargeAmountInr(preset)}
+                  type="button"
+                >
+                  ₹{preset.toLocaleString("en-IN")}
+                </button>
+              ))}
+            </div>
+            <label className="mt-3 grid gap-1.5 text-xs font-medium text-[#3f3f46]">
+              Custom Amount (INR, min ₹1,000, excl. 18% GST)
+              <input
+                className="h-10 rounded-lg border border-[#d4d4d8] px-3 text-sm font-semibold text-[#171717] outline-none focus:border-[#171717]"
+                min={1000}
+                step={100}
+                type="number"
+                value={rechargeAmountInr}
+                onChange={(e) => setRechargeAmountInr(Math.max(1000, Number(e.target.value) || 1000))}
+              />
+            </label>
+            <div className="mt-3 rounded-lg border border-[#f0f0f0] bg-[#fafafa] p-3 text-xs text-[#52525b]">
+              <div className="flex justify-between">
+                <span>Wallet Credits Added</span>
+                <strong className="text-[#171717]">₹{rechargeAmountInr.toLocaleString("en-IN")}</strong>
+              </div>
+              <div className="mt-1 flex justify-between">
+                <span>18% GST</span>
+                <span>₹{Math.round(rechargeAmountInr * 0.18).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="mt-1.5 flex justify-between border-t border-[#e5e7eb] pt-1.5 font-semibold text-[#171717]">
+                <span>Total Razorpay Payable</span>
+                <span>₹{Math.round(rechargeAmountInr * 1.18).toLocaleString("en-IN")}</span>
+              </div>
+            </div>
+            <button
+              className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#2563eb] px-4 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-50"
+              disabled={Boolean(paymentBusy) || !billingSummary?.configured}
+              onClick={() => void rechargeWalletWithRazorpay(rechargeAmountInr)}
+              type="button"
+            >
+              {paymentBusy === "wallet"
+                ? "Opening Razorpay..."
+                : `Pay ₹${Math.round(rechargeAmountInr * 1.18).toLocaleString("en-IN")} via Razorpay`}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {showConcurrencyModal ? (() => {
+        const defaultFree = billingSummary?.defaultFreeConcurrency ?? 3;
+        const currentLimit =
+          typeof billingSummary?.concurrencyCapacity?.limit === "number"
+            ? billingSummary.concurrencyCapacity.limit
+            : defaultFree;
+        const activeCount =
+          (billingSummary?.concurrencyCapacity?.reserved ?? 0)
+          + (billingSummary?.concurrencyCapacity?.legacyOpen ?? 0);
+        const slotPriceInr = billingSummary?.concurrencySlotPriceInr ?? 500;
+        const targetLimit = currentLimit + additionalConcurrencySlots;
+        const totalCostInr = additionalConcurrencySlots * slotPriceInr;
+        const inrPerUsd =
+          billingSummary?.inrPerUsd && billingSummary.inrPerUsd > 0
+            ? billingSummary.inrPerUsd
+            : 96.5;
+        const walletBalanceInr = billingSummary?.wallet
+          ? (billingSummary.wallet.currency?.toUpperCase() === "INR"
+              ? billingSummary.wallet.balanceCredits
+              : billingSummary.wallet.balanceCredits * inrPerUsd)
+          : 0;
+        const insufficientWallet = walletBalanceInr < totalCostInr;
+        const remainingWalletInr = Math.max(0, walletBalanceInr - totalCostInr);
+        const isBusy = paymentBusy === "conc:wallet";
+
+        return (
+          <div
+            className={`vozon-backdrop fixed top-0 right-0 bottom-0 left-0 z-50 flex items-center justify-center overflow-y-auto p-4 ${showUserSidebar ? "lg:left-[248px]" : "lg:left-[64px]"}`}
+            style={{ backgroundColor: "rgba(255, 255, 255, 0.48)", backdropFilter: "blur(5px)" }}
+          >
+            <div className="vozon-modal-pop relative my-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_24px_70px_-18px_rgba(15,23,42,0.14)] sm:p-8">
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
+                style={{ background: "linear-gradient(90deg, #2563eb 0%, #6366f1 55%, #06b6d4 100%)" }}
+              />
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-5">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 px-3 py-0.5 text-[11px] font-bold text-blue-700"
+                      style={{ backgroundColor: "#eff6ff" }}
+                    >
+                      <span className="size-1.5 rounded-full bg-blue-600" />
+                      Concurrency Scaling
+                    </span>
+                    <span
+                      className="rounded-full border border-slate-200 px-3 py-0.5 text-[11px] font-semibold text-slate-700"
+                      style={{ backgroundColor: "#f8fafc" }}
+                    >
+                      Current: {activeCount} active / {currentLimit} total slots ({defaultFree} free default)
+                    </span>
+                  </div>
+                  <h2 className="mt-2.5 mb-0 text-2xl font-extrabold tracking-tight text-slate-900">
+                    Scale Parallel Call Concurrency
+                  </h2>
+                  <p className="mt-1 mb-0 text-xs text-slate-500">
+                    {defaultFree} concurrent slots are included free for everyone. Increase slots below (+1 at a time) — deducted directly from your prepaid wallet.
+                  </p>
+                </div>
+                <button
+                  className="inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
+                  disabled={Boolean(paymentBusy)}
+                  onClick={() => setShowConcurrencyModal(false)}
+                  type="button"
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="mt-5 grid gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+                  <span className="text-slate-600">
+                    Prepaid Wallet Balance:{" "}
+                    <strong className="text-sm font-extrabold text-slate-900">
+                      ₹{walletBalanceInr.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                    </strong>
+                  </span>
+                  <button
+                    className="inline-flex items-center rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-50"
+                    onClick={() => {
+                      setShowConcurrencyModal(false);
+                      setShowRechargeModal(true);
+                    }}
+                    type="button"
+                  >
+                    + Recharge Wallet
+                  </button>
+                </div>
+
+                <div className="rounded-2xl border border-blue-200 bg-blue-50/40 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                        Choose Target Concurrency
+                      </span>
+                      <p className="mt-1 mb-0 text-xs text-slate-600">
+                        Current limit: <strong>{currentLimit}</strong> · Adding{" "}
+                        <strong className="text-blue-700">+{additionalConcurrencySlots}</strong>{" "}
+                        extra slot{additionalConcurrencySlots === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        aria-label="Decrease concurrency slots"
+                        className="grid size-10 place-items-center rounded-xl border border-slate-200 bg-white text-lg font-bold text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={isBusy || additionalConcurrencySlots <= 1}
+                        onClick={() => setAdditionalConcurrencySlots((n) => Math.max(1, n - 1))}
+                        type="button"
+                      >
+                        −
+                      </button>
+                      <div className="min-w-[84px] rounded-xl border border-blue-300 bg-white px-4 py-2 text-center shadow-2xs">
+                        <span className="block text-xl font-extrabold tabular-nums text-slate-900">
+                          {targetLimit}
+                        </span>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          Total Slots
+                        </span>
+                      </div>
+                      <button
+                        aria-label="Increase concurrency slots"
+                        className="grid size-10 place-items-center rounded-xl border border-blue-600 bg-blue-600 text-lg font-bold text-white transition hover:bg-blue-700 disabled:opacity-40"
+                        disabled={isBusy}
+                        onClick={() => setAdditionalConcurrencySlots((n) => Math.min(500, n + 1))}
+                        type="button"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-medium text-slate-500">Quick add:</span>
+                    {[1, 2, 3, 5, 10].map((qty) => (
+                      <button
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                          additionalConcurrencySlots === qty
+                            ? "border-blue-600 bg-blue-600 text-white"
+                            : "border-slate-200 bg-white text-slate-700 hover:border-blue-300"
+                        }`}
+                        disabled={isBusy}
+                        key={qty}
+                        onClick={() => setAdditionalConcurrencySlots(qty)}
+                        type="button"
+                      >
+                        +{qty} ({currentLimit + qty} total)
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-xs">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Free default concurrency</span>
+                    <span className="font-semibold text-emerald-700">{defaultFree} slots (Free)</span>
+                  </div>
+                  <div className="flex justify-between text-slate-600">
+                    <span>
+                      Extra slots (+{additionalConcurrencySlots} × ₹{slotPriceInr.toLocaleString("en-IN")}/mo)
+                    </span>
+                    <span className="font-bold text-slate-900">
+                      ₹{totalCostInr.toLocaleString("en-IN")}
+                    </span>
+                  </div>
+                  <div className="my-1 h-px bg-slate-100" />
+                  <div className="flex justify-between text-sm font-extrabold text-slate-900">
+                    <span>Deduct from Wallet</span>
+                    <span className="tabular-nums">₹{totalCostInr.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="flex justify-between text-[11px] text-slate-500">
+                    <span>Wallet balance after purchase</span>
+                    <span className={insufficientWallet ? "font-semibold text-rose-600" : "font-semibold text-slate-700"}>
+                      {insufficientWallet
+                        ? `Insufficient (short by ₹${(totalCostInr - walletBalanceInr).toLocaleString("en-IN", { maximumFractionDigits: 2 })})`
+                        : `₹${remainingWalletInr.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}
+                    </span>
+                  </div>
+                </div>
+
+                {insufficientWallet ? (
+                  <button
+                    className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-amber-600 px-4 text-xs font-bold text-white shadow-xs transition hover:bg-amber-700"
+                    onClick={() => {
+                      setShowConcurrencyModal(false);
+                      setShowRechargeModal(true);
+                    }}
+                    type="button"
+                  >
+                    Insufficient Wallet Balance — Recharge Wallet First
+                  </button>
+                ) : (
+                  <button
+                    className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#2563eb] px-4 text-xs font-bold text-white shadow-xs transition hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50"
+                    disabled={isBusy}
+                    onClick={() => void purchaseConcurrencyWithWallet()}
+                    type="button"
+                  >
+                    {isBusy
+                      ? "Activating slots..."
+                      : `Add +${additionalConcurrencySlots} Slot${additionalConcurrencySlots === 1 ? "" : "s"} (${targetLimit} Total) · Pay ₹${totalCostInr.toLocaleString("en-IN")} from Wallet`}
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#f4f4f5] pt-3 text-[11px] text-[#71717a]">
+                <span>Deducted instantly from your prepaid wallet · 30-day slot validity.</span>
+                <span>Need custom 50+ channel capacity? Contact support.</span>
+              </div>
+            </div>
+          </div>
+        );
+      })() : null}
     </main>
   );
 }
@@ -933,6 +1308,11 @@ function PhoneNumberRow({
         >
           {deletionPending ? "Deletion pending - retry" : number.status}
         </span>
+        {number.billingStatus === "grace_period" ? (
+          <span className="mt-0.5 block rounded bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800">
+            Payment overdue · disconnects {number.graceEndsAt ? formatDate(number.graceEndsAt) : "in 7 days"}
+          </span>
+        ) : null}
       </td>
       <td className="px-4 py-3 text-right">
         <div className="ml-auto w-fit">

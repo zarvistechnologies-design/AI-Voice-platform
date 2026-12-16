@@ -6392,11 +6392,11 @@ export function DashboardShell({ initialAgentId }: DashboardShellProps) {
                             </div>
                           ))}
                         </div>
-                        <div className="mt-3 flex flex-wrap gap-3">
-                          <button className="text-xs font-bold text-[#0e6f62] hover:underline" type="button" onClick={() => setActiveTab("tools")}>Review tools and results →</button>
-                          <button className="text-xs font-bold text-[#0e6f62] hover:underline" type="button" onClick={() => setShowTestCall(true)}>Make a test call →</button>
-                          <button className="text-xs font-bold text-[#0e6f62] hover:underline" type="button" onClick={() => setActiveTab("calls")}>Phone and go live →</button>
-                          {selectedAgent.guidedSetup.integrationMode === "digitalbot" ? <Link className="text-xs font-bold text-[#0e6f62] hover:underline" href="/dashboard/integrations">Connect DigitalBot →</Link> : null}
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <button className="inline-flex h-8 items-center rounded-lg border border-[#d6e2de] bg-white px-3 text-xs font-semibold text-[#0e6f62] transition hover:border-[#0e6f62] hover:bg-[#edf7f4]" type="button" onClick={() => setActiveTab("tools")}>Review tools and results →</button>
+                          <button className="inline-flex h-8 items-center rounded-lg border border-[#d6e2de] bg-white px-3 text-xs font-semibold text-[#0e6f62] transition hover:border-[#0e6f62] hover:bg-[#edf7f4]" type="button" onClick={() => setShowTestCall(true)}>Make a test call →</button>
+                          <button className="inline-flex h-8 items-center rounded-lg border border-[#d6e2de] bg-white px-3 text-xs font-semibold text-[#0e6f62] transition hover:border-[#0e6f62] hover:bg-[#edf7f4]" type="button" onClick={() => setActiveTab("calls")}>Phone and go live →</button>
+                          {selectedAgent.guidedSetup.integrationMode === "digitalbot" ? <Link className="inline-flex h-8 items-center rounded-lg border border-[#d6e2de] bg-white px-3 text-xs font-semibold text-[#0e6f62] no-underline transition hover:border-[#0e6f62] hover:bg-[#edf7f4]" href="/dashboard/integrations">Connect DigitalBot →</Link> : null}
                         </div>
                       </div>
                     ) : null}

@@ -1,0 +1,116 @@
+/* ==========================================================================
+   Vozon Official Brands Moving Logo Carousel (Between Hero & Products)
+   ========================================================================== */
+.home-design-four main > section.vozon-brand-carousel {
+  margin: 68px 0 28px;
+  padding: 24px 0 !important;
+  background: #ffffff;
+  border-top: 0;
+  border-bottom: 0;
+  overflow: hidden;
+}
+
+.vozon-brand-carousel__inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.home-design-four main > section.vozon-brand-carousel .vozon-brand-carousel__label {
+  margin: 0 0 18px;
+  text-align: center;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.vozon-brand-carousel__viewport {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 8%,
+    #000000 92%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000000 8%,
+    #000000 92%,
+    transparent 100%
+  );
+}
+
+.vozon-brand-carousel__track {
+  display: flex;
+  width: max-content;
+  animation: vozon-brand-marquee 34s linear infinite;
+}
+
+.vozon-brand-carousel__viewport:hover .vozon-brand-carousel__track {
+  animation-play-state: paused;
+}
+
+.vozon-brand-carousel__group {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-right: 18px;
+}
+
+.vozon-brand-carousel__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  border: 1px solid #e4e4e7;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.03);
+  color: #18181b;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.vozon-brand-carousel__item:hover {
+  border-color: #cbd5e1;
+  transform: translateY(-1px);
+}
+
+.vozon-brand-carousel__logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+@keyframes vozon-brand-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vozon-brand-carousel__track {
+    animation: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    width: auto;
+    gap: 12px;
+  }
+  .vozon-brand-carousel__group[aria-hidden="true"] {
+    display: none;
+  }
+}

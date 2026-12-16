@@ -32,6 +32,7 @@ type InventorySearchResult = {
   source?: "byo" | "master";
   masterConfigured?: boolean;
   defaultNumberPriceInr?: number;
+  inrPerUsd?: number;
   wallet?: {
     balanceCredits: number;
     currency: string;
@@ -45,11 +46,13 @@ type PhoneNumberModalsProps = {
   requestError: string;
   showBuy: boolean;
   showImport: boolean;
+  sidebarOffsetClass?: string;
   onAssign: (agentId: string | null) => void;
   onCloseAgent: () => void;
   onCloseBuy: () => void;
   onCloseImport: () => void;
   onImport: (input: PhoneNumberImportInput) => void;
+  onOpenRecharge?: () => void;
   onPurchase: (number: VobizNumber, label: string) => void;
   onSearchInventory: (input: InventorySearchInput) => Promise<InventorySearchResult>;
 };
@@ -74,25 +77,29 @@ export function PhoneNumberModals({
   requestError,
   showBuy,
   showImport,
+  sidebarOffsetClass = "",
   onAssign,
   onCloseAgent,
   onCloseBuy,
   onCloseImport,
   onImport,
+  onOpenRecharge,
   onPurchase,
   onSearchInventory,
 }: PhoneNumberModalsProps) {
   return (
     <>
       {showImport ? (
-        <ImportNumberModal busy={busy} requestError={requestError} onClose={onCloseImport} onImport={onImport} />
+        <ImportNumberModal busy={busy} requestError={requestError} sidebarOffsetClass={sidebarOffsetClass} onClose={onCloseImport} onImport={onImport} />
       ) : null}
 
       {showBuy ? (
         <BuyNumberModal
           busy={busy}
           requestError={requestError}
+          sidebarOffsetClass={sidebarOffsetClass}
           onClose={onCloseBuy}
+          onOpenRecharge={onOpenRecharge}
           onPurchase={onPurchase}
           onSearchInventory={onSearchInventory}
         />
@@ -104,6 +111,7 @@ export function PhoneNumberModals({
           busy={busy}
           number={assignmentNumber}
           requestError={requestError}
+          sidebarOffsetClass={sidebarOffsetClass}
           onAssign={onAssign}
           onClose={onCloseAgent}
         />
@@ -146,9 +154,10 @@ function RequestError({ message, className = "" }: { message: string; className?
   );
 }
 
-function ImportNumberModal({ busy, requestError, onClose, onImport }: {
+function ImportNumberModal({ busy, requestError, sidebarOffsetClass = "", onClose, onImport }: {
   busy: boolean;
   requestError: string;
+  sidebarOffsetClass?: string;
   onClose: () => void;
   onImport: (input: PhoneNumberImportInput) => void;
 }) {
@@ -258,7 +267,7 @@ function ImportNumberModal({ busy, requestError, onClose, onImport }: {
   }
 
   return (
-    <ModalFrame busy={busy} title="Import phone number" subtitle="Connect a number you already own." width="max-w-3xl" onClose={onClose}>
+    <ModalFrame busy={busy} title="Import phone number" subtitle="Connect a number you already own." sidebarOffsetClass={sidebarOffsetClass} width="max-w-3xl" onClose={onClose}>
       <form
         className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto]"
         aria-busy={busy}
@@ -531,10 +540,12 @@ function ImportNumberModal({ busy, requestError, onClose, onImport }: {
   );
 }
 
-function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInventory }: {
+function BuyNumberModal({ busy, requestError, sidebarOffsetClass = "", onClose, onOpenRecharge, onPurchase, onSearchInventory }: {
   busy: boolean;
   requestError: string;
+  sidebarOffsetClass?: string;
   onClose: () => void;
+  onOpenRecharge?: () => void;
   onPurchase: (number: VobizNumber, label: string) => void;
   onSearchInventory: (input: InventorySearchInput) => Promise<InventorySearchResult>;
 }) {
@@ -547,6 +558,7 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
   const [inventoryError, setInventoryError] = useState("");
   const [selected, setSelected] = useState<VobizNumber | null>(null);
   const [inventorySource, setInventorySource] = useState<"byo" | "master" | "">("");
+  const [inrPerUsd, setInrPerUsd] = useState(96.5);
   const [walletInfo, setWalletInfo] = useState<{ balanceCredits: number; currency: string } | null>(null);
 
   useEffect(() => {
@@ -556,6 +568,7 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
         if (!active) return;
         setNumbers(result.items);
         setInventorySource(result.source ?? "");
+        if (result.inrPerUsd && result.inrPerUsd > 0) setInrPerUsd(result.inrPerUsd);
         setWalletInfo(result.wallet ?? null);
         setSearched(true);
       })
@@ -578,6 +591,7 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
       const result = await onSearchInventory({ country, search: query.trim() });
       setNumbers(result.items);
       setInventorySource(result.source ?? "");
+      if (result.inrPerUsd && result.inrPerUsd > 0) setInrPerUsd(result.inrPerUsd);
       setWalletInfo(result.wallet ?? null);
       setSearched(true);
     } catch (caught) {
@@ -590,13 +604,31 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
   }
 
   const selectedCost = selected ? (Number(selected.setup_fee ?? 0) + Number(selected.monthly_fee ?? 0)) : 0;
+  const selectedCurrency = (selected?.currency || "INR").toUpperCase();
+  const walletCurrency = (walletInfo?.currency || "INR").toUpperCase();
+  const walletBalanceInr = walletInfo
+    ? (walletCurrency === "INR" ? walletInfo.balanceCredits : walletInfo.balanceCredits * inrPerUsd)
+    : 0;
+  const requiredInWalletCurrency = !selected || selectedCost <= 0
+    ? 0
+    : walletCurrency === selectedCurrency
+      ? selectedCost
+      : selectedCurrency === "INR" && walletCurrency === "USD"
+        ? selectedCost / inrPerUsd
+        : selectedCurrency === "USD" && walletCurrency === "INR"
+          ? selectedCost * inrPerUsd
+          : selectedCost;
+  const selectedCostInr = !selected || selectedCost <= 0
+    ? 0
+    : selectedCurrency === "USD"
+      ? selectedCost * inrPerUsd
+      : selectedCost;
   const insufficientWallet = Boolean(
     inventorySource === "master"
     && selected
     && walletInfo
-    && selectedCost > 0
-    && walletInfo.currency === (selected.currency || "INR").toUpperCase()
-    && walletInfo.balanceCredits < selectedCost,
+    && requiredInWalletCurrency > 0
+    && walletInfo.balanceCredits < requiredInWalletCurrency,
   );
 
   return (
@@ -608,6 +640,7 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
           ? "Browse Vobiz numbers directly from Vozon Master inventory. The number cost is deducted from your prepaid wallet."
           : "Purchase a Vobiz number and add it directly to your inventory."
       }
+      sidebarOffsetClass={sidebarOffsetClass}
       onClose={onClose}
       width="max-w-3xl"
     >
@@ -639,13 +672,26 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
           {walletInfo && inventorySource === "master" ? (
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-zinc-800 dark:bg-zinc-900">
               <span className="text-slate-600 dark:text-zinc-300">
-                Prepaid wallet balance: <strong className="text-slate-900 dark:text-white">{formatMoney(walletInfo.balanceCredits, walletInfo.currency)}</strong>
-                {selected ? ` · Selected total: ${formatMoney(selectedCost, selected.currency || walletInfo.currency)}` : ""}
+                Prepaid wallet balance: <strong className="text-slate-900 dark:text-white">{formatMoney(walletBalanceInr, "INR")}</strong>
+                {selected ? ` · Selected total: ${formatMoney(selectedCost, selected.currency || "INR")}${!insufficientWallet && selectedCostInr > 0 ? ` · Remaining: ${formatMoney(Math.max(0, walletBalanceInr - selectedCostInr), "INR")}` : ""}` : ""}
               </span>
               {insufficientWallet ? (
-                <Link className="font-semibold text-blue-600 underline dark:text-blue-400" href="/dashboard/billing">
-                  Insufficient balance — Recharge wallet
-                </Link>
+                onOpenRecharge ? (
+                  <button
+                    className="inline-flex items-center rounded-md bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-blue-700"
+                    onClick={() => {
+                      onClose();
+                      onOpenRecharge();
+                    }}
+                    type="button"
+                  >
+                    Recharge via Razorpay
+                  </button>
+                ) : (
+                  <Link className="inline-flex items-center rounded-md bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white no-underline transition hover:bg-blue-700" href="/dashboard/billing">
+                    Recharge wallet
+                  </Link>
+                )
               ) : null}
             </div>
           ) : null}
@@ -713,11 +759,12 @@ function BuyNumberModal({ busy, requestError, onClose, onPurchase, onSearchInven
   );
 }
 
-function AgentModal({ agents, busy, number, requestError, onAssign, onClose }: {
+function AgentModal({ agents, busy, number, requestError, sidebarOffsetClass = "", onAssign, onClose }: {
   agents: AgentSummary[];
   busy: boolean;
   number: BackendPhoneNumber;
   requestError: string;
+  sidebarOffsetClass?: string;
   onAssign: (agentId: string | null) => void;
   onClose: () => void;
 }) {
@@ -729,7 +776,7 @@ function AgentModal({ agents, busy, number, requestError, onAssign, onClose }: {
   }, [agents, query]);
 
   return (
-    <ModalFrame busy={busy} title="Link an agent" subtitle={`${number.number} / ${number.provider}`} onClose={onClose} width="max-w-xl">
+    <ModalFrame busy={busy} title="Link an agent" subtitle={`${number.number} / ${number.provider}`} sidebarOffsetClass={sidebarOffsetClass} onClose={onClose} width="max-w-xl">
       <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto]">
         <div className="grid gap-3 border-b border-slate-200 dark:border-zinc-800 px-5 py-4 sm:px-6">
           <RequestError message={requestError} />
@@ -788,23 +835,37 @@ function AgentModal({ agents, busy, number, requestError, onAssign, onClose }: {
   );
 }
 
-function ModalFrame({ busy = false, children, onClose, subtitle, title, width = "max-w-2xl" }: {
+function ModalFrame({ busy = false, children, onClose, sidebarOffsetClass = "", subtitle, title, width = "max-w-2xl" }: {
   busy?: boolean;
   children: ReactNode;
   onClose: () => void;
+  sidebarOffsetClass?: string;
   subtitle: string;
   title: string;
   width?: string;
 }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-3 backdrop-blur-md sm:p-5" role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onClose(); }}>
-      <section className={`grid max-h-[calc(100dvh-2rem)] w-full ${width} grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 shadow-2xl`}>
-        <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white/95 px-5 py-4 backdrop-blur-sm sm:px-6 sm:py-5 dark:border-zinc-800 dark:bg-zinc-900/95">
+    <div
+      className={`vozon-backdrop fixed top-0 right-0 bottom-0 left-0 z-50 ${sidebarOffsetClass} grid place-items-center p-3 sm:p-5`}
+      style={{ backgroundColor: "rgba(255, 255, 255, 0.48)", backdropFilter: "blur(5px)" }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      aria-busy={busy}
+      onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onClose(); }}
+    >
+      <section className={`vozon-modal-pop relative grid max-h-[calc(100dvh-2rem)] w-full ${width} grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-3xl border border-slate-200/90 bg-white dark:border-zinc-800 dark:bg-zinc-900 shadow-[0_28px_84px_-22px_rgba(15,23,42,0.22)]`}>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
+          style={{ background: "linear-gradient(90deg, #2563eb 0%, #3b82f6 50%, #6366f1 100%)" }}
+        />
+        <header className="flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white m-0">{title}</h2>
             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 mb-0">{subtitle}</p>
           </div>
-          <button className="grid size-9 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-blue-500 dark:hover:bg-blue-950/30 dark:hover:text-blue-300 disabled:cursor-wait disabled:opacity-50" disabled={busy} onClick={onClose} type="button" aria-label={busy ? "Please wait for the current request to finish" : "Close"}>
+          <button className="grid size-9 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-blue-500 hover:bg-blue-50 hover:text-blue-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:border-blue-500 dark:hover:bg-blue-950/30 dark:hover:text-blue-300 disabled:cursor-wait disabled:opacity-50" disabled={busy} onClick={onClose} type="button" aria-label={busy ? "Please wait for the current request to finish" : "Close"}>
             <Icon icon="close" />
           </button>
         </header>

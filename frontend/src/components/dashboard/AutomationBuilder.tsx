@@ -299,185 +299,191 @@ export function AutomationBuilder({ automationId }: { automationId: string }) {
             consentConfirmed: "true",
             ...(node.config.event === "contact_added" && !node.config.campaignId ? { campaignId: "all" } : {}),
             ...(node.config.event === "missed_call" && !node.config.phoneNumberId && readyInbound ? { phoneNumberId: readyInbound._id } : {}),
+            ...(node.config.event === "call_completed" ? {
+              callDirection: node.config.callDirection || "all",
+              agentId: node.config.agentId || "all",
+              phoneNumberId: node.config.phoneNumberId || "all",
+              campaignId: node.config.campaignId || "all",
+            } : {}),
           },
         };
       }
-if (node.type === "call") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      agentId: node.config.agentId || liveAgent?._id || "auto",
-      phoneNumberId: node.config.phoneNumberId || readyOutbound?._id || "auto",
-      windowStart: node.config.windowStart || "09:00",
-      windowEnd: node.config.windowEnd || "20:00",
-      timezone: node.config.timezone || "Asia/Kolkata",
-    },
-  };
-}
-if (node.type === "whatsapp") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      messageMode: node.config.messageMode || "template",
-      templateName: node.config.templateName || defaultTmpl,
-      language: node.config.language || defaultTemplate?.language || "en",
-      bodyVariables: node.config.bodyVariables ?? (defaultTemplate ? defaultTemplateBodyVariables(defaultTemplate) : ""),
-      ...(primaryWa && !node.config.senderPhoneNumberId ? { senderPhoneNumberId: primaryWa.accountId } : {}),
-    },
-  };
-}
-if (node.type === "decision") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      decisionType: node.config.decisionType || "agentic",
-    },
-  };
-}
-if (node.type === "condition") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      conditionType: node.config.conditionType || "outcome",
-      value: node.config.value || "qualified",
-    },
-  };
-}
-if (node.type === "wait") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      minutes: node.config.minutes || "30",
-    },
-  };
-}
-if (node.type === "payment") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      amount: node.config.amount || "999",
-      currency: node.config.currency || "INR",
-      description: node.config.description || "Order payment for {{name}}",
-      sendWhatsApp: node.config.sendWhatsApp || "true",
-      senderPhoneNumberId: node.config.senderPhoneNumberId || primaryWa?.accountId || "auto",
-    },
-  };
-}
-if (node.type === "crm") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      crmStage: node.config.crmStage || "Qualified",
-      crmTag: node.config.crmTag || "AI-Qualified",
-    },
-  };
-}
-if (node.type === "case") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      subject: node.config.subject || "Support request for {{name}}",
-      category: node.config.category || "Support",
-      priority: node.config.priority || "high",
-      notifyCustomer: node.config.notifyCustomer || "true",
-    },
-  };
-}
-if (node.type === "calendar") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      calendarTitle: node.config.calendarTitle || "AI Consultation Call",
-      durationMinutes: node.config.durationMinutes || "30",
-    },
-  };
-}
-if (node.type === "sms") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      messageText: node.config.messageText || "Hi {{name}}, thank you for connecting with us! Our AI specialist has logged your request.",
-    },
-  };
-}
-if (node.type === "end") {
-  return {
-    ...node,
-    config: {
-      ...node.config,
-      outcome: node.config.outcome || "Completed",
-    },
-  };
-}
-return node;
+      if (node.type === "call") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            agentId: node.config.agentId || liveAgent?._id || "auto",
+            phoneNumberId: node.config.phoneNumberId || readyOutbound?._id || "auto",
+            windowStart: node.config.windowStart || "09:00",
+            windowEnd: node.config.windowEnd || "20:00",
+            timezone: node.config.timezone || "Asia/Kolkata",
+          },
+        };
+      }
+      if (node.type === "whatsapp") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            messageMode: node.config.messageMode || "template",
+            templateName: node.config.templateName || defaultTmpl,
+            language: node.config.language || defaultTemplate?.language || "en",
+            bodyVariables: node.config.bodyVariables ?? (defaultTemplate ? defaultTemplateBodyVariables(defaultTemplate) : ""),
+            ...(primaryWa && !node.config.senderPhoneNumberId ? { senderPhoneNumberId: primaryWa.accountId } : {}),
+          },
+        };
+      }
+      if (node.type === "decision") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            decisionType: node.config.decisionType || "agentic",
+          },
+        };
+      }
+      if (node.type === "condition") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            conditionType: node.config.conditionType || "outcome",
+            value: node.config.value || "qualified",
+          },
+        };
+      }
+      if (node.type === "wait") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            minutes: node.config.minutes || "30",
+          },
+        };
+      }
+      if (node.type === "payment") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            amount: node.config.amount || "999",
+            currency: node.config.currency || "INR",
+            description: node.config.description || "Order payment for {{name}}",
+            sendWhatsApp: node.config.sendWhatsApp || "true",
+            senderPhoneNumberId: node.config.senderPhoneNumberId || primaryWa?.accountId || "auto",
+          },
+        };
+      }
+      if (node.type === "crm") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            crmStage: node.config.crmStage || "Qualified",
+            crmTag: node.config.crmTag || "AI-Qualified",
+          },
+        };
+      }
+      if (node.type === "case") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            subject: node.config.subject || "Support request for {{name}}",
+            category: node.config.category || "Support",
+            priority: node.config.priority || "high",
+            notifyCustomer: node.config.notifyCustomer || "true",
+          },
+        };
+      }
+      if (node.type === "calendar") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            calendarTitle: node.config.calendarTitle || "AI Consultation Call",
+            durationMinutes: node.config.durationMinutes || "30",
+          },
+        };
+      }
+      if (node.type === "sms") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            messageText: node.config.messageText || "Hi {{name}}, thank you for connecting with us! Our AI specialist has logged your request.",
+          },
+        };
+      }
+      if (node.type === "end") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            outcome: node.config.outcome || "Completed",
+          },
+        };
+      }
+      return node;
     });
 
-commit({ ...graph, nodes: nextNodes });
-setNotice("⚡ All steps auto-configured with your workspace agents, numbers, and WhatsApp templates!");
+    commit({ ...graph, nodes: nextNodes });
+    setNotice("⚡ All steps auto-configured with your workspace agents, numbers, and WhatsApp templates!");
   }
-async function generateWithAi(customPrompt?: string) {
-  const promptToRun = (customPrompt ?? aiPrompt).trim();
-  if (!promptToRun || promptToRun.length < 10) {
-    setError("Describe your workflow goal in at least 10 characters.");
+  async function generateWithAi(customPrompt?: string) {
+    const promptToRun = (customPrompt ?? aiPrompt).trim();
+    if (!promptToRun || promptToRun.length < 10) {
+      setError("Describe your workflow goal in at least 10 characters.");
 
-    return;
+      return;
+    }
+    setBusy(true); setError("");
+    try {
+      const { draft, issues: nextIssues } = await automationsApi.generate(promptToRun);
+      commit(draft.graph);
+      setName(draft.name || name);
+      setDescription(draft.description || description);
+      setIssues(nextIssues);
+      setShowAiCopilot(false);
+      setNotice("✨ AI Agentic Architect built and wired your workflow! Click Save or Publish when ready.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not generate workflow.");
+    } finally {
+      setBusy(false);
+    }
   }
-  setBusy(true); setError("");
-  try {
-    const { draft, issues: nextIssues } = await automationsApi.generate(promptToRun);
-    commit(draft.graph);
-    setName(draft.name || name);
-    setDescription(draft.description || description);
-    setIssues(nextIssues);
-    setShowAiCopilot(false);
-    setNotice("✨ AI Agentic Architect built and wired your workflow! Click Save or Publish when ready.");
-  } catch (cause) {
-    setError(cause instanceof Error ? cause.message : "Could not generate workflow.");
-  } finally {
-    setBusy(false);
-  }
-}
 
-const keydownHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
-useEffect(() => {
-  keydownHandlerRef.current = (event: KeyboardEvent) => {
-    const input = event.target instanceof HTMLElement && Boolean(event.target.closest("input,textarea,select,[contenteditable]"));
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
-    if (input) return;
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); undoGraph(); }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redoGraph(); }
-    if (event.key === "Escape") setConnecting(null);
-    if (event.key === "Delete" || event.key === "Backspace") deleteSelected();
-  };
-});
+  const keydownHandlerRef = useRef<(event: KeyboardEvent) => void>(() => { });
+  useEffect(() => {
+    keydownHandlerRef.current = (event: KeyboardEvent) => {
+      const input = event.target instanceof HTMLElement && Boolean(event.target.closest("input,textarea,select,[contenteditable]"));
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void save(); }
+      if (input) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); undoGraph(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redoGraph(); }
+      if (event.key === "Escape") setConnecting(null);
+      if (event.key === "Delete" || event.key === "Backspace") deleteSelected();
+    };
+  });
 
-useEffect(() => {
-  const handler = (event: KeyboardEvent) => keydownHandlerRef.current(event);
-  window.addEventListener("keydown", handler);
-  return () => window.removeEventListener("keydown", handler);
-}, []);
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => keydownHandlerRef.current(event);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
 
-useEffect(() => {
-  const onMove = (event: PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    if (drag.kind === "pan") setPan({ x: drag.originX + event.clientX - drag.startX, y: drag.originY + event.clientY - drag.startY });
-    else setGraph((current) => current ? { ...current, nodes: current.nodes.map((node) => node.id === drag.nodeId ? { ...node, x: Math.max(0, Math.round(drag.originX + (event.clientX - drag.startX) / zoom)), y: Math.max(0, Math.round(drag.originY + (event.clientY - drag.startY) / zoom)) } : node) } : current);
-  };
-  const onUp = () => { const drag = dragRef.current; if (drag?.kind === "node" && graphRef.current && JSON.stringify(drag.before) !== JSON.stringify(graphRef.current)) { setUndo((items) => [...items.slice(-29), drag.before]); setRedo([]); setDirty(true); } dragRef.current = null; };
-  window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
-  return () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
-}, [zoom]);
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (drag.kind === "pan") setPan({ x: drag.originX + event.clientX - drag.startX, y: drag.originY + event.clientY - drag.startY });
+      else setGraph((current) => current ? { ...current, nodes: current.nodes.map((node) => node.id === drag.nodeId ? { ...node, x: Math.max(0, Math.round(drag.originX + (event.clientX - drag.startX) / zoom)), y: Math.max(0, Math.round(drag.originY + (event.clientY - drag.startY) / zoom)) } : node) } : current);
+    };
+    const onUp = () => { const drag = dragRef.current; if (drag?.kind === "node" && graphRef.current && JSON.stringify(drag.before) !== JSON.stringify(graphRef.current)) { setUndo((items) => [...items.slice(-29), drag.before]); setRedo([]); setDirty(true); } dragRef.current = null; };
+    window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp);
+    return () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+  }, [zoom]);
 
   async function save() {
     if (!flow || !graph || busy) return false;
@@ -573,31 +579,31 @@ useEffect(() => {
     catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete workflow."); setBusy(false); }
   }
 
-async function rotateWebhookSecret() {
-  if (!flow || busy || !window.confirm("Rotate this workflow's webhook secret? Existing external webhook callers will need the new URL.")) return;
-  setBusy(true); setError("");
-  try {
-    const { flow: next } = await automationsApi.rotateWebhookSecret(flow._id);
-    setFlow(next);
-    setNotice("Webhook secret rotated. Copy the updated URL.");
-  } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not rotate webhook secret."); }
-  finally { setBusy(false); }
-}
-function getWebhookUrl() {
-  if (!flow) return "";
-  const base = API_URL || (typeof window !== "undefined" ? window.location.origin : "");
-  return `${base}/api/voice/automations/webhooks/${flow._id}?secret=${encodeURIComponent(flow.webhookSecret || "")}`;
-}
-async function copyWebhookUrl() {
-  const url = getWebhookUrl();
-  if (!url) return;
-  try {
-    await navigator.clipboard.writeText(url);
-    setNotice("Webhook URL copied to clipboard.");
-  } catch {
-    setNotice("Select and copy the Webhook URL from the box.");
+  async function rotateWebhookSecret() {
+    if (!flow || busy || !window.confirm("Rotate this workflow's webhook secret? Existing external webhook callers will need the new URL.")) return;
+    setBusy(true); setError("");
+    try {
+      const { flow: next } = await automationsApi.rotateWebhookSecret(flow._id);
+      setFlow(next);
+      setNotice("Webhook secret rotated. Copy the updated URL.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not rotate webhook secret."); }
+    finally { setBusy(false); }
   }
-}
+  function getWebhookUrl() {
+    if (!flow) return "";
+    const base = API_URL || (typeof window !== "undefined" ? window.location.origin : "");
+    return `${base}/api/voice/automations/webhooks/${flow._id}?secret=${encodeURIComponent(flow.webhookSecret || "")}`;
+  }
+  async function copyWebhookUrl() {
+    const url = getWebhookUrl();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      setNotice("Webhook URL copied to clipboard.");
+    } catch {
+      setNotice("Select and copy the Webhook URL from the box.");
+    }
+  }
   const selected = graph?.nodes.find((node) => node.id === selectedId);
   const role = session?.organization?.role;
   const isReadOnly = role === "viewer";
@@ -606,7 +612,7 @@ async function copyWebhookUrl() {
   const canRun = !isReadOnly;
   const issueMap = useMemo(() => new Map(issues.map((item) => [item.nodeId, (issues.filter((entry) => entry.nodeId === item.nodeId)).length])), [issues]);
   if (!session) return <main className="automation-loading">Loading workflow…</main>;
-  if (!canRun) return <main className="automation-loading"><div><p>Workflow editing is available to workspace owners, admins, and members.</p><Link href="/dashboard/automations">Back to workflows</Link></div></main>;
+  if (!canRun) return <main className="automation-loading"><div className="flex flex-col items-center gap-3 text-center"><p>Workflow editing is available to workspace owners, admins, and members.</p><Link className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#e4e4e7] bg-white px-4 text-xs font-semibold text-[#171717] no-underline shadow-2xs transition hover:bg-[#f4f4f5]" href="/dashboard/automations">← Back to workflows</Link></div></main>;
   return <main className={`automation-layout dashboard-home-theme ${showSidebar ? "automation-sidebar-open" : ""} ${isFullscreen ? "automation-is-fullscreen" : ""}`}>
     <DashboardSidebar activeLabel="Automation Workflow" userInitials={initials(session.name)} userName={session.name} userEmail={session.email} onLogout={() => void logoutSession().then(() => router.replace("/login"))} showUserSidebar={showSidebar} setShowUserSidebar={setShowSidebar} hidden={isFullscreen} />
     <section className={`automation-builder-shell ${isFullscreen ? "automation-fullscreen-shell" : ""}`}>{!isFullscreen && <DashboardPageHeader workspaceBarOnly />}
@@ -654,32 +660,32 @@ async function copyWebhookUrl() {
             </div>
           </div>
         )}
-      {error && <div className="automation-alert" role="alert">{error}</div>}{notice && <div className="automation-success" role="status">{notice}</div>}
-      {tab === "builder" ? <div className={`automation-workspace automation-canvas-full ${inspectorOpen ? "inspector-open" : "inspector-hidden"}`}>
-        <div className="automation-canvas-wrap">
-          {libraryOpen ? (
-            <aside className="automation-floating-blocks">
-              <div className="automation-panel-title">
+        {error && <div className="automation-alert" role="alert">{error}</div>}{notice && <div className="automation-success" role="status">{notice}</div>}
+        {tab === "builder" ? <div className={`automation-workspace automation-canvas-full ${inspectorOpen ? "inspector-open" : "inspector-hidden"}`}>
+          <div className="automation-canvas-wrap">
+            {libraryOpen ? (
+              <aside className="automation-floating-blocks">
+                <div className="automation-panel-title">
+                  <span>BLOCKS</span>
+                  <button type="button" className="automation-panel-arrow" onClick={() => setLibraryOpen(false)} aria-label="Hide blocks" title="Hide Blocks">◀</button>
+                </div>
+                <div className="automation-floating-blocks-list">
+                  {palette.map((block) => (
+                    <button key={block.type} type="button" draggable className={`automation-library-item automation-type-${block.type}`} onDragStart={(event) => event.dataTransfer.setData("application/vozon-block", block.type)} onClick={() => addNode(block.type)} title={block.detail}>
+                      <span className="automation-lib-icon">{block.icon}</span>
+                      <span className="automation-lib-name">{block.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </aside>
+            ) : (
+              <button type="button" className="automation-floating-pill automation-blocks-reopen" onClick={() => setLibraryOpen(true)} aria-label="Show blocks">
                 <span>BLOCKS</span>
-                <button type="button" className="automation-panel-arrow" onClick={() => setLibraryOpen(false)} aria-label="Hide blocks" title="Hide Blocks">◀</button>
-              </div>
-              <div className="automation-floating-blocks-list">
-                {palette.map((block) => (
-                  <button key={block.type} type="button" draggable className={`automation-library-item automation-type-${block.type}`} onDragStart={(event) => event.dataTransfer.setData("application/vozon-block", block.type)} onClick={() => addNode(block.type)} title={block.detail}>
-                    <span className="automation-lib-icon">{block.icon}</span>
-                    <span className="automation-lib-name">{block.name}</span>
-                  </button>
-                ))}
-              </div>
-            </aside>
-          ) : (
-            <button type="button" className="automation-floating-pill automation-blocks-reopen" onClick={() => setLibraryOpen(true)} aria-label="Show blocks">
-              <span>BLOCKS</span>
-              <span>▶</span>
-            </button>
-          )}
+                <span>▶</span>
+              </button>
+            )}
 
-          <div className={`automation-canvas-toolbar ${inspectorOpen ? "shifted" : ""}`}>
+            <div className={`automation-canvas-toolbar ${inspectorOpen ? "shifted" : ""}`}>
             <button type="button" disabled={!undo.length} onClick={undoGraph} title="Undo">↶</button>
             <button type="button" disabled={!redo.length} onClick={redoGraph} title="Redo">↷</button>
             <span className="automation-toolbar-sep" />
@@ -691,7 +697,7 @@ async function copyWebhookUrl() {
           <div ref={canvasRef} className={`automation-canvas ${dragRef.current?.kind === "pan" ? "panning" : ""}`} onDragOver={(event) => { if (event.dataTransfer.types.includes("application/vozon-block")) event.preventDefault(); }} onDrop={(event) => { const type = event.dataTransfer.getData("application/vozon-block") as BlockType; if (!palette.some((item) => item.type === type)) return; event.preventDefault(); const rect = canvasRef.current?.getBoundingClientRect(); if (rect) addNode(type, { x: Math.round((event.clientX - rect.left - pan.x) / zoom), y: Math.round((event.clientY - rect.top - pan.y) / zoom) }); }} onPointerDown={(event) => { if (event.target === event.currentTarget || (event.target instanceof Element && event.target.closest(".automation-canvas-surface"))) { dragRef.current = { kind: "pan", startX: event.clientX, startY: event.clientY, originX: pan.x, originY: pan.y }; setSelectedId(""); setInspectorOpen(false); } }}>
             <div className="automation-canvas-surface" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
               <svg className="automation-edges" width="10000" height="10000" aria-hidden="true"><defs><marker id="automation-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 L6 3.5 L1 6" fill="none" stroke="#2563eb" strokeWidth="1.5" /></marker><marker id="automation-arrow-good" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 L6 3.5 L1 6" fill="none" stroke="#10b981" strokeWidth="1.5" /></marker><marker id="automation-arrow-bad" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M1 1 L6 3.5 L1 6" fill="none" stroke="#ef4444" strokeWidth="1.5" /></marker></defs>{graph.edges.map((edge) => { const from = graph.nodes.find((node) => node.id === edge.source); const to = graph.nodes.find((node) => node.id === edge.target); if (!from || !to) return null; const ports = branches(from.type); const index = ports.indexOf(edge.sourceHandle); const sy = from.y + 74 + Math.max(0, index) * 26; const ty = to.y + 64; const sx = from.x + nodeWidth; const tx = to.x; const dx = Math.max(55, Math.abs(tx - sx) / 2); const tone = edge.sourceHandle === "yes" || edge.sourceHandle === "interested" || from.type === "whatsapp" || from.type === "payment" ? "good" : edge.sourceHandle === "no" || edge.sourceHandle === "failed" || edge.sourceHandle === "not_interested" ? "bad" : "neutral"; return <g key={edge.id} className={`automation-edge automation-edge-${tone}`}><path d={`M${sx} ${sy} C${sx + dx} ${sy},${tx - dx} ${ty},${tx} ${ty}`} markerEnd={tone === "good" ? "url(#automation-arrow-good)" : tone === "bad" ? "url(#automation-arrow-bad)" : "url(#automation-arrow)"} /><text x={(sx + tx) / 2} y={(sy + ty) / 2 - 7}>{edge.sourceHandle !== "default" ? branchLabel(edge.sourceHandle) : ""}</text></g>; })}</svg>
-              {graph.nodes.map((node) => <div key={node.id} className={`automation-node automation-type-${node.type} ${selectedId === node.id ? "selected" : ""} ${issueMap.has(node.id) ? "has-issue" : ""}`} style={{ left: node.x, top: node.y, width: nodeWidth }} onPointerDown={(event) => event.stopPropagation()} onClick={() => { setSelectedId(node.id); setInspectorOpen(true); if (connecting && connecting.source !== node.id) connect(node.id); }}><button className="automation-input-port" title={connecting ? "Connect here" : "Input"} onClick={(event) => { event.stopPropagation(); if (connecting) connect(node.id); }} aria-label={`Connect to ${node.title}`} /><div className="automation-node-head" onPointerDown={(event) => { if (event.button !== 0) return; event.preventDefault(); dragRef.current = { kind: "node", nodeId: node.id, startX: event.clientX, startY: event.clientY, originX: node.x, originY: node.y, before: graph }; setSelectedId(node.id); setInspectorOpen(true); }}><span className="automation-node-icon">{palette.find((item) => item.type === node.type)?.icon}</span><strong title={node.title}>{node.type === "trigger" ? "START WHEN" : node.title}</strong><small>{issueMap.has(node.id) ? `${issueMap.get(node.id)} !` : ""}</small></div><div className="automation-node-body">{node.type === "trigger" ? ({ manual: "Manual / API event", webhook: "External Webhook (Zapier / API)", contact_added: "Campaign lead imported", missed_call: "Missed inbound call", whatsapp_inbound: "WhatsApp message received", whatsapp_form_submitted: "WhatsApp form submitted", case_created: "Support case opened", case_resolved: "Support case resolved" }[node.config.event] || "Choose a start event") : node.type === "call" ? `${node.config.agentId === "auto" ? "Auto-Select Live Agent" : agents.find((item) => item._id === node.config.agentId)?.name || "Auto-Select Live Agent"}${Number(node.config.maxRetries || 0) > 0 ? ` · ${node.config.maxRetries}x retry` : ""}` : node.type === "whatsapp" ? (node.config.messageMode === "ai_dynamic" ? "AI Dynamic WhatsApp" : node.config.templateName || "Choose a template") : node.type === "wait" ? (node.config.waitMode === "whatsapp_reply" ? `Wait for reply (max ${node.config.minutes || "?"}m)` : node.config.waitMode === "payment_paid" ? `Wait for payment (max ${node.config.minutes || "?"}m)` : node.config.waitMode === "case_resolved" ? `Wait for case SLA (${node.config.minutes || "?"}m)` : `${node.config.minutes || "?"} min delay`) : node.type === "decision" ? (node.config.decisionType === "agentic" ? "AI Agentic Router (LLM)" : node.config.decisionType === "whatsapp" ? "WhatsApp sentiment" : "Call outcome") : node.type === "condition" ? ({ outcome: `Call outcome = ${node.config.value || "?"}`, whatsapp_status: `WhatsApp status = ${node.config.value || "?"}`, whatsapp_reply_contains: `Reply has "${node.config.value || "?"}"`, whatsapp_reply_equals: `Reply == "${node.config.value || "?"}"`, has_replied: "Customer replied", payment_paid: "Razorpay payment paid", case_status: `Case status = ${node.config.value || "?"}`, case_priority: `Case priority = ${node.config.value || "?"}`, contact_tag: `Tag = ${node.config.value || "?"}` }[node.config.conditionType || "outcome"] || `Outcome = ${node.config.value || "?"}`) : node.type === "payment" ? `Razorpay ${node.config.currency || "INR"} ${node.config.amount || "999"}` : node.type === "crm" ? `Stage: ${node.config.crmStage || "Qualified"}` : node.type === "case" ? `Open Case (${(node.config.priority || "medium").toUpperCase()} · ${node.config.category || "Support"})` : node.type === "calendar" ? `${node.config.calendarTitle || "AI Consultation"} (${node.config.durationMinutes || "30"}m)` : node.type === "sms" ? (node.config.messageText ? node.config.messageText.slice(0, 28) + "…" : "Slack / Instant Alert") : node.type === "end" ? node.config.outcome || "Journey complete" : "Configure this step"}</div><div className="automation-node-ports">{branches(node.type).map((branch) => <button key={branch} title={`Connect ${branchLabel(branch)} branch`} className={`automation-port-${branch} ${connecting?.source === node.id && connecting.handle === branch ? "connecting" : ""}`} onClick={(event) => { event.stopPropagation(); setConnecting({ source: node.id, handle: branch }); setSelectedId(node.id); }}>{branchLabel(branch)}<span className="automation-output-port" /></button>)}</div></div>)}
+              {graph.nodes.map((node) => <div key={node.id} className={`automation-node automation-type-${node.type} ${selectedId === node.id ? "selected" : ""} ${issueMap.has(node.id) ? "has-issue" : ""}`} style={{ left: node.x, top: node.y, width: nodeWidth }} onPointerDown={(event) => event.stopPropagation()} onClick={() => { setSelectedId(node.id); setInspectorOpen(true); if (connecting && connecting.source !== node.id) connect(node.id); }}><button className="automation-input-port" title={connecting ? "Connect here" : "Input"} onClick={(event) => { event.stopPropagation(); if (connecting) connect(node.id); }} aria-label={`Connect to ${node.title}`} /><div className="automation-node-head" onPointerDown={(event) => { if (event.button !== 0) return; event.preventDefault(); dragRef.current = { kind: "node", nodeId: node.id, startX: event.clientX, startY: event.clientY, originX: node.x, originY: node.y, before: graph }; setSelectedId(node.id); setInspectorOpen(true); }}><span className="automation-node-icon">{palette.find((item) => item.type === node.type)?.icon}</span><strong title={node.title}>{node.type === "trigger" ? "START WHEN" : node.title}</strong><small>{issueMap.has(node.id) ? `${issueMap.get(node.id)} !` : ""}</small></div><div className="automation-node-body">{node.type === "trigger" ? ({ manual: "Manual / API event", webhook: "External Webhook (Zapier / API)", contact_added: "Campaign lead imported", missed_call: "Missed inbound call", whatsapp_inbound: "WhatsApp message received", whatsapp_form_submitted: "WhatsApp form submitted", case_created: "Support case opened", case_resolved: "Support case resolved" }[node.config.event] || "Choose a start event") : node.type === "call" ? `${node.config.agentId === "auto" ? "Auto-Select Live Agent" : agents.find((item) => item._id === node.config.agentId)?.name || "Auto-Select Live Agent"}${Number(node.config.maxRetries || 0) > 0 ? ` · ${node.config.maxRetries}x retry` : ""}` : node.type === "whatsapp" ? (node.config.messageMode === "ai_dynamic" ? "AI Dynamic WhatsApp" : node.config.messageMode === "custom" ? "Custom Message & Photos" : node.config.templateName || "Choose a template") : node.type === "wait" ? (node.config.waitMode === "whatsapp_reply" ? `Wait for reply (max ${node.config.minutes || "?"}m)` : node.config.waitMode === "payment_paid" ? `Wait for payment (max ${node.config.minutes || "?"}m)` : node.config.waitMode === "case_resolved" ? `Wait for case SLA (${node.config.minutes || "?"}m)` : `${node.config.minutes || "?"} min delay`) : node.type === "decision" ? (node.config.decisionType === "agentic" ? "AI Agentic Router (LLM)" : node.config.decisionType === "whatsapp" ? "WhatsApp sentiment" : "Call outcome") : node.type === "condition" ? ({ outcome: `Call outcome = ${node.config.value || "?"}`, whatsapp_status: `WhatsApp status = ${node.config.value || "?"}`, whatsapp_reply_contains: `Reply has "${node.config.value || "?"}"`, whatsapp_reply_equals: `Reply == "${node.config.value || "?"}"`, has_replied: "Customer replied", payment_paid: "Razorpay payment paid", case_status: `Case status = ${node.config.value || "?"}`, case_priority: `Case priority = ${node.config.value || "?"}`, contact_tag: `Tag = ${node.config.value || "?"}` }[node.config.conditionType || "outcome"] || `Outcome = ${node.config.value || "?"}`) : node.type === "payment" ? `Razorpay ${node.config.currency || "INR"} ${node.config.amount || "999"}` : node.type === "crm" ? `Stage: ${node.config.crmStage || "Qualified"}` : node.type === "case" ? `Open Case (${(node.config.priority || "medium").toUpperCase()} · ${node.config.category || "Support"})` : node.type === "calendar" ? `${node.config.calendarTitle || "AI Consultation"} (${node.config.durationMinutes || "30"}m)` : node.type === "sms" ? (node.config.messageText ? node.config.messageText.slice(0, 28) + "…" : "Slack / Instant Alert") : node.type === "end" ? node.config.outcome || "Journey complete" : "Configure this step"}</div><div className="automation-node-ports">{branches(node.type).map((branch) => <button key={branch} title={`Connect ${branchLabel(branch)} branch`} className={`automation-port-${branch} ${connecting?.source === node.id && connecting.handle === branch ? "connecting" : ""}`} onClick={(event) => { event.stopPropagation(); setConnecting({ source: node.id, handle: branch }); setSelectedId(node.id); }}>{branchLabel(branch)}<span className="automation-output-port" /></button>)}</div></div>)}
             </div>
             {connecting && <div className="automation-connect-hint">Select a target step for “{branchLabel(connecting.handle)}” <button onClick={() => setConnecting(null)}>Cancel</button></div>}
             <div className={`automation-minimap ${inspectorOpen ? "shifted" : ""}`} aria-label="Workflow minimap">{graph.nodes.map((node) => <span key={node.id} className={`automation-type-${node.type}`} style={{ left: `${Math.min(88, Math.max(4, node.x / 22))}%`, top: `${Math.min(82, Math.max(8, node.y / 12))}%` }} />)}</div>
@@ -702,231 +708,277 @@ async function copyWebhookUrl() {
             </div>
           </div>
 
-          {inspectorOpen && <aside className="automation-inspector automation-floating-inspector"><div className="automation-panel-title"><span>{selected ? "STEP SETTINGS" : showChecks ? "PUBLISH CHECKS" : "WORKFLOW"}</span><button type="button" className="automation-panel-arrow" onClick={() => setInspectorOpen(false)} aria-label="Hide step settings" title="Close">×</button></div>{selected ? <><div className={`automation-inspector-hero automation-type-${selected.type}`}><div className="automation-inspector-icon">{palette.find((item) => item.type === selected.type)?.icon}</div><div><span className="automation-node-kicker">{blockTag(selected.type)}</span><p className="automation-inspector-hero-sub">{palette.find((item) => item.type === selected.type)?.detail}</p></div></div><label className="automation-field">Step name<input value={selected.title} onChange={(event) => patchNode(selected.id, { title: event.target.value })} /></label>
-            {selected.type === "trigger" && <><label className="automation-field">Start event<select value={selected.config.event || "manual"} onChange={(event) => patchConfig(selected.id, "event", event.target.value)}><option value="manual">Manual / API event</option><option value="webhook">External Webhook (Zapier / Meta / Site)</option><option value="contact_added">Campaign lead imported</option><option value="missed_call">Missed inbound call</option><option value="whatsapp_inbound">WhatsApp message received</option><option value="whatsapp_form_submitted">WhatsApp form submitted</option><option value="case_created">Support case opened</option><option value="case_resolved">Support case resolved</option></select></label>
-              {selected.config.event === "webhook" && <>
-                <label className="automation-field">Inbound Webhook URL (POST)
-                  <input readOnly value={getWebhookUrl()} onFocus={(event) => event.currentTarget.select()} />
+            {inspectorOpen && <aside className="automation-inspector automation-floating-inspector"><div className="automation-panel-title"><span>{selected ? "STEP SETTINGS" : showChecks ? "PUBLISH CHECKS" : "WORKFLOW"}</span><button type="button" className="automation-panel-arrow" onClick={() => setInspectorOpen(false)} aria-label="Hide step settings" title="Close">×</button></div>{selected ? <><div className={`automation-inspector-hero automation-type-${selected.type}`}><div className="automation-inspector-icon">{palette.find((item) => item.type === selected.type)?.icon}</div><div><span className="automation-node-kicker">{blockTag(selected.type)}</span><p className="automation-inspector-hero-sub">{palette.find((item) => item.type === selected.type)?.detail}</p></div></div><label className="automation-field">Step name<input value={selected.title} onChange={(event) => patchNode(selected.id, { title: event.target.value })} /></label>
+              {selected.type === "trigger" && <><label className="automation-field">Start event<select value={selected.config.event || "manual"} onChange={(event) => patchConfig(selected.id, "event", event.target.value)}><option value="manual">Manual / API event</option><option value="webhook">External Webhook (Zapier / Meta / Site)</option><option value="call_completed">Call completed (Inbound / Outbound / Campaign)</option><option value="contact_added">Campaign lead imported</option><option value="missed_call">Missed inbound call</option><option value="whatsapp_inbound">WhatsApp message received</option><option value="whatsapp_form_submitted">WhatsApp form submitted</option><option value="case_created">Support case opened</option><option value="case_resolved">Support case resolved</option></select></label>
+                {selected.config.event === "webhook" && <>
+                  <label className="automation-field">Inbound Webhook URL (POST)
+                    <input readOnly value={getWebhookUrl()} onFocus={(event) => event.currentTarget.select()} />
+                  </label>
+                  <div className="automation-field-row">
+                    <button type="button" className="automation-secondary" onClick={() => void copyWebhookUrl()}>Copy URL</button>
+                    <button type="button" className="automation-secondary" disabled={busy} onClick={() => void rotateWebhookSecret()}>Rotate Secret</button>
+                  </div>
+                  <label className="automation-field">Payload keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. pricing or meta_lead (optional)" /></label>
+                  <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm contacts submitted via this webhook have consented to follow-up.</label>
+                  <p className="automation-inspector-help">Publish the workflow, then POST JSON like <code>{"{\"phone\":\"+919876543210\",\"name\":\"Aarav\"}"}</code> (or send header <code>x-webhook-secret</code>) from Zapier, Make, Meta Ads, Shopify, or your website.</p>
+                </>}
+                {selected.config.event === "contact_added" && <><label className="automation-field">Campaign<select value={selected.config.campaignId || ""} onChange={(event) => patchConfig(selected.id, "campaignId", event.target.value)}><option value="">Choose campaign</option><option value="all">All campaigns</option>{campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name}</option>)}</select></label><p className="automation-inspector-help">Only newly imported leads with confirmed workflow consent will start. A campaign may also call these leads separately.</p></>}
+                {selected.config.event === "missed_call" && <><label className="automation-field">Inbound number<select value={selected.config.phoneNumberId || ""} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}><option value="">Choose number</option>{numbers.filter((number) => number.status === "Ready" && ["Inbound", "Both"].includes(number.direction)).map((number) => <option key={number._id} value={number._id}>{number.number}</option>)}</select></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm inbound callers may receive this follow-up.</label><p className="automation-inspector-help">Starts after an inbound call ends without a conversation. Existing opt-outs are excluded.</p></>}
+                {selected.config.event === "call_completed" && <>
+                  <label className="automation-field">Calls to trigger on
+                    <select value={selected.config.callDirection || "all"} onChange={(event) => patchConfig(selected.id, "callDirection", event.target.value)}>
+                      <option value="all">All calls (Inbound + Outbound + Campaigns)</option>
+                      <option value="inbound">Inbound calls only</option>
+                      <option value="outbound">Outbound &amp; Campaign calls only</option>
+                    </select>
+                  </label>
+                  <label className="automation-field">Voice agent filter
+                    <select value={selected.config.agentId || "all"} onChange={(event) => patchConfig(selected.id, "agentId", event.target.value)}>
+                      <option value="all">All voice agents</option>
+                      {agents.map((agent) => <option key={agent._id} value={agent._id}>{agent.name} ({agent.status})</option>)}
+                    </select>
+                  </label>
+                  <label className="automation-field">Phone number filter
+                    <select value={selected.config.phoneNumberId || "all"} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}>
+                      <option value="all">All phone numbers</option>
+                      {numbers.map((number) => <option key={number._id} value={number._id}>{number.number}</option>)}
+                    </select>
+                  </label>
+                  {(selected.config.callDirection || "all") !== "inbound" && (
+                    <label className="automation-field">Campaign filter
+                      <select value={selected.config.campaignId || "all"} onChange={(event) => patchConfig(selected.id, "campaignId", event.target.value)}>
+                        <option value="all">All campaigns &amp; non-campaign calls</option>
+                        {campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm callers may receive workflow follow-up after calls complete.</label>
+                  <p className="automation-inspector-help">Starts automatically after any matching call finishes, passing the transcript and outcome straight into AI Agent Router, WhatsApp, or CRM blocks without placing another call.</p>
+                </>}
+                {selected.config.event === "whatsapp_inbound" && <><label className="automation-field">Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. BOOK, HI, CALL (leave blank for any message)" /></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm inbound WhatsApp contacts may receive workflow follow-up.</label><p className="automation-inspector-help">Starts when a customer messages your WhatsApp business number or types this keyword.</p></>}
+                {selected.config.event === "whatsapp_form_submitted" && <><label className="automation-field">Form ID / Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. ENTERPRISE or BOOK" /></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm form respondents may receive workflow follow-up.</label><p className="automation-inspector-help">Starts when a lead fills an in-chat WhatsApp form or Meta Lead Form.</p></>}
+                {(selected.config.event === "case_created" || selected.config.event === "case_resolved") && <>
+                  <label className="automation-field">Priority filter
+                    <select value={selected.config.priority || "all"} onChange={(event) => patchConfig(selected.id, "priority", event.target.value)}>
+                      <option value="all">All priorities</option>
+                      <option value="urgent">Urgent only</option>
+                      <option value="high">High only</option>
+                      <option value="medium">Medium only</option>
+                      <option value="low">Low only</option>
+                    </select>
+                  </label>
+                  <label className="automation-field">Category / Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. Billing, Refund, Outage" /></label>
+                  <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm support case contacts may receive workflow follow-up.</label>
+                  <p className="automation-inspector-help">{selected.config.event === "case_created" ? "Starts automatically whenever a new support case (CASE-xxxx) is opened. Exposes {{caseNumber}}, {{casePriority}}, and {{caseSubject}}." : "Starts automatically whenever a support case is marked Resolved — ideal for CSAT WhatsApp surveys or AI feedback calls."}</p>
+                </>}
+              </>}
+              {selected.type === "call" && <><label className="automation-field">Voice agent<select value={selected.config.agentId || "auto"} onChange={(event) => patchNode(selected.id, { config: { ...selected.config, agentId: event.target.value, phoneNumberId: selected.config.phoneNumberId || "auto" } })}><option value="auto">⚡ Auto-Select Primary Live Agent</option>{agents.map((agent) => <option key={agent._id} value={agent._id}>{agent.name} ({agent.status})</option>)}</select></label><label className="automation-field">Outbound number<select value={selected.config.phoneNumberId || "auto"} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}><option value="auto">⚡ Auto-Select Ready Outbound Number</option>{numbers.filter((item) => ["Outbound", "Both"].includes(item.direction)).map((number) => <option key={number._id} value={number._id}>{number.number} ({number.status})</option>)}</select></label><div className="automation-field-row"><label className="automation-field">From<input type="time" value={selected.config.windowStart || "09:00"} onChange={(event) => patchConfig(selected.id, "windowStart", event.target.value)} /></label><label className="automation-field">Until<input type="time" value={selected.config.windowEnd || "20:00"} onChange={(event) => patchConfig(selected.id, "windowEnd", event.target.value)} /></label></div><label className="automation-field">Time zone<input value={selected.config.timezone || "Asia/Kolkata"} onChange={(event) => patchConfig(selected.id, "timezone", event.target.value)} /></label><div className="automation-field-row"><label className="automation-field">Max retries<input type="number" min="0" max="5" value={selected.config.maxRetries ?? "0"} onChange={(event) => patchConfig(selected.id, "maxRetries", event.target.value)} /></label><label className="automation-field">Retry backoff (min)<input type="number" min="1" max="1440" value={selected.config.retryDelayMinutes ?? "15"} onChange={(event) => patchConfig(selected.id, "retryDelayMinutes", event.target.value)} /></label></div><p className="automation-inspector-help">Automatically retries missed, voicemail, or failed calls before taking the Call failed branch.</p></>}
+              {selected.type === "whatsapp" && <>
+                {whatsAppAccounts.length > 0 && (
+                  <label className="automation-field">Send From WhatsApp Number
+                    <select value={selected.config.senderPhoneNumberId || "auto"} onChange={(event) => patchConfig(selected.id, "senderPhoneNumberId", event.target.value)}>
+                      <option value="auto">⚡ Default / Sticky Line</option>
+                      {whatsAppAccounts.map((acc) => (
+                        <option key={acc.accountId} value={acc.accountId}>
+                          {acc.displayPhoneNumber} — {acc.label || acc.verifiedName} {acc.isPrimary ? "(Default)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="automation-field">Message Mode
+                  <select value={selected.config.messageMode || "template"} onChange={(event) => patchConfig(selected.id, "messageMode", event.target.value)}>
+                    <option value="template">Approved WhatsApp Template</option>
+                    <option value="ai_dynamic">✨ AI Dynamic Contextual Message</option>
+                    <option value="custom">📝 Custom Message &amp; Photos</option>
+                  </select>
+                </label>
+                {selected.config.messageMode === "custom" ? (
+                  <>
+                    <label className="automation-field">Custom WhatsApp Message
+                      <textarea rows={4} value={selected.config.customMessage || ""} onChange={(event) => patchConfig(selected.id, "customMessage", event.target.value)} placeholder="Exact message to send (supports {{name}}, {{phone}}, {{summary}})" />
+                    </label>
+                    <label className="automation-field">Photo URLs (comma or newline separated)
+                      <textarea rows={3} value={selected.config.mediaUrls || ""} onChange={(event) => patchConfig(selected.id, "mediaUrls", event.target.value)} placeholder="https://.../photo1.jpg, https://.../photo2.jpg" />
+                    </label>
+                  </>
+                ) : selected.config.messageMode === "ai_dynamic" ? (
+                  <>
+                    <label className="automation-field">AI Message Prompt / Context
+                      <textarea rows={3} value={selected.config.aiPrompt || ""} onChange={(event) => patchConfig(selected.id, "aiPrompt", event.target.value)} placeholder="e.g. Thank {{name}} for their time, summarize {{summary}}, and share the booking link." />
+                    </label>
+                    <label className="automation-field">Photo URLs (optional, comma or newline separated)
+                      <textarea rows={2} value={selected.config.mediaUrls || ""} onChange={(event) => patchConfig(selected.id, "mediaUrls", event.target.value)} placeholder="https://.../photo1.jpg, https://.../photo2.jpg" />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="automation-field">Approved template name
+                      {whatsAppTemplates.length > 0 ? (
+                        <select value={selected.config.templateName || ""} onChange={(event) => {
+                          const tmpl = whatsAppTemplates.find((t) => t.name === event.target.value);
+                          patchNode(selected.id, { config: { ...selected.config, templateName: event.target.value, language: tmpl?.language || selected.config.language || "en", bodyVariables: tmpl ? defaultTemplateBodyVariables(tmpl) : selected.config.bodyVariables || "" } });
+                        }}>
+                          <option value="">Choose an approved template</option>
+                          {whatsAppTemplates.map((t) => <option key={t._id} value={t.name}>{t.name} ({t.category})</option>)}
+                        </select>
+                      ) : (
+                        <input value={selected.config.templateName || ""} onChange={(event) => patchConfig(selected.id, "templateName", event.target.value)} placeholder="appointment_confirmation_v1" />
+                      )}
+                    </label>
+                    <label className="automation-field">Language code<input value={selected.config.language || "en"} onChange={(event) => patchConfig(selected.id, "language", event.target.value)} placeholder="en" /></label>
+                    <label className="automation-field">Body variables, comma separated<input value={selected.config.bodyVariables || ""} onChange={(event) => patchConfig(selected.id, "bodyVariables", event.target.value)} placeholder="{{name}}, {{phone}}, {{outcome}}, {{summary}}" /></label>
+                  </>
+                )}
+                <p className="automation-inspector-help">Supports multiple WhatsApp numbers, approved templates, or AI-generated contextual messages using {"{{name}}"}, {"{{phone}}"}, {"{{outcome}}"}, {"{{summary}}"}, {"{{paymentLink}}"}, {"{{calendlyLink}}"}, {"{{calendarTime}}"}, {"{{crmStage}}"}, and {"{{caseNumber}}"}.</p>
+              </>}
+              {selected.type === "condition" && <><label className="automation-field">Condition type
+                <select value={selected.config.conditionType || "outcome"} onChange={(event) => patchConfig(selected.id, "conditionType", event.target.value)}>
+                  <option value="outcome">Call Outcome (qualified, follow_up, not_interested, failed)</option>
+                  <option value="whatsapp_status">WhatsApp Delivery Status (delivered, read, failed)</option>
+                  <option value="whatsapp_reply_contains">WhatsApp Reply Contains (e.g. YES, BOOK, HELP)</option>
+                  <option value="whatsapp_reply_equals">WhatsApp Reply Equals</option>
+                  <option value="has_replied">Customer Has Replied (Yes/No)</option>
+                  <option value="payment_paid">Razorpay Payment Completed (Yes/No)</option>
+                  <option value="case_status">Support Case Status (open, in_progress, resolved)</option>
+                  <option value="case_priority">Support Case Priority (low, medium, high, urgent)</option>
+                  <option value="contact_tag">Customer Has Tag (e.g. VIP)</option>
+                </select>
+              </label>
+                {selected.config.conditionType !== "has_replied" && selected.config.conditionType !== "payment_paid" && (
+                  <label className="automation-field">Value to compare
+                    <input value={selected.config.value || ""} onChange={(event) => patchConfig(selected.id, "value", event.target.value)} placeholder={selected.config.conditionType === "whatsapp_reply_contains" ? "e.g. YES" : selected.config.conditionType === "whatsapp_status" ? "read" : selected.config.conditionType === "case_status" ? "resolved" : selected.config.conditionType === "case_priority" ? "urgent" : "qualified"} />
+                  </label>
+                )}
+                <p className="automation-inspector-help">Branches to <strong>Yes</strong> if this condition matches, or <strong>No</strong> otherwise.</p></>}
+              {selected.type === "wait" && <>
+                <label className="automation-field">Wait mode
+                  <select value={selected.config.waitMode || "duration"} onChange={(event) => patchConfig(selected.id, "waitMode", event.target.value)}>
+                    <option value="duration">Fixed Duration Delay</option>
+                    <option value="whatsapp_reply">Wait for WhatsApp Reply (with timeout)</option>
+                    <option value="payment_paid">Wait for Razorpay Payment (with timeout)</option>
+                    <option value="case_resolved">Wait for Case Resolved (SLA timeout)</option>
+                  </select>
+                </label>
+                <label className="automation-field">{selected.config.waitMode && selected.config.waitMode !== "duration" ? "Max timeout (minutes)" : "Minutes to wait"}
+                  <input type="number" min="1" max="43200" value={selected.config.minutes || ""} onChange={(event) => patchConfig(selected.id, "minutes", event.target.value)} />
+                </label>
+                <p className="automation-inspector-help">{selected.config.waitMode === "whatsapp_reply" ? "Wakes up immediately when the customer replies on WhatsApp, or continues after the timeout so a Conditional / AI Router can branch." : selected.config.waitMode === "payment_paid" ? "Wakes up immediately when Razorpay confirms payment, or continues after the timeout so a Conditional (Razorpay Payment Completed) can follow up." : selected.config.waitMode === "case_resolved" ? "Acts as an SLA timer: wakes up immediately when the Support Case is marked Resolved, or continues after timeout so you can trigger an SLA breach escalation." : "Pauses this contact for the configured number of minutes before running the next step."}</p>
+              </>}
+              {selected.type === "case" && <>
+                <label className="automation-field">Case Subject
+                  <input value={selected.config.subject || ""} onChange={(event) => patchConfig(selected.id, "subject", event.target.value)} placeholder="e.g. Support request for {{name}}: {{summary}}" />
                 </label>
                 <div className="automation-field-row">
-                  <button type="button" className="automation-secondary" onClick={() => void copyWebhookUrl()}>Copy URL</button>
-                  <button type="button" className="automation-secondary" disabled={busy} onClick={() => void rotateWebhookSecret()}>Rotate Secret</button>
-                </div>
-                <label className="automation-field">Payload keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. pricing or meta_lead (optional)" /></label>
-                <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm contacts submitted via this webhook have consented to follow-up.</label>
-                <p className="automation-inspector-help">Publish the workflow, then POST JSON like <code>{"{\"phone\":\"+919876543210\",\"name\":\"Aarav\"}"}</code> (or send header <code>x-webhook-secret</code>) from Zapier, Make, Meta Ads, Shopify, or your website.</p>
-              </>}
-              {selected.config.event === "contact_added" && <><label className="automation-field">Campaign<select value={selected.config.campaignId || ""} onChange={(event) => patchConfig(selected.id, "campaignId", event.target.value)}><option value="">Choose campaign</option><option value="all">All campaigns</option>{campaigns.map((campaign) => <option key={campaign._id} value={campaign._id}>{campaign.name}</option>)}</select></label><p className="automation-inspector-help">Only newly imported leads with confirmed workflow consent will start. A campaign may also call these leads separately.</p></>}
-              {selected.config.event === "missed_call" && <><label className="automation-field">Inbound number<select value={selected.config.phoneNumberId || ""} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}><option value="">Choose number</option>{numbers.filter((number) => number.status === "Ready" && ["Inbound", "Both"].includes(number.direction)).map((number) => <option key={number._id} value={number._id}>{number.number}</option>)}</select></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm inbound callers may receive this follow-up.</label><p className="automation-inspector-help">Starts after an inbound call ends without a conversation. Existing opt-outs are excluded.</p></>}
-              {selected.config.event === "whatsapp_inbound" && <><label className="automation-field">Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. BOOK, HI, CALL (leave blank for any message)" /></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm inbound WhatsApp contacts may receive workflow follow-up.</label><p className="automation-inspector-help">Starts when a customer messages your WhatsApp business number or types this keyword.</p></>}
-              {selected.config.event === "whatsapp_form_submitted" && <><label className="automation-field">Form ID / Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. ENTERPRISE or BOOK" /></label><label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm form respondents may receive workflow follow-up.</label><p className="automation-inspector-help">Starts when a lead fills an in-chat WhatsApp form or Meta Lead Form.</p></>}
-              {(selected.config.event === "case_created" || selected.config.event === "case_resolved") && <>
-                <label className="automation-field">Priority filter
-                  <select value={selected.config.priority || "all"} onChange={(event) => patchConfig(selected.id, "priority", event.target.value)}>
-                    <option value="all">All priorities</option>
-                    <option value="urgent">Urgent only</option>
-                    <option value="high">High only</option>
-                    <option value="medium">Medium only</option>
-                    <option value="low">Low only</option>
-                  </select>
-                </label>
-                <label className="automation-field">Category / Keyword filter (optional)<input value={selected.config.keyword || ""} onChange={(event) => patchConfig(selected.id, "keyword", event.target.value)} placeholder="e.g. Billing, Refund, Outage" /></label>
-                <label className="automation-consent"><input type="checkbox" checked={selected.config.consentConfirmed === "true"} onChange={(event) => patchConfig(selected.id, "consentConfirmed", String(event.target.checked))} /> I confirm support case contacts may receive workflow follow-up.</label>
-                <p className="automation-inspector-help">{selected.config.event === "case_created" ? "Starts automatically whenever a new support case (CASE-xxxx) is opened. Exposes {{caseNumber}}, {{casePriority}}, and {{caseSubject}}." : "Starts automatically whenever a support case is marked Resolved — ideal for CSAT WhatsApp surveys or AI feedback calls."}</p>
-              </>}
-            </>}
-            {selected.type === "call" && <><label className="automation-field">Voice agent<select value={selected.config.agentId || "auto"} onChange={(event) => patchNode(selected.id, { config: { ...selected.config, agentId: event.target.value, phoneNumberId: selected.config.phoneNumberId || "auto" } })}><option value="auto">⚡ Auto-Select Primary Live Agent</option>{agents.map((agent) => <option key={agent._id} value={agent._id}>{agent.name} ({agent.status})</option>)}</select></label><label className="automation-field">Outbound number<select value={selected.config.phoneNumberId || "auto"} onChange={(event) => patchConfig(selected.id, "phoneNumberId", event.target.value)}><option value="auto">⚡ Auto-Select Ready Outbound Number</option>{numbers.filter((item) => ["Outbound", "Both"].includes(item.direction)).map((number) => <option key={number._id} value={number._id}>{number.number} ({number.status})</option>)}</select></label><div className="automation-field-row"><label className="automation-field">From<input type="time" value={selected.config.windowStart || "09:00"} onChange={(event) => patchConfig(selected.id, "windowStart", event.target.value)} /></label><label className="automation-field">Until<input type="time" value={selected.config.windowEnd || "20:00"} onChange={(event) => patchConfig(selected.id, "windowEnd", event.target.value)} /></label></div><label className="automation-field">Time zone<input value={selected.config.timezone || "Asia/Kolkata"} onChange={(event) => patchConfig(selected.id, "timezone", event.target.value)} /></label><div className="automation-field-row"><label className="automation-field">Max retries<input type="number" min="0" max="5" value={selected.config.maxRetries ?? "0"} onChange={(event) => patchConfig(selected.id, "maxRetries", event.target.value)} /></label><label className="automation-field">Retry backoff (min)<input type="number" min="1" max="1440" value={selected.config.retryDelayMinutes ?? "15"} onChange={(event) => patchConfig(selected.id, "retryDelayMinutes", event.target.value)} /></label></div><p className="automation-inspector-help">Automatically retries missed, voicemail, or failed calls before taking the Call failed branch.</p></>}
-            {selected.type === "whatsapp" && <>
-              {whatsAppAccounts.length > 0 && (
-                <label className="automation-field">Send From WhatsApp Number
-                  <select value={selected.config.senderPhoneNumberId || "auto"} onChange={(event) => patchConfig(selected.id, "senderPhoneNumberId", event.target.value)}>
-                    <option value="auto">⚡ Default / Sticky Line</option>
-                    {whatsAppAccounts.map((acc) => (
-                      <option key={acc.accountId} value={acc.accountId}>
-                        {acc.displayPhoneNumber} — {acc.label || acc.verifiedName} {acc.isPrimary ? "(Default)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label className="automation-field">Message Mode
-                <select value={selected.config.messageMode || "template"} onChange={(event) => patchConfig(selected.id, "messageMode", event.target.value)}>
-                  <option value="template">Approved WhatsApp Template</option>
-                  <option value="ai_dynamic">✨ AI Dynamic Contextual Message</option>
-                </select>
-              </label>
-              {selected.config.messageMode === "ai_dynamic" ? (
-                <label className="automation-field">AI Message Prompt / Context
-                  <textarea rows={3} value={selected.config.aiPrompt || ""} onChange={(event) => patchConfig(selected.id, "aiPrompt", event.target.value)} placeholder="e.g. Thank {{name}} for their time, summarize {{summary}}, and share the booking link." />
-                </label>
-              ) : (
-                <>
-                  <label className="automation-field">Approved template name
-                    {whatsAppTemplates.length > 0 ? (
-                      <select value={selected.config.templateName || ""} onChange={(event) => {
-                        const tmpl = whatsAppTemplates.find((t) => t.name === event.target.value);
-                        patchNode(selected.id, { config: { ...selected.config, templateName: event.target.value, language: tmpl?.language || selected.config.language || "en", bodyVariables: tmpl ? defaultTemplateBodyVariables(tmpl) : selected.config.bodyVariables || "" } });
-                      }}>
-                        <option value="">Choose an approved template</option>
-                        {whatsAppTemplates.map((t) => <option key={t._id} value={t.name}>{t.name} ({t.category})</option>)}
-                      </select>
-                    ) : (
-                      <input value={selected.config.templateName || ""} onChange={(event) => patchConfig(selected.id, "templateName", event.target.value)} placeholder="appointment_confirmation_v1" />
-                    )}
+                  <label className="automation-field">Category
+                    <input value={selected.config.category || "Support"} onChange={(event) => patchConfig(selected.id, "category", event.target.value)} placeholder="Support / Billing" />
                   </label>
-                  <label className="automation-field">Language code<input value={selected.config.language || "en"} onChange={(event) => patchConfig(selected.id, "language", event.target.value)} placeholder="en" /></label>
-                  <label className="automation-field">Body variables, comma separated<input value={selected.config.bodyVariables || ""} onChange={(event) => patchConfig(selected.id, "bodyVariables", event.target.value)} placeholder="{{name}}, {{phone}}, {{outcome}}, {{summary}}" /></label>
-                </>
-              )}
-              <p className="automation-inspector-help">Supports multiple WhatsApp numbers, approved templates, or AI-generated contextual messages using {"{{name}}"}, {"{{phone}}"}, {"{{outcome}}"}, {"{{summary}}"}, {"{{paymentLink}}"}, {"{{calendlyLink}}"}, {"{{calendarTime}}"}, {"{{crmStage}}"}, and {"{{caseNumber}}"}.</p>
-            </>}
-            {selected.type === "condition" && <><label className="automation-field">Condition type
-              <select value={selected.config.conditionType || "outcome"} onChange={(event) => patchConfig(selected.id, "conditionType", event.target.value)}>
-                <option value="outcome">Call Outcome (qualified, follow_up, not_interested, failed)</option>
-                <option value="whatsapp_status">WhatsApp Delivery Status (delivered, read, failed)</option>
-                <option value="whatsapp_reply_contains">WhatsApp Reply Contains (e.g. YES, BOOK, HELP)</option>
-                <option value="whatsapp_reply_equals">WhatsApp Reply Equals</option>
-                <option value="has_replied">Customer Has Replied (Yes/No)</option>
-                <option value="payment_paid">Razorpay Payment Completed (Yes/No)</option>
-                <option value="case_status">Support Case Status (open, in_progress, resolved)</option>
-                <option value="case_priority">Support Case Priority (low, medium, high, urgent)</option>
-                <option value="contact_tag">Customer Has Tag (e.g. VIP)</option>
-              </select>
-            </label>
-              {selected.config.conditionType !== "has_replied" && selected.config.conditionType !== "payment_paid" && (
-                <label className="automation-field">Value to compare
-                  <input value={selected.config.value || ""} onChange={(event) => patchConfig(selected.id, "value", event.target.value)} placeholder={selected.config.conditionType === "whatsapp_reply_contains" ? "e.g. YES" : selected.config.conditionType === "whatsapp_status" ? "read" : selected.config.conditionType === "case_status" ? "resolved" : selected.config.conditionType === "case_priority" ? "urgent" : "qualified"} />
+                  <label className="automation-field">Priority
+                    <select value={selected.config.priority || "high"} onChange={(event) => patchConfig(selected.id, "priority", event.target.value)}>
+                      <option value="low">Low</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                      <option value="urgent">Urgent</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="automation-field">Case Notes (optional)
+                  <textarea rows={2} value={selected.config.notes || ""} onChange={(event) => patchConfig(selected.id, "notes", event.target.value)} placeholder="Defaults to call summary or WhatsApp reply ({{summary}}, {{whatsappReply}})" />
                 </label>
-              )}
-              <p className="automation-inspector-help">Branches to <strong>Yes</strong> if this condition matches, or <strong>No</strong> otherwise.</p></>}
-            {selected.type === "wait" && <>
-              <label className="automation-field">Wait mode
-                <select value={selected.config.waitMode || "duration"} onChange={(event) => patchConfig(selected.id, "waitMode", event.target.value)}>
-                  <option value="duration">Fixed Duration Delay</option>
-                  <option value="whatsapp_reply">Wait for WhatsApp Reply (with timeout)</option>
-                  <option value="payment_paid">Wait for Razorpay Payment (with timeout)</option>
-                  <option value="case_resolved">Wait for Case Resolved (SLA timeout)</option>
-                </select>
-              </label>
-              <label className="automation-field">{selected.config.waitMode && selected.config.waitMode !== "duration" ? "Max timeout (minutes)" : "Minutes to wait"}
-                <input type="number" min="1" max="43200" value={selected.config.minutes || ""} onChange={(event) => patchConfig(selected.id, "minutes", event.target.value)} />
-              </label>
-              <p className="automation-inspector-help">{selected.config.waitMode === "whatsapp_reply" ? "Wakes up immediately when the customer replies on WhatsApp, or continues after the timeout so a Conditional / AI Router can branch." : selected.config.waitMode === "payment_paid" ? "Wakes up immediately when Razorpay confirms payment, or continues after the timeout so a Conditional (Razorpay Payment Completed) can follow up." : selected.config.waitMode === "case_resolved" ? "Acts as an SLA timer: wakes up immediately when the Support Case is marked Resolved, or continues after timeout so you can trigger an SLA breach escalation." : "Pauses this contact for the configured number of minutes before running the next step."}</p>
-            </>}
-            {selected.type === "case" && <>
-              <label className="automation-field">Case Subject
-                <input value={selected.config.subject || ""} onChange={(event) => patchConfig(selected.id, "subject", event.target.value)} placeholder="e.g. Support request for {{name}}: {{summary}}" />
-              </label>
-              <div className="automation-field-row">
-                <label className="automation-field">Category
-                  <input value={selected.config.category || "Support"} onChange={(event) => patchConfig(selected.id, "category", event.target.value)} placeholder="Support / Billing" />
+                <label className="automation-consent">
+                  <input type="checkbox" checked={selected.config.notifyCustomer !== "false"} onChange={(event) => patchConfig(selected.id, "notifyCustomer", String(event.target.checked))} />
+                  Send CASE number confirmation to customer on WhatsApp
                 </label>
-                <label className="automation-field">Priority
-                  <select value={selected.config.priority || "high"} onChange={(event) => patchConfig(selected.id, "priority", event.target.value)}>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
+                <p className="automation-inspector-help">Opens a tracked <strong>CASE-xxxx</strong> ticket, notifies Slack &amp; connected CRMs, and sets {"{{caseNumber}}"} &amp; {"{{caseStatus}}"} for later SLA Wait, Condition, WhatsApp, or Alert steps.</p>
+              </>}
+              {selected.type === "crm" && <>
+                <label className="automation-field">CRM Lead Stage
+                  <select value={selected.config.crmStage || "Qualified"} onChange={(event) => patchConfig(selected.id, "crmStage", event.target.value)}>
+                    <option value="Qualified">Qualified Lead</option>
+                    <option value="Hot Lead">Hot Lead / High Intent</option>
+                    <option value="Appointment Booked">Appointment Booked</option>
+                    <option value="Follow-up">Follow-up Needed</option>
+                    <option value="Customer">Converted Customer</option>
                   </select>
                 </label>
-              </div>
-              <label className="automation-field">Case Notes (optional)
-                <textarea rows={2} value={selected.config.notes || ""} onChange={(event) => patchConfig(selected.id, "notes", event.target.value)} placeholder="Defaults to call summary or WhatsApp reply ({{summary}}, {{whatsappReply}})" />
-              </label>
-              <label className="automation-consent">
-                <input type="checkbox" checked={selected.config.notifyCustomer !== "false"} onChange={(event) => patchConfig(selected.id, "notifyCustomer", String(event.target.checked))} />
-                Send CASE number confirmation to customer on WhatsApp
-              </label>
-              <p className="automation-inspector-help">Opens a tracked <strong>CASE-xxxx</strong> ticket, notifies Slack &amp; connected CRMs, and sets {"{{caseNumber}}"} &amp; {"{{caseStatus}}"} for later SLA Wait, Condition, WhatsApp, or Alert steps.</p>
-            </>}
-            {selected.type === "crm" && <>
-              <label className="automation-field">CRM Lead Stage
-                <select value={selected.config.crmStage || "Qualified"} onChange={(event) => patchConfig(selected.id, "crmStage", event.target.value)}>
-                  <option value="Qualified">Qualified Lead</option>
-                  <option value="Hot Lead">Hot Lead / High Intent</option>
-                  <option value="Appointment Booked">Appointment Booked</option>
-                  <option value="Follow-up">Follow-up Needed</option>
-                  <option value="Customer">Converted Customer</option>
-                </select>
-              </label>
-              <label className="automation-field">Contact Tag
-                <input value={selected.config.crmTag || "AI-Qualified"} onChange={(event) => patchConfig(selected.id, "crmTag", event.target.value)} placeholder="e.g. VIP-Lead, Hot-Prospect" />
-              </label>
-              <label className="automation-field">Google Spreadsheet ID (optional)
-                <input value={selected.config.spreadsheetId || ""} onChange={(event) => patchConfig(selected.id, "spreadsheetId", event.target.value)} placeholder="Optional Sheets ID (leave blank to use default)" />
-              </label>
-              <label className="automation-field">Outbound Webhook URL (optional)
-                <input value={selected.config.webhookUrl || ""} onChange={(event) => patchConfig(selected.id, "webhookUrl", event.target.value)} placeholder="https://your-crm.com/webhook" />
-              </label>
-              <p className="automation-inspector-help">Updates Vozon CRM stage & tags and live-syncs to all connected integrations (HubSpot, Zoho CRM, Salesforce, HighLevel, Freshsales, Google Sheets) plus optional webhook.</p>
-            </>}
-            {selected.type === "payment" && <>
-              <div className="automation-field-row">
-                <label className="automation-field">Amount
-                  <input type="number" min="1" value={selected.config.amount || "999"} onChange={(event) => patchConfig(selected.id, "amount", event.target.value)} placeholder="999" />
+                <label className="automation-field">Contact Tag
+                  <input value={selected.config.crmTag || "AI-Qualified"} onChange={(event) => patchConfig(selected.id, "crmTag", event.target.value)} placeholder="e.g. VIP-Lead, Hot-Prospect" />
                 </label>
-                <label className="automation-field">Currency
-                  <select value={selected.config.currency || "INR"} onChange={(event) => patchConfig(selected.id, "currency", event.target.value)}>
-                    <option value="INR">INR (₹)</option>
-                    <option value="USD">USD ($)</option>
+                <label className="automation-field">Google Spreadsheet ID (optional)
+                  <input value={selected.config.spreadsheetId || ""} onChange={(event) => patchConfig(selected.id, "spreadsheetId", event.target.value)} placeholder="Optional Sheets ID (leave blank to use default)" />
+                </label>
+                <label className="automation-field">Outbound Webhook URL (optional)
+                  <input value={selected.config.webhookUrl || ""} onChange={(event) => patchConfig(selected.id, "webhookUrl", event.target.value)} placeholder="https://your-crm.com/webhook" />
+                </label>
+                <p className="automation-inspector-help">Updates Vozon CRM stage & tags and live-syncs to all connected integrations (HubSpot, Zoho CRM, Salesforce, HighLevel, Freshsales, Google Sheets) plus optional webhook.</p>
+              </>}
+              {selected.type === "payment" && <>
+                <div className="automation-field-row">
+                  <label className="automation-field">Amount
+                    <input type="number" min="1" value={selected.config.amount || "999"} onChange={(event) => patchConfig(selected.id, "amount", event.target.value)} placeholder="999" />
+                  </label>
+                  <label className="automation-field">Currency
+                    <select value={selected.config.currency || "INR"} onChange={(event) => patchConfig(selected.id, "currency", event.target.value)}>
+                      <option value="INR">INR (₹)</option>
+                      <option value="USD">USD ($)</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="automation-field">Payment Description
+                  <input value={selected.config.description || ""} onChange={(event) => patchConfig(selected.id, "description", event.target.value)} placeholder="Order payment for {{name}}" />
+                </label>
+                {whatsAppAccounts.length > 0 && (
+                  <label className="automation-field">Send via WhatsApp Number
+                    <select value={selected.config.senderPhoneNumberId || "auto"} onChange={(event) => patchConfig(selected.id, "senderPhoneNumberId", event.target.value)}>
+                      <option value="auto">⚡ Default / Sticky Line</option>
+                      {whatsAppAccounts.map((acc) => (
+                        <option key={acc.accountId} value={acc.accountId}>
+                          {acc.displayPhoneNumber} — {acc.label || acc.verifiedName} {acc.isPrimary ? "(Default)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="automation-consent">
+                  <input type="checkbox" checked={selected.config.sendWhatsApp !== "false"} onChange={(event) => patchConfig(selected.id, "sendWhatsApp", String(event.target.checked))} />
+                  Auto-send Razorpay Payment Link on WhatsApp &amp; log in Live Chat
+                </label>
+                <p className="automation-inspector-help">Uses your workspace&apos;s connected Razorpay account to create a live payment link, sets {"{{paymentLink}}"} for later steps, and optionally sends it straight to the customer on WhatsApp.</p>
+              </>}
+              {selected.type === "calendar" && <>
+                <label className="automation-field">Appointment / Meeting Title
+                  <input value={selected.config.calendarTitle || "AI Consultation Call"} onChange={(event) => patchConfig(selected.id, "calendarTitle", event.target.value)} placeholder="Product Demo & Consultation" />
+                </label>
+                <label className="automation-field">Duration (minutes)
+                  <select value={selected.config.durationMinutes || "30"} onChange={(event) => patchConfig(selected.id, "durationMinutes", event.target.value)}>
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60">60 minutes</option>
                   </select>
                 </label>
-              </div>
-              <label className="automation-field">Payment Description
-                <input value={selected.config.description || ""} onChange={(event) => patchConfig(selected.id, "description", event.target.value)} placeholder="Order payment for {{name}}" />
-              </label>
-              {whatsAppAccounts.length > 0 && (
-                <label className="automation-field">Send via WhatsApp Number
-                  <select value={selected.config.senderPhoneNumberId || "auto"} onChange={(event) => patchConfig(selected.id, "senderPhoneNumberId", event.target.value)}>
-                    <option value="auto">⚡ Default / Sticky Line</option>
-                    {whatsAppAccounts.map((acc) => (
-                      <option key={acc.accountId} value={acc.accountId}>
-                        {acc.displayPhoneNumber} — {acc.label || acc.verifiedName} {acc.isPrimary ? "(Default)" : ""}
-                      </option>
-                    ))}
+                <p className="automation-inspector-help">Books on your connected Google Calendar, creates a Calendly scheduling link (sets {"{{calendlyLink}}"} &amp; {"{{calendarTime}}"}), and tags the contact as Appointment-Booked.</p>
+              </>}
+              {selected.type === "sms" && <>
+                <label className="automation-field">Notification / Slack Alert Text
+                  <textarea rows={3} value={selected.config.messageText || ""} onChange={(event) => patchConfig(selected.id, "messageText", event.target.value)} placeholder="Hi {{name}}, thank you for connecting with us! Your outcome: {{outcome}}." />
+                </label>
+                <p className="automation-inspector-help">Posts to your connected Slack channel and dispatches team alerts using {"{{name}}"}, {"{{phone}}"}, {"{{outcome}}"}, {"{{paymentLink}}"}, and {"{{caseNumber}}"}.</p>
+              </>}
+              {selected.type === "end" && <label className="automation-field">Outcome label<input value={selected.config.outcome || ""} onChange={(event) => patchConfig(selected.id, "outcome", event.target.value)} placeholder="Completed" /></label>}
+              {selected.type === "decision" && <>
+                <label className="automation-field">Decision Mode
+                  <select value={selected.config.decisionType || "agentic"} onChange={(event) => patchConfig(selected.id, "decisionType", event.target.value)}>
+                    <option value="agentic">🤖 Autonomous AI Agent (Voice Call + WhatsApp + Context)</option>
+                    <option value="call">Voice Call Outcome Only</option>
+                    <option value="whatsapp">WhatsApp Reply Sentiment Only</option>
                   </select>
                 </label>
-              )}
-              <label className="automation-consent">
-                <input type="checkbox" checked={selected.config.sendWhatsApp !== "false"} onChange={(event) => patchConfig(selected.id, "sendWhatsApp", String(event.target.checked))} />
-                Auto-send Razorpay Payment Link on WhatsApp &amp; log in Live Chat
-              </label>
-              <p className="automation-inspector-help">Uses your workspace&apos;s connected Razorpay account to create a live payment link, sets {"{{paymentLink}}"} for later steps, and optionally sends it straight to the customer on WhatsApp.</p>
-            </>}
-            {selected.type === "calendar" && <>
-              <label className="automation-field">Appointment / Meeting Title
-                <input value={selected.config.calendarTitle || "AI Consultation Call"} onChange={(event) => patchConfig(selected.id, "calendarTitle", event.target.value)} placeholder="Product Demo & Consultation" />
-              </label>
-              <label className="automation-field">Duration (minutes)
-                <select value={selected.config.durationMinutes || "30"} onChange={(event) => patchConfig(selected.id, "durationMinutes", event.target.value)}>
-                  <option value="15">15 minutes</option>
-                  <option value="30">30 minutes</option>
-                  <option value="45">45 minutes</option>
-                  <option value="60">60 minutes</option>
-                </select>
-              </label>
-              <p className="automation-inspector-help">Books on your connected Google Calendar, creates a Calendly scheduling link (sets {"{{calendlyLink}}"} &amp; {"{{calendarTime}}"}), and tags the contact as Appointment-Booked.</p>
-            </>}
-            {selected.type === "sms" && <>
-              <label className="automation-field">Notification / Slack Alert Text
-                <textarea rows={3} value={selected.config.messageText || ""} onChange={(event) => patchConfig(selected.id, "messageText", event.target.value)} placeholder="Hi {{name}}, thank you for connecting with us! Your outcome: {{outcome}}." />
-              </label>
-              <p className="automation-inspector-help">Posts to your connected Slack channel and dispatches team alerts using {"{{name}}"}, {"{{phone}}"}, {"{{outcome}}"}, {"{{paymentLink}}"}, and {"{{caseNumber}}"}.</p>
-            </>}
-            {selected.type === "end" && <label className="automation-field">Outcome label<input value={selected.config.outcome || ""} onChange={(event) => patchConfig(selected.id, "outcome", event.target.value)} placeholder="Completed" /></label>}
-            {selected.type === "decision" && <>
-              <label className="automation-field">Decision Mode
-                <select value={selected.config.decisionType || "agentic"} onChange={(event) => patchConfig(selected.id, "decisionType", event.target.value)}>
-                  <option value="agentic">🤖 Autonomous AI Agent (Voice Call + WhatsApp + Context)</option>
-                  <option value="call">Voice Call Outcome Only</option>
-                  <option value="whatsapp">WhatsApp Reply Sentiment Only</option>
-                </select>
-              </label>
-              <label className="automation-field">Agent Routing Goal (optional)
-                <textarea rows={2} value={selected.config.agentGoal || ""} onChange={(event) => patchConfig(selected.id, "agentGoal", event.target.value)} placeholder="e.g. Route to Interested if customer asked for pricing/demo, Callback if busy..." />
-              </label>
-              <p className="automation-inspector-help">Uses live LLM intent classification guided by your Agent Routing Goal (with automatic deterministic fallback) to route contacts to Interested, Callback, Not Interested, or Unknown.</p>
-            </>}
+                <label className="automation-field">Agent Routing Goal (optional)
+                  <textarea rows={2} value={selected.config.agentGoal || ""} onChange={(event) => patchConfig(selected.id, "agentGoal", event.target.value)} placeholder="e.g. Route to Interested if customer asked for pricing/demo, Callback if busy..." />
+                </label>
+                <p className="automation-inspector-help">Uses live LLM intent classification guided by your Agent Routing Goal (with automatic deterministic fallback) to route contacts to Interested, Callback, Not Interested, or Unknown.</p>
+              </>}
               {issueMap.has(selected.id) && <div className="automation-node-issues">{issues.filter((item) => item.nodeId === selected.id).map((item, index) => <p key={index}>⚠ {item.message}</p>)}</div>}
               <button className="automation-delete-step" onClick={deleteSelected}>Delete step</button>
             </> : showChecks ? <><p className="automation-inspector-help">Resolve these before publishing, or click ⚡ Auto-Fill.</p>{issues.length ? <><button className="automation-primary" style={{ marginBottom: "10px", width: "100%" }} onClick={autoConfigureGraph}>⚡ Auto-Fill All Steps</button>{issues.map((item, index) => <button key={index} className="automation-check-item" onClick={() => { if (item.nodeId) setSelectedId(item.nodeId); }}>{item.nodeId ? "⚠" : "!"} {item.message}</button>)}</> : <div className="automation-good">✓ All checks pass. Save and publish when ready.</div>}</> : <><p className="automation-inspector-help">Select a step to configure it, or use ✦ AI Architect to generate a workflow.</p><div className="automation-inspector-stat"><strong>{graph.nodes.length}</strong><span>Steps</span></div><div className="automation-inspector-stat"><strong>{graph.edges.length}</strong><span>Connections</span></div><div className="automation-inspector-stat"><strong>{issues.length}</strong><span>Checks to resolve</span></div><button className="automation-primary" style={{ marginBottom: "8px", width: "100%" }} onClick={autoConfigureGraph}>⚡ Auto-Fill Resources</button><button className="automation-secondary" style={{ width: "100%" }} onClick={() => setShowChecks(true)}>View publish checks</button></>}</aside>}

@@ -1,0 +1,108 @@
+/* ==========================================================================
+   Vozon In Numbers — Full-Width 3-Column Metrics Strip (Matches Vozon Theme)
+   ========================================================================== */
+.home-design-four main > section.vozon-numbers {
+  position: relative;
+  overflow: hidden;
+  padding: 68px 24px 76px !important;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.vozon-numbers__inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1220px;
+  margin: 0 auto;
+}
+
+.vozon-numbers__header {
+  max-width: 780px;
+  margin: 0 auto 44px;
+  text-align: center;
+}
+
+.vozon-numbers__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #155dfc;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.home-design-four main > section.vozon-numbers h2 {
+  margin: 10px 0 12px;
+  color: #0f172a;
+  font-size: clamp(28px, 3.2vw, 44px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+
+.vozon-numbers__header h2 span {
+  color: #155dfc;
+}
+
+.home-design-four main > section.vozon-numbers .vozon-numbers__header p {
+  margin: 0;
+  color: #475569;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+.vozon-numbers__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.vozon-numbers__cell {
+  padding: 36px 40px;
+  border-right: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.vozon-numbers__cell:last-child {
+  border-right: 0;
+}
+
+.vozon-numbers__cell strong {
+  display: block;
+  color: #0f172a;
+  font-size: clamp(32px, 3.2vw, 46px);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.vozon-numbers__cell span {
+  display: block;
+  margin-top: 10px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.45;
+}
+
+@media (max-width: 760px) {
+  .vozon-numbers__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vozon-numbers__cell {
+    padding: 26px 18px;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: center;
+  }
+
+  .vozon-numbers__cell:last-child {
+    border-bottom: 0;
+  }
+}

@@ -574,7 +574,7 @@ html:not([data-brand-source="white_label"]):is([data-dashboard-theme="dark"], .d
   position: relative;
   display: flex;
   height: 72px;
-  width: min(1200px, calc(100% - 48px));
+  width: min(1340px, calc(100% - 40px));
   max-width: none;
   margin-inline: auto;
   align-items: center;
@@ -583,6 +583,14 @@ html:not([data-brand-source="white_label"]):is([data-dashboard-theme="dark"], .d
   background: transparent;
   border: none;
   box-shadow: none;
+}
+
+@media (min-width: 1024px) {
+  .public-accent-header header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+  }
 }
 
 @media (max-width: 650px) {

@@ -524,11 +524,33 @@ export function GuidedAgentCreateDialog({ onClose, onCreated }: Props) {
                 </button>
               ))}
             </div>
-            <button className="mt-5 text-sm font-semibold text-blue-700 hover:text-blue-800 dark:text-blue-300 dark:hover:text-blue-200" type="button" onClick={() => { setError(""); setStep("start"); }}>&larr; Back to setup options</button>
+            <button
+              className="mt-5 inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              type="button"
+              onClick={() => { setError(""); setStep("start"); }}
+            >
+              <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Back to setup options</span>
+            </button>
           </div> : null}
           {step === "details" && !selected ? <form className="grid gap-4" onSubmit={(event) => void createBlank(event)}>
             <label className="grid gap-2 text-sm text-slate-900 dark:text-white font-medium">Agent name<input className={fieldClass} required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
-            <div className="flex justify-between gap-3"><button className="text-sm font-medium text-slate-600 hover:text-black dark:text-zinc-400 dark:hover:text-white" type="button" disabled={busy} onClick={() => setStep("start")}>Back</button><button className={primaryButton} disabled={busy} type="submit">{busy ? "Creating..." : "Create blank draft"}</button></div>
+            <div className="flex justify-between gap-3">
+              <button
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                type="button"
+                disabled={busy}
+                onClick={() => setStep("start")}
+              >
+                <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>Back</span>
+              </button>
+              <button className={primaryButton} disabled={busy} type="submit">{busy ? "Creating..." : "Create blank draft"}</button>
+            </div>
           </form> : null}
           {step === "details" && selected ? <form className="grid gap-5" onSubmit={(event) => void review(event)}>
             <fieldset disabled={busy} className="grid gap-5">
@@ -684,7 +706,20 @@ export function GuidedAgentCreateDialog({ onClose, onCreated }: Props) {
                 {integrationChoices.filter((choice) => choice.mode !== "native" || selected.id === "clinic_appointments").map((choice) => <label className="flex items-start gap-3 rounded-lg border border-slate-200 dark:border-zinc-800 p-3" key={choice.mode}><input className="mt-1 accent-black dark:accent-white" type="radio" name="integration-mode" checked={mode === choice.mode} onChange={() => setMode(choice.mode)} /><span><strong className="block text-sm text-slate-900 dark:text-white">{choice.title}</strong><span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-zinc-400">{choice.detail}</span></span></label>)}
               </div></details>
             </fieldset>
-            <div className="flex justify-between gap-3"><button className="text-sm font-semibold text-slate-600 hover:text-black dark:text-zinc-400 dark:hover:text-white" type="button" disabled={busy} onClick={() => setStep("choose")}>Back</button><button className={primaryButton} type="submit" disabled={busy}>{busy ? "Checking your setup..." : "Continue"}</button></div>
+            <div className="flex justify-between gap-3">
+              <button
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                type="button"
+                disabled={busy}
+                onClick={() => setStep("choose")}
+              >
+                <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>Back</span>
+              </button>
+              <button className={primaryButton} type="submit" disabled={busy}>{busy ? "Checking your setup..." : "Continue"}</button>
+            </div>
           </form> : null}
           {step === "review" && preview && selected ? <div className="grid gap-5">
             <section className="rounded-xl border border-slate-200 bg-slate-50 p-5 dark:border-zinc-800 dark:bg-zinc-800/60">
@@ -716,7 +751,20 @@ export function GuidedAgentCreateDialog({ onClose, onCreated }: Props) {
             </section>
             <section className="rounded-xl border border-slate-200 dark:border-zinc-800 p-4"><h3 className="text-sm font-bold text-slate-900 dark:text-white">What happens next?</h3><p className="mt-2 text-sm leading-6 text-slate-500 dark:text-zinc-400">{mode === "requests" ? "Activate your receptionist, then connect a phone number to receive calls. Requests will appear in your dashboard. You can listen to your receptionist whenever you like; a test call is optional." : "Save your draft and finish the selected scheduling or software setup before turning on phone calls."}</p></section>
             <details className="rounded-xl border border-slate-200 dark:border-zinc-800 p-4" open={showAdvanced}><summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-zinc-300" onClick={(event) => { event.preventDefault(); setShowAdvanced((current) => !current); }}>Advanced: conversation and actions</summary>{showAdvanced ? <div className="mt-3 grid gap-3"><label className="grid gap-2 text-sm text-slate-900 dark:text-white font-medium">Conversation instructions<textarea className={`${fieldClass} min-h-64 p-3 font-mono`} maxLength={5000} value={prompt} onChange={(event) => setPrompt(event.target.value)} /></label><button className="w-fit text-xs font-semibold text-slate-700 hover:text-black dark:text-zinc-300 dark:hover:text-white" type="button" onClick={() => setPrompt(preview.generatedPrompt)}>Restore prepared instructions</button><ul className="grid gap-2 text-xs text-slate-500 dark:text-zinc-400">{preview.tools.map((tool) => <li key={tool.name}><strong>{tool.name}</strong>: {tool.description}</li>)}</ul></div> : null}</details>
-            <div className="flex justify-between gap-3"><button className="text-sm font-semibold text-slate-600 hover:text-black dark:text-zinc-400 dark:hover:text-white" type="button" disabled={busy} onClick={() => { setError(""); setStep("details"); }}>Edit details</button><button className={primaryButton} type="button" disabled={busy || !prompt.trim()} onClick={() => void create()}>{busy ? "Preparing..." : (mode === "requests" || mode === "google_workspace" || (googleStatus.connected && (useGoogleCalendar || useGoogleSheets))) ? "Activate receptionist" : "Create draft"}</button></div>
+            <div className="flex justify-between gap-3">
+              <button
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                type="button"
+                disabled={busy}
+                onClick={() => { setError(""); setStep("details"); }}
+              >
+                <svg aria-hidden="true" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>Edit details</span>
+              </button>
+              <button className={primaryButton} type="button" disabled={busy || !prompt.trim()} onClick={() => void create()}>{busy ? "Preparing..." : (mode === "requests" || mode === "google_workspace" || (googleStatus.connected && (useGoogleCalendar || useGoogleSheets))) ? "Activate receptionist" : "Create draft"}</button>
+            </div>
           </div> : null}
         </div>
       </div>

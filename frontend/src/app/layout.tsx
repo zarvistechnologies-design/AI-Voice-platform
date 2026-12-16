@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Roboto } from "next/font/google";
+import { Geist_Mono, Inter, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import type { CSSProperties } from "react";
 
@@ -8,11 +8,21 @@ import { ThemeRouteSync } from "@/components/layout/ThemeRouteSync";
 import { requestBrandConfig } from "@/lib/brandServer";
 
 import "./globals.css";
+import "./motion.css";
 
-const roboto = Roboto({
+// Interface + body text: Inter (variable, so every weight incl. 600 renders true).
+const inter = Inter({
   variable: "--font-site-sans",
-  weight: ["400", "500", "700", "900"],
   subsets: ["latin"],
+  display: "swap",
+});
+
+// Marketing display headings.
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-display",
+  weight: ["500", "600", "700", "800"],
+  subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
@@ -138,7 +148,7 @@ fbq('track', 'PageView');`,
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const brand = await requestBrandConfig();
-  const fontClasses = `${roboto.variable} ${geistMono.variable} h-full scroll-smooth antialiased`;
+  const fontClasses = `${inter.variable} ${plusJakarta.variable} ${geistMono.variable} h-full scroll-smooth antialiased`;
   if (brand.source === "platform") {
     return (
       <html

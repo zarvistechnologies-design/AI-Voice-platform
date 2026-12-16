@@ -105,10 +105,7 @@
   padding: clamp(1rem, 2vw, 1.5rem);
   border-radius: 24px;
   border: 1px solid #ececef;
-  background:
-    radial-gradient(#e4e4e7 1px, transparent 1px),
-    #fafafa;
-  background-size: 20px 20px;
+  background: #fafafa;
 }
 
 /* Stage 1: Trigger Card */
@@ -600,9 +597,7 @@
 }
 
 :is(html[data-dashboard-theme="dark"], html.dark, body.dark, [data-dashboard-theme="dark"], .dark) .wf-diagram {
-  background:
-    radial-gradient(#27272a 1px, transparent 1px),
-    #09090b !important;
+  background: #09090b !important;
   border-color: #27272a !important;
 }
 

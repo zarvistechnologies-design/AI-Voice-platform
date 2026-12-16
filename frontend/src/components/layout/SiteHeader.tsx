@@ -349,65 +349,31 @@ export function SiteHeader() {
       </div>
 
       <header ref={headerRef}>
-        {/* Left: Brand Logo & Aligned Navigation (Ringg.AI style) */}
-        <div className="flex items-center gap-7 lg:gap-9">
-          <div className="landing-header-logo flex items-center cursor-pointer shrink-0" onClick={closeAll}>
-            <BrandLogo compact showWebsiteLogo />
-          </div>
+        {/* Left: Brand Logo */}
+        <div className="landing-header-logo flex items-center cursor-pointer shrink-0 lg:justify-self-start" onClick={closeAll}>
+          <BrandLogo compact showWebsiteLogo />
+        </div>
 
-          {/* Desktop Navigation */}
-          <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
-            <Link className="site-nav-btn" href="/" onClick={closeAll}>
-              Home
-            </Link>
+        {/* Center: Desktop Navigation */}
+        <nav aria-label="Main navigation" className="hidden items-center justify-center gap-1 lg:flex lg:justify-self-center">
+          <Link className="site-nav-btn" href="/" onClick={closeAll}>
+            Home
+          </Link>
 
-            {(["product", "business"] as const).map((key) => (
-              <div
-                key={key}
-                className="relative"
-                onMouseEnter={() => handleMenuEnter(key)}
-                onMouseLeave={handleMenuLeave}
-              >
-                <button
-                  aria-expanded={activeMenu === key}
-                  className={`site-nav-btn ${activeMenu === key ? "is-active" : ""}`}
-                  onClick={() => toggleMenu(key)}
-                  type="button"
-                >
-                  <span>{menus[key].label}</span>
-                  <svg
-                    className="site-nav-chevron"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2.5}
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-              </div>
-            ))}
-
-            <Link className="site-nav-btn" href="/integrations" onClick={closeAll}>
-              Integrations
-            </Link>
-
-            <Link className="site-nav-btn" href="/pricing" onClick={closeAll}>
-              Pricing
-            </Link>
-
+          {(["product", "business"] as const).map((key) => (
             <div
+              key={key}
               className="relative"
-              onMouseEnter={() => handleMenuEnter("company")}
+              onMouseEnter={() => handleMenuEnter(key)}
               onMouseLeave={handleMenuLeave}
             >
               <button
-                aria-expanded={activeMenu === "company"}
-                className={`site-nav-btn ${activeMenu === "company" ? "is-active" : ""}`}
-                onClick={() => toggleMenu("company")}
+                aria-expanded={activeMenu === key}
+                className={`site-nav-btn ${activeMenu === key ? "is-active" : ""}`}
+                onClick={() => toggleMenu(key)}
                 type="button"
               >
-                <span>Company</span>
+                <span>{menus[key].label}</span>
                 <svg
                   className="site-nav-chevron"
                   fill="none"
@@ -419,11 +385,43 @@ export function SiteHeader() {
                 </svg>
               </button>
             </div>
-          </nav>
-        </div>
+          ))}
+
+          <Link className="site-nav-btn" href="/integrations" onClick={closeAll}>
+            Integrations
+          </Link>
+
+          <Link className="site-nav-btn" href="/pricing" onClick={closeAll}>
+            Pricing
+          </Link>
+
+          <div
+            className="relative"
+            onMouseEnter={() => handleMenuEnter("company")}
+            onMouseLeave={handleMenuLeave}
+          >
+            <button
+              aria-expanded={activeMenu === "company"}
+              className={`site-nav-btn ${activeMenu === "company" ? "is-active" : ""}`}
+              onClick={() => toggleMenu("company")}
+              type="button"
+            >
+              <span>Company</span>
+              <svg
+                className="site-nav-chevron"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.5}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+          </div>
+        </nav>
 
         {/* Right: Book a Demo, Log in, and Mobile & Tablet Menu */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3 lg:justify-self-end">
           <Link
             className="hidden whitespace-nowrap rounded-full border border-slate-300/80 bg-white/70 px-5 py-2 text-[13.5px] font-medium text-slate-800 backdrop-blur-sm transition-all hover:border-slate-400 hover:bg-white hover:shadow-sm md:inline-flex"
             href="/contact"
@@ -433,7 +431,7 @@ export function SiteHeader() {
           </Link>
 
           <Link
-            className="whitespace-nowrap rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 md:px-5 md:py-2 md:text-[13.5px] md:font-medium"
+            className="whitespace-nowrap rounded-full bg-[#111113] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-[#232329] md:px-5 md:py-2 md:text-[13.5px] md:font-medium"
             href="/login"
             onClick={closeAll}
           >

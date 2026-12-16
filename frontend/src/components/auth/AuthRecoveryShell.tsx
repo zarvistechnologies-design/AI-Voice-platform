@@ -146,8 +146,14 @@ export function AuthRecoveryShell({ mode }: { mode: "forgot" | "reset" | "verify
           </button>
         )}
 
-        <Link className="text-center text-sm font-bold text-[#0e6f62] hover:text-[#118778]" href="/login">
-          Back to sign in
+        <Link
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#d6e2de] bg-white px-4 text-sm font-semibold text-[#14231f] no-underline transition hover:bg-[#f4f7f6]"
+          href="/login"
+        >
+          <svg aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+            <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>Back to sign in</span>
         </Link>
         {brand.support.email ? <a className="text-center text-xs text-[#84938f] hover:text-[#52645f]" href={`mailto:${brand.support.email}`}>Need help? {brand.support.email}</a> : null}
       </form>
