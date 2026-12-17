@@ -654,6 +654,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
                   <WhatsAppLiveChatView
                     conversations={conversations}
                     templates={templates}
+                    accounts={connectedAccounts}
                     onRefresh={() => void loadData(true)}
                   />
                 )}

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { WhatsAppConversation, WhatsAppMessage, WhatsAppSupportCase, WhatsAppTemplate } from "@/lib/whatsapp";
+import type { WhatsAppAccountItem, WhatsAppConversation, WhatsAppMessage, WhatsAppSupportCase, WhatsAppTemplate } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
 
 interface WhatsAppLiveChatViewProps {
   conversations: WhatsAppConversation[];
   templates: WhatsAppTemplate[];
+  accounts?: WhatsAppAccountItem[];
   onRefresh: () => void;
 }
 
@@ -88,29 +89,82 @@ function WhatsAppMediaAttachment({
 export function WhatsAppLiveChatView({
   conversations,
   templates,
+  accounts = [],
   onRefresh,
 }: WhatsAppLiveChatViewProps) {
+  const [selectedLineId, setSelectedLineId] = useState<string>("ALL");
   const [selectedConversationState, setSelectedConversation] = useState<WhatsAppConversation | null>(
     conversations[0] || null,
   );
+  const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
+  const [messageInput, setMessageInput] = useState("");
+  const [loadedConversationId, setLoadedConversationId] = useState("");
+  const [sending, setSending] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filterMode, setFilterMode] = useState<"ALL" | "UNREAD" | "AI" | "HUMAN">("ALL");
+
+  const lineOptions = useMemo(() => {
+    const options = new Map<string, { id: string; label: string; display: string }>();
+    for (const acc of accounts) {
+      const id = (acc.phoneNumberId || acc.accountId || "").trim();
+      if (!id) continue;
+      options.set(id, {
+        id,
+        display: acc.displayPhoneNumber || id,
+        label: acc.label || acc.verifiedName || acc.displayPhoneNumber || id,
+      });
+    }
+    for (const conv of conversations) {
+      const id = (conv.recipientPhoneNumberId || "").trim();
+      if (!id || options.has(id)) continue;
+      options.set(id, {
+        id,
+        display: conv.recipientDisplayPhone || id,
+        label: conv.recipientDisplayPhone || id,
+      });
+    }
+    return [...options.values()];
+  }, [accounts, conversations]);
+
+  const effectiveLineId = selectedLineId === "ALL" || lineOptions.some((o) => o.id === selectedLineId)
+    ? selectedLineId
+    : "ALL";
+
+  const filteredConversations = useMemo(() => {
+    return conversations.filter((c) => {
+      if (effectiveLineId !== "ALL") {
+        const lineMatch =
+          (c.recipientPhoneNumberId && c.recipientPhoneNumberId === effectiveLineId)
+          || (!c.recipientPhoneNumberId && c.recipientDisplayPhone && lineOptions.find((o) => o.id === effectiveLineId)?.display === c.recipientDisplayPhone);
+        if (!lineMatch) return false;
+      }
+      const matchesSearch =
+        c.contactName.toLowerCase().includes(search.toLowerCase()) ||
+        c.contactPhone.includes(search) ||
+        c.lastMessageText.toLowerCase().includes(search.toLowerCase());
+
+      if (!matchesSearch) return false;
+      if (filterMode === "UNREAD") return c.unreadCount > 0;
+      if (filterMode === "AI") return c.mode === "ai";
+      if (filterMode === "HUMAN") return c.mode === "human";
+      return true;
+    });
+  }, [conversations, effectiveLineId, lineOptions, search, filterMode]);
+
   const selectedConversation = useMemo(() => {
     if (selectedConversationState) {
-      const currentConversation = conversations.find(
+      const pool = effectiveLineId !== "ALL" ? filteredConversations : conversations;
+      const currentConversation = pool.find(
         (conversation) => conversation._id === selectedConversationState._id,
       );
       if (currentConversation) return currentConversation;
     }
-    return conversations[0] ?? null;
-  }, [conversations, selectedConversationState]);
-  const [messages, setMessages] = useState<WhatsAppMessage[]>([]);
-  const [messageInput, setMessageInput] = useState("");
-  const [loadedConversationId, setLoadedConversationId] = useState("");
+    return filteredConversations[0] ?? (effectiveLineId === "ALL" ? conversations[0] : null) ?? null;
+  }, [conversations, filteredConversations, selectedConversationState, effectiveLineId]);
+
   const loadingMessages = Boolean(
     selectedConversation?._id && loadedConversationId !== selectedConversation._id,
   );
-  const [sending, setSending] = useState(false);
-  const [search, setSearch] = useState("");
-  const [filterMode, setFilterMode] = useState<"ALL" | "UNREAD" | "AI" | "HUMAN">("ALL");
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
   const [activeToolPanel, setActiveToolPanel] = useState<"razorpay" | "calendar" | null>(null);
   const [razorpayAmount, setRazorpayAmount] = useState("999");
@@ -182,20 +236,6 @@ export function WhatsAppLiveChatView({
     setMobilePane("thread");
     setShowDesktopDetails(false);
   }
-
-  const filteredConversations = conversations.filter((c) => {
-    const matchesSearch =
-      c.contactName.toLowerCase().includes(search.toLowerCase()) ||
-      c.contactPhone.includes(search) ||
-      c.lastMessageText.toLowerCase().includes(search.toLowerCase());
-
-    if (!matchesSearch) return false;
-    if (filterMode === "UNREAD") return c.unreadCount > 0;
-    if (filterMode === "AI") return c.mode === "ai";
-    if (filterMode === "HUMAN") return c.mode === "human";
-    return true;
-  });
-
   async function handleSendMessage(e?: React.FormEvent) {
     if (e) e.preventDefault();
     if (!selectedConversation?._id) return;
@@ -375,6 +415,27 @@ export function WhatsAppLiveChatView({
                 className="whatsapp-search-field h-8 w-full rounded-md border border-[#eaeaea] bg-white pl-8 pr-3 text-[12px] text-[#171717] placeholder-[#a1a1aa] focus:border-[#171717] focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-white dark:placeholder-zinc-500 dark:focus:border-zinc-600"
               />
             </div>
+
+            {lineOptions.length > 1 && (
+              <div>
+                <select
+                  aria-label="Filter inbox by WhatsApp number"
+                  value={effectiveLineId}
+                  onChange={(e) => setSelectedLineId(e.target.value)}
+                  className="h-8 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11.5px] font-medium text-[#171717] focus:border-[#171717] focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-white"
+                >
+                  <option value="ALL">All Connected Numbers ({conversations.length} chats)</option>
+                  {lineOptions.map((opt) => {
+                    const count = conversations.filter((c) => c.recipientPhoneNumberId === opt.id).length;
+                    return (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.display}{opt.label && opt.label !== opt.display ? ` — ${opt.label}` : ""} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
 
             <div className="flex gap-1 overflow-x-auto text-[11px]">
               {(["ALL", "UNREAD", "AI", "HUMAN"] as const).map((mode) => (
