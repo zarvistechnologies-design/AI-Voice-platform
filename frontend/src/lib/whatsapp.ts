@@ -532,6 +532,16 @@ export const whatsappApi = {
     method: "POST",
     body: JSON.stringify(payload),
   }),
+  syncAccounts: (payload?: { accessToken?: string; wabaIds?: string[] | string }) => req<{
+    ok: boolean;
+    syncedCount: number;
+    addedCount: number;
+    discoveredWabaIds: string[];
+    message: string;
+  }>("/api/integrations/whatsapp/sync-accounts", {
+    method: "POST",
+    body: JSON.stringify(payload || {}),
+  }),
   syncCoexistence: (phoneNumberId?: string) => req<{
     ok: boolean;
     phoneNumberId: string;

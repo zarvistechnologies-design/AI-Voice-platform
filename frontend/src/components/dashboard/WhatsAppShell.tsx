@@ -566,6 +566,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
             )}
 
             {isConnected && connectionStatus?.webhook &&
+              (connectedAccounts.length === 0 || connectedAccounts.some((acc) => acc.connectionType !== "custom_api")) &&
               (!connectionStatus.webhook.receiverReady ||
                 !connectionStatus.webhook.subscribed ||
                 connectionStatus.webhook.coexistenceSubscribed === false) && (

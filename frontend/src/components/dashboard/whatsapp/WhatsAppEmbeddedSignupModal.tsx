@@ -68,6 +68,7 @@ export function WhatsAppEmbeddedSignupModal({
   const [manualWabaId, setManualWabaId] = useState("");
   const [manualAccessToken, setManualAccessToken] = useState("");
   const [twoStepPin, setTwoStepPin] = useState("");
+  const [syncAllManualWabas, setSyncAllManualWabas] = useState(false);
 
   // Third-Party / Custom API state
   const [customPresetId, setCustomPresetId] = useState("custom");
@@ -277,8 +278,42 @@ export function WhatsAppEmbeddedSignupModal({
     }
   }
 
+  async function handleSyncFromMeta() {
+    setBusy(true);
+    try {
+      const res = await whatsappApi.syncAccounts();
+      onSuccess(res.message);
+      if (res.addedCount > 0) onClose();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not sync WhatsApp lines from Meta.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (syncAllManualWabas) {
+      if (!manualAccessToken.trim()) {
+        onError("Please provide your Meta Permanent System User Access Token.");
+        return;
+      }
+      setBusy(true);
+      try {
+        const res = await whatsappApi.syncAccounts({
+          accessToken: manualAccessToken.trim(),
+          wabaIds: manualWabaId.trim() || undefined,
+        });
+        onSuccess(res.message);
+        onClose();
+      } catch (err) {
+        onError(err instanceof Error ? err.message : "Failed to sync WABAs from this Meta token");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (!manualPhoneId.trim() || !manualWabaId.trim() || !manualAccessToken.trim()) {
       onError("Please provide Phone ID, WABA ID, and Permanent Access Token.");
       return;
@@ -439,6 +474,16 @@ export function WhatsAppEmbeddedSignupModal({
                 Connected Lines ({accounts.length})
               </span>
               <div className="flex items-center gap-3">
+                {accounts.some((a) => a.connectionType !== "custom_api") && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleSyncFromMeta()}
+                    className="text-[11.5px] font-medium text-[#52525b] hover:text-[#171717] hover:underline disabled:opacity-50"
+                  >
+                    {busy ? "Syncing..." : "Sync Meta"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setActiveTab("test")}
@@ -688,6 +733,19 @@ export function WhatsAppEmbeddedSignupModal({
             {/* Tab 2: Manual Credentials */}
             {activeTab === "manual" && (
               <form onSubmit={handleManualSubmit} className="mt-4 space-y-3">
+                <label className="flex items-start gap-2 rounded-md border border-[#eaeaea] bg-[#fafafa] p-2.5 text-[11.5px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={syncAllManualWabas}
+                    onChange={(e) => setSyncAllManualWabas(e.target.checked)}
+                    className="mt-0.5 size-3.5 rounded accent-[#2563eb]"
+                  />
+                  <span>
+                    <strong className="block text-[#171717]">Auto-sync all WABAs &amp; numbers from this Meta token</strong>
+                    <span className="text-[#71717a]">Use for Meta Partner-shared accounts — pulls every authorized WABA &amp; phone number at once.</span>
+                  </span>
+                </label>
+
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="block text-[12px] font-medium text-[#171717]">
@@ -702,28 +760,31 @@ export function WhatsAppEmbeddedSignupModal({
                     />
                   </div>
                   <div>
-                    <label className="block text-[12px] font-medium text-[#171717]">Phone Number ID</label>
+                    <label className="block text-[12px] font-medium text-[#171717]">
+                      Phone Number ID {syncAllManualWabas ? <span className="font-normal text-[#71717a]">(Auto)</span> : null}
+                    </label>
                     <input
                       type="text"
-                      required
+                      required={!syncAllManualWabas}
+                      disabled={syncAllManualWabas}
                       value={manualPhoneId}
                       onChange={(e) => setManualPhoneId(e.target.value)}
-                      placeholder="109823746592834"
-                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                      placeholder={syncAllManualWabas ? "Auto-discovered from WABAs" : "109823746592834"}
+                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none disabled:bg-[#f4f4f5] disabled:text-[#a1a1aa]"
                     />
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-[12px] font-medium text-[#171717]">
-                    WhatsApp Business Account (WABA) ID
+                    {syncAllManualWabas ? "WABA IDs (Optional — comma-separated, or leave blank to auto-detect)" : "WhatsApp Business Account (WABA) ID"}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={!syncAllManualWabas}
                     value={manualWabaId}
                     onChange={(e) => setManualWabaId(e.target.value)}
-                    placeholder="102938475610293"
+                    placeholder={syncAllManualWabas ? "e.g. 102938475610293, 987654321012345 (optional)" : "102938475610293"}
                     className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 font-mono text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
                   />
                 </div>
@@ -769,7 +830,7 @@ export function WhatsAppEmbeddedSignupModal({
                     disabled={busy}
                     className="inline-flex h-8 items-center rounded-md bg-[#2563eb] px-3.5 text-[12.5px] font-medium text-white hover:bg-[#1d4ed8] disabled:opacity-50"
                   >
-                    {busy ? "Verifying..." : isConnected ? "Add Number" : "Save & Connect"}
+                    {busy ? (syncAllManualWabas ? "Syncing WABAs..." : "Verifying...") : syncAllManualWabas ? "Sync All Partner WABAs" : isConnected ? "Add Number" : "Save & Connect"}
                   </button>
                 </div>
               </form>
