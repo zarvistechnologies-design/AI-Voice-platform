@@ -92,7 +92,7 @@ export function WhatsAppLiveChatView({
   accounts = [],
   onRefresh,
 }: WhatsAppLiveChatViewProps) {
-  const [selectedLineId, setSelectedLineId] = useState<string>("ALL");
+  const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
   const [selectedConversationState, setSelectedConversation] = useState<WhatsAppConversation | null>(
     conversations[0] || null,
   );
@@ -126,9 +126,20 @@ export function WhatsAppLiveChatView({
     return [...options.values()];
   }, [accounts, conversations]);
 
-  const effectiveLineId = selectedLineId === "ALL" || lineOptions.some((o) => o.id === selectedLineId)
-    ? selectedLineId
-    : "ALL";
+  const defaultLineId = useMemo(() => {
+    const firstConnected = accounts[0];
+    const firstConnectedId = firstConnected ? (firstConnected.phoneNumberId || firstConnected.accountId || "").trim() : "";
+    if (firstConnectedId && lineOptions.some((o) => o.id === firstConnectedId)) {
+      return firstConnectedId;
+    }
+    return lineOptions[0]?.id || "ALL";
+  }, [accounts, lineOptions]);
+
+  const effectiveLineId = selectedLineId === null
+    ? defaultLineId
+    : selectedLineId === "ALL" || lineOptions.some((o) => o.id === selectedLineId)
+      ? selectedLineId
+      : defaultLineId;
 
   const filteredConversations = useMemo(() => {
     return conversations.filter((c) => {
@@ -424,7 +435,6 @@ export function WhatsAppLiveChatView({
                   onChange={(e) => setSelectedLineId(e.target.value)}
                   className="h-8 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11.5px] font-medium text-[#171717] focus:border-[#171717] focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-white"
                 >
-                  <option value="ALL">All Connected Numbers ({conversations.length} chats)</option>
                   {lineOptions.map((opt) => {
                     const count = conversations.filter((c) => c.recipientPhoneNumberId === opt.id).length;
                     return (
@@ -433,6 +443,7 @@ export function WhatsAppLiveChatView({
                       </option>
                     );
                   })}
+                  <option value="ALL">All Connected Numbers ({conversations.length} chats)</option>
                 </select>
               </div>
             )}
@@ -467,7 +478,9 @@ export function WhatsAppLiveChatView({
               <div className="p-8 text-center text-[12px] text-[#71717a] dark:text-zinc-400">
                 {conversations.length === 0 && !search && filterMode === "ALL"
                   ? "No WhatsApp chats have reached this inbox yet. New messages appear here after Meta delivers them to the webhook."
-                  : "No conversations match your filter."}
+                  : effectiveLineId !== "ALL" && !search && filterMode === "ALL"
+                    ? "No chats for this WhatsApp number yet."
+                    : "No conversations match your filter."}
               </div>
             ) : (
               filteredConversations.map((conv) => {
