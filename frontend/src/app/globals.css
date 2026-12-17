@@ -182,11 +182,6 @@ nextjs-portal,
     min-height: 0;
   }
 
-  .whatsapp-workspace .whatsapp-live-chat>div:first-child>div:first-child {
-    max-height: 280px;
-    overflow-y: auto;
-  }
-
   .whatsapp-workspace .whatsapp-flows [class*="min-h-[640px]"] {
     min-height: 420px;
   }
@@ -4289,24 +4284,61 @@ main.voice-agent-theme.dashboard-home-theme .agent-editor-shell {
   -webkit-text-fill-color: #ffffff !important;
 }
 
-@media (min-width: 1024px) {
-  .whatsapp-workspace .whatsapp-live-chat-grid {
-    grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.2fr) !important;
+.whatsapp-workspace .whatsapp-live-chat-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  block-size: clamp(480px, calc(100dvh - 205px), 780px);
+  min-block-size: 480px;
+}
 
+.whatsapp-workspace .whatsapp-inbox-scroll {
+  --wa-scroll-thumb: #c4cdd5;
+  --wa-scroll-track: transparent;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--wa-scroll-thumb) var(--wa-scroll-track);
+}
+
+:is(html[data-dashboard-theme="dark"], html.dark) .whatsapp-workspace .whatsapp-inbox-scroll {
+  --wa-scroll-thumb: #3f3f46;
+  --wa-scroll-track: transparent;
+}
+
+@supports not (scrollbar-color: auto) {
+  .whatsapp-workspace .whatsapp-inbox-scroll {
+    scrollbar-width: auto;
   }
 
-  .whatsapp-workspace .whatsapp-live-chat-profile {
-    grid-column: 1 / -1;
+  .whatsapp-workspace .whatsapp-inbox-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .whatsapp-workspace .whatsapp-inbox-scroll::-webkit-scrollbar-thumb {
+    background: var(--wa-scroll-thumb);
+    border-radius: 9999px;
+  }
+
+  .whatsapp-workspace .whatsapp-inbox-scroll::-webkit-scrollbar-track {
+    background: var(--wa-scroll-track);
+  }
+}
+
+@media (min-width: 1024px) {
+  .whatsapp-workspace .whatsapp-live-chat-grid {
+    grid-template-columns: minmax(250px, 285px) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    block-size: clamp(540px, calc(100dvh - 155px), 840px);
   }
 }
 
 @media (min-width: 1280px) {
   .whatsapp-workspace .whatsapp-live-chat-grid {
-    grid-template-columns: minmax(220px, 0.9fr) minmax(320px, 1.3fr) minmax(250px, 0.9fr) !important;
-  }
-
-  .whatsapp-workspace .whatsapp-live-chat-profile {
-    grid-column: auto;
+    grid-template-columns: minmax(250px, 285px) minmax(0, 1fr) minmax(260px, 295px) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
   }
 }
 

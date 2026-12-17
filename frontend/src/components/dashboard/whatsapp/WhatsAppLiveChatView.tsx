@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WhatsAppConversation, WhatsAppMessage, WhatsAppSupportCase, WhatsAppTemplate } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
 
@@ -126,6 +126,9 @@ export function WhatsAppLiveChatView({
   const [showCaseForm, setShowCaseForm] = useState(false);
   const [caseSubject, setCaseSubject] = useState("");
   const [caseCategory, setCaseCategory] = useState("Support");
+  const [mobilePane, setMobilePane] = useState<"list" | "thread" | "profile">("list");
+  const [showDesktopDetails, setShowDesktopDetails] = useState(false);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
 
   // Load message history & support cases when selected conversation changes
   useEffect(() => {
@@ -164,6 +167,21 @@ export function WhatsAppLiveChatView({
       window.clearInterval(refreshInterval);
     };
   }, [selectedConversation?._id]);
+
+  // Keep the inner message viewport pinned to the latest message when switching chats or receiving replies
+  // without scrolling the outer dashboard window.
+  useEffect(() => {
+    if (loadingMessages) return;
+    const container = messagesScrollRef.current;
+    if (!container) return;
+    container.scrollTop = container.scrollHeight;
+  }, [selectedConversation?._id, messages.length, loadingMessages, mobilePane]);
+
+  function openConversation(conv: WhatsAppConversation) {
+    setSelectedConversation(conv);
+    setMobilePane("thread");
+    setShowDesktopDetails(false);
+  }
 
   const filteredConversations = conversations.filter((c) => {
     const matchesSearch =
@@ -320,13 +338,25 @@ export function WhatsAppLiveChatView({
   }
 
   return (
-    <div className="whatsapp-live-chat">
-      {/* Main 3-Column Monochrome Inbox */}
-      <div className="whatsapp-live-chat-grid grid w-full min-w-0 grid-cols-1 overflow-hidden rounded-lg border border-[#eaeaea] bg-white min-h-[600px] dark:border-zinc-800 dark:bg-[#121215]">
+    <div className="whatsapp-live-chat min-w-0">
+      {/* Main 3-Column Bounded Inbox */}
+      <div className="whatsapp-live-chat-grid relative w-full min-w-0 overflow-hidden rounded-xl border border-[#eaeaea] bg-white shadow-2xs dark:border-zinc-800 dark:bg-[#121215]">
         {/* Left Column: Conversations List */}
-        <div className="whatsapp-live-chat-list min-w-0 border-r border-[#eaeaea] flex flex-col bg-white dark:border-zinc-800 dark:bg-[#121215]">
+        <div
+          className={`whatsapp-live-chat-list h-full min-h-0 min-w-0 flex-col border-[#eaeaea] bg-white dark:border-zinc-800 dark:bg-[#121215] lg:flex lg:border-r ${
+            mobilePane === "list" ? "flex" : "hidden"
+          }`}
+        >
           {/* Top Search & Filter Bar */}
-          <div className="border-b border-[#eaeaea] p-3 space-y-2 bg-white dark:border-zinc-800 dark:bg-[#121215]">
+          <div className="shrink-0 border-b border-[#eaeaea] p-3 space-y-2 bg-white dark:border-zinc-800 dark:bg-[#121215]">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#52525b] dark:text-zinc-400">
+                Inbox ({filteredConversations.length})
+              </span>
+              <span className="text-[10.5px] text-[#71717a] dark:text-zinc-500">
+                {conversations.filter((c) => c.unreadCount > 0).length} unread
+              </span>
+            </div>
             <div className="relative">
               <svg
                 className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#a1a1aa] dark:text-zinc-500"
@@ -371,7 +401,7 @@ export function WhatsAppLiveChatView({
           </div>
 
           {/* Conversations Scrollable List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-[#eaeaea] dark:divide-zinc-800">
+          <div className="whatsapp-inbox-scroll flex-1 min-h-0 divide-y divide-[#eaeaea] dark:divide-zinc-800">
             {filteredConversations.length === 0 ? (
               <div className="p-8 text-center text-[12px] text-[#71717a] dark:text-zinc-400">
                 {conversations.length === 0 && !search && filterMode === "ALL"
@@ -382,10 +412,11 @@ export function WhatsAppLiveChatView({
               filteredConversations.map((conv) => {
                 const isSelected = selectedConversation?._id === conv._id;
                 return (
-                  <div
+                  <button
                     key={conv._id}
-                    onClick={() => setSelectedConversation(conv)}
-                    className={`flex items-start gap-2.5 px-3.5 py-3 cursor-pointer transition ${
+                    type="button"
+                    onClick={() => openConversation(conv)}
+                    className={`w-full text-left flex items-start gap-2.5 px-3.5 py-3 cursor-pointer transition ${
                       isSelected
                         ? "bg-[#f0f2f5] border-l-2 border-l-[#00a884] dark:bg-zinc-900 dark:border-l-[#25D366]"
                         : "hover:bg-[#f5f6f6] dark:hover:bg-zinc-800/40"
@@ -438,13 +469,13 @@ export function WhatsAppLiveChatView({
                         </div>
 
                         {conv.unreadCount > 0 && (
-                          <span className="grid size-4 place-items-center rounded-full bg-[#25D366] text-[9px] font-semibold text-white">
+                          <span className="grid size-4 shrink-0 place-items-center rounded-full bg-[#25D366] text-[9px] font-semibold text-white">
                             {conv.unreadCount}
                           </span>
                         )}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
               })
             )}
@@ -452,42 +483,70 @@ export function WhatsAppLiveChatView({
         </div>
 
         {/* Middle Column: Real WhatsApp Inbox Chat Window */}
-        <div className="whatsapp-live-chat-thread min-w-0 flex flex-col border-r border-[#eaeaea] bg-[#efeae2] dark:border-zinc-800 dark:bg-[#0b141a]">
+        <div
+          className={`whatsapp-live-chat-thread h-full min-h-0 min-w-0 flex-col overflow-hidden bg-[#efeae2] dark:bg-[#0b141a] lg:flex xl:border-r xl:border-[#eaeaea] xl:dark:border-zinc-800 ${
+            mobilePane === "thread" ? "flex" : "hidden"
+          }`}
+        >
           {selectedConversation ? (
             <>
               {/* Top Chat Bar */}
-              <div className="flex items-center justify-between border-b border-[#e2e5e8] bg-[#f0f2f5] px-4 py-2.5 dark:border-zinc-800 dark:bg-[#121215]">
+              <div className="shrink-0 flex items-center justify-between gap-2 border-b border-[#e2e5e8] bg-[#f0f2f5] px-3.5 py-2.5 dark:border-zinc-800 dark:bg-[#121215]">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="whatsapp-contact-avatar size-8 rounded-full border border-[#00a884]/25 bg-[#d9fdd3] text-[#008069] font-semibold text-[11px] grid place-items-center dark:border-emerald-500/60 dark:bg-emerald-700 dark:text-white">
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane("list")}
+                    className="grid size-7 shrink-0 place-items-center rounded-md border border-[#d1d7db] bg-white text-[#111b21] hover:bg-[#fafafa] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 lg:hidden"
+                    aria-label="Back to chats"
+                    title="All Chats"
+                  >
+                    ←
+                  </button>
+                  <div className="whatsapp-contact-avatar size-8 shrink-0 rounded-full border border-[#00a884]/25 bg-[#d9fdd3] text-[#008069] font-semibold text-[11px] grid place-items-center dark:border-emerald-500/60 dark:bg-emerald-700 dark:text-white">
                     {selectedConversation.contactName.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <h3 className="truncate text-[13px] font-semibold text-[#111b21] dark:text-white">
                       {selectedConversation.contactName}
                     </h3>
-                    <span className="block text-[11px] font-mono text-[#667781] dark:text-zinc-400">
+                    <span className="block truncate text-[11px] font-mono text-[#667781] dark:text-zinc-400">
                       +{selectedConversation.contactPhone}
                       {selectedConversation.recipientDisplayPhone ? ` · via ${selectedConversation.recipientDisplayPhone}` : ""}
                     </span>
                   </div>
                 </div>
 
-                {/* Handover Toggle Button */}
-                <button
-                  type="button"
-                  onClick={handleToggleMode}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] font-medium transition ${
-                    selectedConversation.mode === "ai"
-                      ? "border-[#d1d7db] bg-white text-[#111b21] hover:bg-[#fafafa] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-750"
-                      : "border-[#00a884] bg-[#00a884] text-white hover:bg-[#008069] dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                  }`}
-                >
-                  {selectedConversation.mode === "ai" ? "Take Over from AI" : "Hand Back to AI"}
-                </button>
+                {/* Handover Toggle + Compact Details Trigger */}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleMode}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] font-medium transition ${
+                      selectedConversation.mode === "ai"
+                        ? "border-[#d1d7db] bg-white text-[#111b21] hover:bg-[#fafafa] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-750"
+                        : "border-[#00a884] bg-[#00a884] text-white hover:bg-[#008069] dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    }`}
+                  >
+                    {selectedConversation.mode === "ai" ? "Take Over from AI" : "Hand Back to AI"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobilePane("profile");
+                      setShowDesktopDetails((prev) => !prev);
+                    }}
+                    className="inline-flex h-8 items-center rounded-md border border-[#d1d7db] bg-white px-2.5 text-[11.5px] font-medium text-[#111b21] hover:bg-[#fafafa] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 xl:hidden"
+                  >
+                    Details
+                  </button>
+                </div>
               </div>
 
               {/* Message Stream */}
-              <div className="flex-1 overflow-y-auto p-4 flex flex-col space-y-2.5 bg-[#efeae2] dark:bg-[#0b141a]">
+              <div
+                ref={messagesScrollRef}
+                className="whatsapp-inbox-scroll flex-1 min-h-0 p-4 flex flex-col gap-2.5 bg-[#efeae2] dark:bg-[#0b141a]"
+              >
                 {loadingMessages ? (
                   <div className="grid h-full place-items-center text-[12px] text-[#667781] dark:text-zinc-400">
                     Loading messages...
@@ -510,7 +569,7 @@ export function WhatsAppLiveChatView({
                             : "self-start rounded-tl-none bg-white text-[#111b21] dark:border dark:border-zinc-800 dark:bg-[#202c33] dark:text-zinc-100"
                         }`}
                       >
-                        <div className={`whitespace-pre-line ${msg.deletedAt ? "italic text-[#71717a] dark:text-zinc-400" : ""}`}>
+                        <div className={`whitespace-pre-line break-words [overflow-wrap:anywhere] ${msg.deletedAt ? "italic text-[#71717a] dark:text-zinc-400" : ""}`}>
                           {msg.content}
                         </div>
                         {msg.mediaId && !msg.deletedAt && (
@@ -545,7 +604,7 @@ export function WhatsAppLiveChatView({
 
               {/* Quick Template Picker Menu */}
               {showTemplatePicker && (
-                <div className="border-t border-[#e2e5e8] bg-white p-3 dark:border-zinc-800 dark:bg-[#121215]">
+                <div className="shrink-0 border-t border-[#e2e5e8] bg-white p-3 dark:border-zinc-800 dark:bg-[#121215]">
                   <div className="mb-2 flex items-center justify-between text-[11.5px] font-semibold text-[#111b21] dark:text-white">
                     <span>Insert Pre-approved Template</span>
                     <button
@@ -574,7 +633,7 @@ export function WhatsAppLiveChatView({
 
               {/* Media Attachment Composer */}
               {showMediaComposer && (
-                <div className="border-t border-[#dbe4e1] bg-[#f8fbfa] px-3 py-2.5 space-y-2 text-xs dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="shrink-0 border-t border-[#dbe4e1] bg-[#f8fbfa] px-3 py-2.5 space-y-2 text-xs dark:border-zinc-800 dark:bg-zinc-900">
                   <div className="flex items-center justify-between font-bold text-[#14231f] dark:text-white">
                     <span>Send Image or PDF Document via Meta Cloud API</span>
                     <button type="button" onClick={() => setShowMediaComposer(false)} className="text-[#84938f] dark:text-zinc-400">✕</button>
@@ -609,7 +668,7 @@ export function WhatsAppLiveChatView({
               )}
 
               {/* Message Composer */}
-              <div className="border-t border-[#e2e5e8] bg-[#f0f2f5] p-2.5 dark:border-zinc-800 dark:bg-[#121215]">
+              <div className="shrink-0 border-t border-[#e2e5e8] bg-[#f0f2f5] p-2.5 dark:border-zinc-800 dark:bg-[#121215]">
                 <form onSubmit={handleSendMessage} className="flex items-center gap-2">
                   <button
                     type="button"
@@ -669,7 +728,26 @@ export function WhatsAppLiveChatView({
         </div>
 
         {/* Right Column: Contact Profile & Actions */}
-        <div className="whatsapp-live-chat-profile min-w-0 p-4 bg-white flex flex-col space-y-4 dark:border-zinc-800 dark:bg-[#121215]">
+        <div
+          className={`whatsapp-live-chat-profile whatsapp-inbox-scroll h-full min-h-0 min-w-0 p-4 bg-white flex-col space-y-4 dark:border-zinc-800 dark:bg-[#121215] xl:static xl:z-auto xl:flex xl:w-auto xl:shadow-none ${
+            mobilePane === "profile" || showDesktopDetails
+              ? "flex fixed inset-y-0 right-0 z-30 w-full max-w-[320px] border-l border-[#eaeaea] shadow-xl lg:absolute lg:inset-y-0 lg:right-0 lg:w-[300px]"
+              : "hidden"
+          }`}
+        >
+          <div className="flex items-center justify-between border-b border-[#eaeaea] pb-2.5 dark:border-zinc-800 xl:hidden">
+            <span className="text-[11.5px] font-semibold text-[#171717] dark:text-white">Contact Details</span>
+            <button
+              type="button"
+              onClick={() => {
+                setMobilePane("thread");
+                setShowDesktopDetails(false);
+              }}
+              className="rounded-md border border-[#eaeaea] px-2 py-1 text-[11px] font-medium text-[#52525b] hover:bg-[#fafafa] dark:border-zinc-700 dark:text-zinc-300"
+            >
+              Close
+            </button>
+          </div>
           {selectedConversation ? (
             <>
               <div className="text-center pb-3.5 border-b border-[#eaeaea] dark:border-zinc-800">
