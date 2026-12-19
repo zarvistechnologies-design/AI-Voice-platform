@@ -23,7 +23,7 @@ const pipelineSteps = [
     num: "04",
     title: "WebRTC Transport",
     speed: "~35ms",
-    desc: "Sub-50ms ultra-reliable audio packet delivery over distributed LiveKit global edge nodes.",
+    desc: "Sub-50ms ultra-reliable audio packet delivery over distributed global WebRTC edge nodes.",
   },
 ];
 
