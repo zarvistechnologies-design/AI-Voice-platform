@@ -8,6 +8,7 @@ interface WhatsAppLiveChatViewProps {
   conversations: WhatsAppConversation[];
   templates: WhatsAppTemplate[];
   accounts?: WhatsAppAccountItem[];
+  defaultConversationMode?: "ai" | "human";
   onRefresh: () => void;
 }
 
@@ -90,6 +91,7 @@ export function WhatsAppLiveChatView({
   conversations,
   templates,
   accounts = [],
+  defaultConversationMode = "ai",
   onRefresh,
 }: WhatsAppLiveChatViewProps) {
   const [selectedLineId, setSelectedLineId] = useState<string | null>(null);
@@ -193,6 +195,12 @@ export function WhatsAppLiveChatView({
   const [caseCategory, setCaseCategory] = useState("Support");
   const [mobilePane, setMobilePane] = useState<"list" | "thread" | "profile">("list");
   const [showDesktopDetails, setShowDesktopDetails] = useState(false);
+  const [bulkUpdatingMode, setBulkUpdatingMode] = useState(false);
+  const [globalModeOverride, setGlobalModeOverride] = useState<"ai" | "human" | null>(null);
+  const [bulkNotice, setBulkNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const effectiveGlobalMode = globalModeOverride ?? defaultConversationMode;
+  const aiCount = conversations.filter((c) => c.mode === "ai").length;
+  const humanCount = conversations.filter((c) => c.mode === "human").length;
   const messagesScrollRef = useRef<HTMLDivElement>(null);
 
   // Load message history & support cases when selected conversation changes
@@ -336,6 +344,36 @@ export function WhatsAppLiveChatView({
     }
   }
 
+  async function handleSetAllMode(nextMode: "ai" | "human") {
+    if (bulkUpdatingMode) return;
+    setBulkUpdatingMode(true);
+    setBulkNotice(null);
+    try {
+      const res = await whatsappApi.setAllConversationsMode(nextMode);
+      if (res.ok) {
+        setGlobalModeOverride(res.defaultConversationMode);
+        if (selectedConversation?._id) {
+          const updatedSelected = res.conversations?.find((c) => c._id === selectedConversation._id);
+          if (updatedSelected) setSelectedConversation(updatedSelected);
+        }
+        setBulkNotice({
+          ok: true,
+          text: nextMode === "ai"
+            ? "All chats & new chats switched to AI mode."
+            : "All chats & new chats switched to Human mode.",
+        });
+        onRefresh();
+      }
+    } catch (err) {
+      setBulkNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : "Could not update all chats mode",
+      });
+    } finally {
+      setBulkUpdatingMode(false);
+    }
+  }
+
   function handleInsertTemplate(bodyText: string) {
     setMessageInput(bodyText);
     setShowTemplatePicker(false);
@@ -408,6 +446,54 @@ export function WhatsAppLiveChatView({
                 {conversations.filter((c) => c.unreadCount > 0).length} unread
               </span>
             </div>
+
+            {/* Global AI / Human Mode Control for All Chats */}
+            <div className="flex items-center justify-between gap-1.5 rounded-lg border border-[#eaeaea] bg-[#fafafa] px-2 py-1.5 dark:border-zinc-800 dark:bg-zinc-900/70">
+              <span className="text-[10.5px] font-medium text-[#52525b] dark:text-zinc-400">
+                All Chats
+              </span>
+              <div className="flex items-center gap-1" role="group" aria-label="All chats conversation mode">
+                <button
+                  type="button"
+                  disabled={bulkUpdatingMode}
+                  aria-pressed={effectiveGlobalMode === "ai" && humanCount === 0}
+                  onClick={() => void handleSetAllMode("ai")}
+                  className={`min-h-7 rounded px-2 py-1 text-[10.5px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#00a884] disabled:opacity-50 ${
+                    effectiveGlobalMode === "ai" && humanCount === 0
+                      ? "bg-[#171717] text-white dark:bg-emerald-600 dark:text-white"
+                      : "border border-[#d1d7db] bg-white text-[#171717] hover:bg-[#f4f4f5] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  }`}
+                >
+                  AI for All ({aiCount})
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkUpdatingMode}
+                  aria-pressed={effectiveGlobalMode === "human" && aiCount === 0}
+                  onClick={() => void handleSetAllMode("human")}
+                  className={`min-h-7 rounded px-2 py-1 text-[10.5px] font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#00a884] disabled:opacity-50 ${
+                    effectiveGlobalMode === "human" && aiCount === 0
+                      ? "bg-[#171717] text-white dark:bg-zinc-200 dark:text-black"
+                      : "border border-[#d1d7db] bg-white text-[#171717] hover:bg-[#f4f4f5] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                  }`}
+                >
+                  Human for All ({humanCount})
+                </button>
+              </div>
+            </div>
+            {bulkNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`rounded-md px-2 py-1 text-[10.5px] font-medium ${
+                  bulkNotice.ok
+                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    : "bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300"
+                }`}
+              >
+                {bulkNotice.text}
+              </div>
+            )}
             <div className="relative">
               <svg
                 className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#a1a1aa] dark:text-zinc-500"
