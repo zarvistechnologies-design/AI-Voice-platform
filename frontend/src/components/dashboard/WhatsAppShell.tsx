@@ -655,6 +655,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
                     conversations={conversations}
                     templates={templates}
                     accounts={connectedAccounts}
+                    defaultConversationMode={agentConfig?.defaultConversationMode || "ai"}
                     onRefresh={() => void loadData(true)}
                   />
                 )}

@@ -76,6 +76,9 @@ export type WhatsAppAgentConfig = {
   voiceAgentId?: string;
   enabled: boolean;
   autoReply: boolean;
+  defaultConversationMode?: "ai" | "human";
+  pauseAiOnMobileReply?: boolean;
+  mobileReplyPauseMinutes?: number;
   welcomeMessage: string;
   fallbackMessage: string;
   transferKeywords: string[];
@@ -723,7 +726,7 @@ export const whatsappApi = {
     const blob = await response.blob();
     return URL.createObjectURL(blob);
   },
-  listConversations: () => req<{ ok: boolean; conversations: WhatsAppConversation[] }>("/api/whatsapp/conversations"),
+  listConversations: () => req<{ ok: boolean; conversations: WhatsAppConversation[]; defaultConversationMode?: "ai" | "human" }>("/api/whatsapp/conversations"),
   getMessages: (conversationId: string) => req<{ ok: boolean; messages: WhatsAppMessage[] }>(`/api/whatsapp/conversations/${conversationId}/messages`),
   sendChatMessage: (
     conversationId: string,
@@ -741,6 +744,16 @@ export const whatsappApi = {
     method: "PUT",
     body: JSON.stringify({ mode }),
   }),
+  setAllConversationsMode: (mode: "ai" | "human") =>
+    req<{
+      ok: boolean;
+      defaultConversationMode: "ai" | "human";
+      updatedCount: number;
+      conversations: WhatsAppConversation[];
+    }>("/api/whatsapp/conversations/mode-all", {
+      method: "PUT",
+      body: JSON.stringify({ mode }),
+    }),
   triggerIntegrationAction: (
     conversationId: string,
     payload: {
