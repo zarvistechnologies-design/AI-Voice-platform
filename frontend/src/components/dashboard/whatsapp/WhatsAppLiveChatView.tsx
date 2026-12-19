@@ -109,6 +109,7 @@ export function WhatsAppLiveChatView({
     selectedConversation?._id && loadedConversationId !== selectedConversation._id,
   );
   const [sending, setSending] = useState(false);
+  const [updatingMode, setUpdatingMode] = useState(false);
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<"ALL" | "UNREAD" | "AI" | "HUMAN">("ALL");
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
@@ -254,16 +255,20 @@ export function WhatsAppLiveChatView({
   }
 
   async function handleToggleMode() {
-    if (!selectedConversation?._id) return;
+    if (!selectedConversation?._id || updatingMode) return;
     const nextMode = selectedConversation.mode === "ai" ? "human" : "ai";
+    setUpdatingMode(true);
     try {
-      const res = await whatsappApi.toggleMode(selectedConversation._id, nextMode);
-      if (res.ok && res.conversation) {
-        setSelectedConversation(res.conversation);
+      const res = await whatsappApi.setAllConversationsMode(nextMode);
+      if (res.ok) {
+        const updatedSelected = res.conversations.find((c) => c._id === selectedConversation._id);
+        if (updatedSelected) setSelectedConversation(updatedSelected);
         onRefresh();
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not toggle mode");
+      alert(err instanceof Error ? err.message : "Could not update all chats");
+    } finally {
+      setUpdatingMode(false);
     }
   }
 
@@ -476,13 +481,14 @@ export function WhatsAppLiveChatView({
                 <button
                   type="button"
                   onClick={handleToggleMode}
+                  disabled={updatingMode}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] font-medium transition ${
                     selectedConversation.mode === "ai"
                       ? "border-[#d1d7db] bg-white text-[#111b21] hover:bg-[#fafafa] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-750"
                       : "border-[#00a884] bg-[#00a884] text-white hover:bg-[#008069] dark:bg-emerald-600 dark:hover:bg-emerald-500"
                   }`}
                 >
-                  {selectedConversation.mode === "ai" ? "Take Over from AI" : "Hand Back to AI"}
+                  {selectedConversation.mode === "ai" ? "Take Over from AI (All Chats)" : "Take Over to AI (All Chats)"}
                 </button>
               </div>
 

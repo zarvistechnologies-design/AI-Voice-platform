@@ -691,6 +691,10 @@ export const whatsappApi = {
     method: "PUT",
     body: JSON.stringify({ mode }),
   }),
+  setAllConversationsMode: (mode: "ai" | "human") => req<{ ok: boolean; defaultConversationMode: "ai" | "human"; conversations: WhatsAppConversation[] }>("/api/whatsapp/conversations/mode-all", {
+    method: "PUT",
+    body: JSON.stringify({ mode }),
+  }),
   triggerIntegrationAction: (
     conversationId: string,
     payload: {
