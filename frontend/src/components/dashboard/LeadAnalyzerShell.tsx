@@ -42,6 +42,7 @@ import {
   publicVoiceMessage,
   voiceApi,
   type CallRecord,
+  type LeadAnalyzerChannel,
   type LeadAnalyzerResponse,
   type LeadAnalyzerRow,
 } from "@/lib/voice";
@@ -387,8 +388,9 @@ export function LeadAnalyzerShell() {
   const router = useRouter();
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
   const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
+  const [channel, setChannel] = useState<LeadAnalyzerChannel>("all");
   const [selectedAgentId, setSelectedAgentId] = useState(
-    () => voiceApi.peekLeadAnalyzer({ limit: 25 })?.selectedAgent?._id ?? "",
+    () => voiceApi.peekLeadAnalyzer({ channel: "all", limit: 25 })?.selectedAgent?._id ?? "all",
   );
   const [temperature, setTemperature] = useState<TemperatureFilter>("");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
@@ -398,7 +400,7 @@ export function LeadAnalyzerShell() {
   const [page, setPage] = useState(1);
 
   const [data, setData] = useState<LeadAnalyzerResponse | null>(
-    () => voiceApi.peekLeadAnalyzer({ limit: 25 }) ?? null,
+    () => voiceApi.peekLeadAnalyzer({ channel: "all", limit: 25 }) ?? null,
   );
   const [customVisibleCols, setCustomVisibleCols] = useState<string[] | null>(null);
   const [showColumnPicker, setShowColumnPicker] = useState(false);
@@ -443,11 +445,13 @@ export function LeadAnalyzerShell() {
   useDialogLightDismissFallback(detailDialogRef, Boolean(activeLead));
 
   const loadAnalyzer = useCallback(
-    async (agentIdOverride?: string, syncPrompt = false) => {
+    async (agentIdOverride?: string, syncPrompt = false, channelOverride?: LeadAnalyzerChannel) => {
       if (!getSession()) return;
       const activeAgentId = agentIdOverride ?? selectedAgentIdRef.current;
+      const activeChannel = channelOverride ?? channel;
       const cached = voiceApi.peekLeadAnalyzer({
         agentId: activeAgentId || undefined,
+        channel: activeChannel,
         temperature: temperature || undefined,
         search: searchQuery || undefined,
         page,
@@ -463,6 +467,7 @@ export function LeadAnalyzerShell() {
       try {
         const result = await voiceApi.leadAnalyzer({
           agentId: activeAgentId || undefined,
+          channel: activeChannel,
           temperature: temperature || undefined,
           search: searchQuery || undefined,
           page,
@@ -490,7 +495,7 @@ export function LeadAnalyzerShell() {
         setLoading(false);
       }
     },
-    [temperature, searchQuery, page],
+    [channel, temperature, searchQuery, page],
   );
 
   useEffect(() => {
@@ -534,7 +539,7 @@ export function LeadAnalyzerShell() {
     const leadId = activeLead?._id ?? "";
 
     void (async () => {
-      if (!leadId) {
+      if (!leadId || activeLead?.channel === "whatsapp") {
         setTranscriptSearch("");
         setRecordingState({ callId: "", url: "", loading: false });
         return;
@@ -583,18 +588,46 @@ export function LeadAnalyzerShell() {
     data?.selectedAgent?.leadAnalyzer?.systemPrompt?.trim(),
   );
 
-  async function handleSelectAgent(nextAgentId: string) {
+  async function handleSelectChannel(nextChannel: LeadAnalyzerChannel) {
+    const nextAgentId =
+      nextChannel === "whatsapp"
+        ? "whatsapp:all"
+        : nextChannel === "voice"
+          ? selectedAgentId === "whatsapp:all"
+            ? "all"
+            : selectedAgentId || "all"
+          : "all";
+    setChannel(nextChannel);
     setSelectedAgentId(nextAgentId);
+    selectedAgentIdRef.current = nextAgentId;
     setPage(1);
     setTemperature("");
     setCustomVisibleCols(null);
     setPromptDirty(false);
     setNotice("");
-    await loadAnalyzer(nextAgentId, true);
+    await loadAnalyzer(nextAgentId, true, nextChannel);
+  }
+
+  async function handleSelectAgent(nextAgentId: string) {
+    const nextChannel: LeadAnalyzerChannel =
+      nextAgentId === "whatsapp:all"
+        ? "whatsapp"
+        : nextAgentId === "all"
+          ? "all"
+          : "voice";
+    setChannel(nextChannel);
+    setSelectedAgentId(nextAgentId);
+    selectedAgentIdRef.current = nextAgentId;
+    setPage(1);
+    setTemperature("");
+    setCustomVisibleCols(null);
+    setPromptDirty(false);
+    setNotice("");
+    await loadAnalyzer(nextAgentId, true, nextChannel);
   }
 
   async function handleSavePrompt(andReanalyze = false) {
-    if (!selectedAgentId) return;
+    const effectiveAgentId = selectedAgentId || (channel === "whatsapp" ? "whatsapp:all" : "all");
     setSavingPrompt(true);
     setError("");
     setNotice("");
@@ -605,26 +638,28 @@ export function LeadAnalyzerShell() {
       if (andReanalyze) {
         setAnalyzing(true);
         const res = await voiceApi.runLeadAnalyzer({
-          agentId: selectedAgentId,
+          agentId: effectiveAgentId,
+          channel,
           systemPrompt: valueToSave,
           reanalyzeAll: true,
         });
         setPromptDirty(false);
         setPromptModalOpen(false);
         setNotice(
-          `Saved prompt and re-analyzed ${res.analyzedCount} call${res.analyzedCount === 1 ? "" : "s"}.`,
+          `Saved prompt and re-analyzed ${res.analyzedCount} lead${res.analyzedCount === 1 ? "" : "s"}.`,
         );
       } else {
         await voiceApi.updateLeadAnalyzerPrompt({
-          agentId: selectedAgentId,
+          agentId: effectiveAgentId,
+          channel,
           systemPrompt: valueToSave,
           enabled: true,
         });
         setPromptDirty(false);
         setPromptModalOpen(false);
-        setNotice("System prompt saved for this agent.");
+        setNotice("System prompt saved.");
       }
-      await loadAnalyzer(selectedAgentId, true);
+      await loadAnalyzer(effectiveAgentId, true, channel);
     } catch (err) {
       setError(publicVoiceMessage(err, "Could not update Lead Analyzer prompt."));
     } finally {
@@ -634,20 +669,22 @@ export function LeadAnalyzerShell() {
   }
 
   async function handleResetPrompt() {
-    if (!selectedAgentId || !data) return;
+    if (!data) return;
+    const effectiveAgentId = selectedAgentId || (channel === "whatsapp" ? "whatsapp:all" : "all");
     setSavingPrompt(true);
     setError("");
     setNotice("");
     try {
       await voiceApi.updateLeadAnalyzerPrompt({
-        agentId: selectedAgentId,
+        agentId: effectiveAgentId,
+        channel,
         systemPrompt: "",
         enabled: true,
       });
       setPromptDraft(data.defaultPrompt);
       setPromptDirty(false);
       setNotice("Reset to default system prompt.");
-      await loadAnalyzer(selectedAgentId, true);
+      await loadAnalyzer(effectiveAgentId, true, channel);
     } catch (err) {
       setError(publicVoiceMessage(err, "Could not reset prompt."));
     } finally {
@@ -656,7 +693,7 @@ export function LeadAnalyzerShell() {
   }
 
   async function handleRunAnalyze(reanalyzeAll: boolean) {
-    if (!selectedAgentId) return;
+    const effectiveAgentId = selectedAgentId || (channel === "whatsapp" ? "whatsapp:all" : "all");
     setAnalyzing(true);
     setError("");
     setNotice("");
@@ -664,37 +701,40 @@ export function LeadAnalyzerShell() {
       const trimmed = promptDraft.trim();
       const defaultTrimmed = (data?.defaultPrompt ?? "").trim();
       const res = await voiceApi.runLeadAnalyzer({
-        agentId: selectedAgentId,
+        agentId: effectiveAgentId,
+        channel,
         ...(promptDirty ? { systemPrompt: trimmed === defaultTrimmed ? "" : trimmed } : {}),
         reanalyzeAll,
       });
       setPromptDirty(false);
       setNotice(
         res.totalMatched === 0
-          ? "No matching calls with transcripts to analyze."
-          : `Analyzed ${res.analyzedCount} of ${res.totalMatched} call${res.totalMatched === 1 ? "" : "s"}.`,
+          ? "No matching leads with conversation transcripts to analyze."
+          : `Analyzed ${res.analyzedCount} of ${res.totalMatched} lead${res.totalMatched === 1 ? "" : "s"}.`,
       );
-      await loadAnalyzer(selectedAgentId, true);
+      await loadAnalyzer(effectiveAgentId, true, channel);
     } catch (err) {
-      setError(publicVoiceMessage(err, "Could not analyze calls."));
+      setError(publicVoiceMessage(err, "Could not analyze leads."));
     } finally {
       setAnalyzing(false);
     }
   }
 
   async function handleReanalyzeSingleCall(callId: string) {
-    if (!selectedAgentId) return;
+    const rowChannel = activeLead?.channel === "whatsapp" ? "whatsapp" : "voice";
+    const effectiveAgentId = rowChannel === "whatsapp" ? "whatsapp:all" : selectedAgentId || "all";
     setReanalyzingCallId(callId);
     setError("");
     try {
       await voiceApi.runLeadAnalyzer({
-        agentId: selectedAgentId,
+        agentId: effectiveAgentId,
+        channel: rowChannel,
         callId,
         reanalyzeAll: true,
       });
-      await loadAnalyzer(selectedAgentId, false);
+      await loadAnalyzer(selectedAgentId || "all", false, channel);
     } catch (err) {
-      setError(publicVoiceMessage(err, "Could not re-analyze this call."));
+      setError(publicVoiceMessage(err, "Could not re-analyze this lead."));
     } finally {
       setReanalyzingCallId(null);
     }
@@ -722,28 +762,32 @@ export function LeadAnalyzerShell() {
     const dynCols = data.dynamicColumns;
     const headers = [
       "Phone / Lead",
-      "Direction",
+      "Contact Name",
+      "Channel",
+      "Source / Agent",
       "Temperature",
       "Score",
       "Summary",
       "Reason",
       "Duration (s)",
-      "Call Date",
+      "Activity Date",
       ...dynCols.map(formatColumnLabel),
     ];
     const rows = sortedLeads.map((lead) => [
       leadPhoneLabel(lead),
-      lead.direction,
+      lead.contactName || formatDetailValue(lead.leadAnalysis?.extractedDetails?.caller_name),
+      lead.channel === "whatsapp" ? "WhatsApp" : "Voice",
+      lead.channelLabel || lead.agentName || lead.direction,
       lead.leadAnalysis?.temperature || "pending",
       lead.leadAnalysis?.score ?? "",
       lead.leadAnalysis?.summary ?? "",
       lead.leadAnalysis?.reason ?? "",
-      lead.durationSeconds,
+      lead.channel === "whatsapp" ? 0 : lead.durationSeconds,
       lead.createdAt,
       ...dynCols.map((col) => formatDetailValue(lead.leadAnalysis?.extractedDetails?.[col])),
     ]);
     downloadCsvFile(
-      `lead-analyzer-${(data.selectedAgent?.name || "agent").toLowerCase().replace(/\s+/g, "-")}.csv`,
+      `lead-analyzer-${channel}-${(data.selectedAgent?.name || "leads").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`,
       headers,
       rows,
     );
@@ -855,7 +899,7 @@ export function LeadAnalyzerShell() {
         id: "",
         label: "Total analyzed",
         value: counts.analyzed.toLocaleString("en-IN"),
-        detail: `of ${counts.total.toLocaleString("en-IN")} calls`,
+        detail: `of ${counts.total.toLocaleString("en-IN")} leads`,
         accent: "#2563eb",
       },
       {
@@ -939,7 +983,7 @@ export function LeadAnalyzerShell() {
         <DashboardPageHeader
           eyebrow="Lead intelligence"
           title="Lead Analyzer"
-          description="Qualify voice conversations into Hot, Warm, and Cold pipeline stages, inspect intent distributions, and extract custom CRM fields."
+          description="Qualify Voice and WhatsApp leads (chatbots, flows, automations & appointments) into Hot, Warm, and Cold pipeline stages."
           actions={
             <div className="flex items-center gap-2">
               <button
@@ -953,7 +997,7 @@ export function LeadAnalyzerShell() {
               <button
                 type="button"
                 onClick={() => setPromptModalOpen(true)}
-                disabled={!selectedAgentId && !data}
+                disabled={!data}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#eaeaea] bg-white px-3 text-[12px] font-medium text-[#171717] transition hover:bg-[#f4f4f5] disabled:opacity-50"
               >
                 <span
@@ -976,7 +1020,7 @@ export function LeadAnalyzerShell() {
               <button
                 type="button"
                 onClick={() => void handleRunAnalyze(true)}
-                disabled={!selectedAgentId || analyzing}
+                disabled={!data || analyzing}
                 className="inline-flex h-8 items-center rounded-md bg-[#2563eb] px-3 text-[12px] font-medium text-white transition hover:bg-[#1d4ed8] disabled:opacity-50"
               >
                 {analyzing ? "Analyzing..." : "Re-analyze all"}
@@ -1071,22 +1115,54 @@ export function LeadAnalyzerShell() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <div
+                  role="group"
+                  aria-label="Channel filter"
+                  className="la-tablist-box inline-flex items-center gap-1"
+                >
+                  {([
+                    { id: "all" as const, label: "All Channels", count: data?.channelCounts?.all ?? counts.total },
+                    { id: "voice" as const, label: "Voice", count: data?.channelCounts?.voice ?? 0 },
+                    { id: "whatsapp" as const, label: "WhatsApp", count: data?.channelCounts?.whatsapp ?? 0 },
+                  ]).map((ch) => {
+                    const active = channel === ch.id;
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => void handleSelectChannel(ch.id)}
+                        className={`inline-flex h-[32px] shrink-0 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-semibold whitespace-nowrap transition ${
+                          active
+                            ? ch.id === "whatsapp"
+                              ? "bg-[#059669] text-white"
+                              : "bg-[#171717] text-white"
+                            : "text-[#52525b] hover:bg-white hover:text-[#171717]"
+                        }`}
+                      >
+                        <span>{ch.label}</span>
+                        <span className="tabular-nums text-[11px] opacity-85">{ch.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 <label htmlFor="lead-analyzer-agent-select" className="sr-only">
-                  Select voice agent
+                  Select channel or agent
                 </label>
                 <select
                   id="lead-analyzer-agent-select"
-                  value={selectedAgentId}
+                  value={selectedAgentId || "all"}
                   onChange={(e) => void handleSelectAgent(e.target.value)}
                   disabled={loading && !data}
-                  className="la-ctrl-lg min-w-[250px] sm:min-w-[290px] font-semibold outline-none"
+                  className="la-ctrl-lg min-w-[230px] sm:min-w-[260px] font-semibold outline-none"
                 >
                   {(data?.agents ?? []).length === 0 ? (
-                    <option value="">No agents available</option>
+                    <option value="all">All Channels</option>
                   ) : (
                     (data?.agents ?? []).map((agent) => (
                       <option key={agent._id} value={agent._id}>
-                        {agent.name} ({agent.status})
+                        {agent.name} {agent.channel === "voice" ? `(${agent.status})` : ""}
                       </option>
                     ))
                   )}
@@ -1096,7 +1172,7 @@ export function LeadAnalyzerShell() {
                   <button
                     type="button"
                     onClick={() => void handleRunAnalyze(false)}
-                    disabled={!selectedAgentId || analyzing}
+                    disabled={!data || analyzing}
                     className="la-ctrl-lg inline-flex shrink-0 items-center gap-2 px-4 font-semibold whitespace-nowrap transition disabled:opacity-50"
                   >
                     <span className="size-2 shrink-0 rounded-full bg-[#d97706]" aria-hidden="true" />
@@ -1590,7 +1666,7 @@ export function LeadAnalyzerShell() {
                       </th>
                     ))}
                     <th scope="col" className="px-4 py-2.5 whitespace-nowrap text-right">
-                      Call Date
+                      Activity Date
                     </th>
                   </tr>
                 </thead>
@@ -1610,7 +1686,7 @@ export function LeadAnalyzerShell() {
                         colSpan={5 + visibleColumns.length}
                         className="px-4 py-12 text-center text-xs text-[#71717a]"
                       >
-                        No calls found for this filter. Run a call or click &ldquo;Re-analyze all&rdquo;.
+                        No leads found for this filter. Run a call, receive a WhatsApp message, or click &ldquo;Re-analyze all&rdquo;.
                       </td>
                     </tr>
                   ) : (
@@ -1631,8 +1707,14 @@ export function LeadAnalyzerShell() {
                           <th scope="row" className="px-4 py-3 whitespace-nowrap font-normal">
                             <div className="flex items-center gap-2">
                               <strong className="text-[13px] font-medium text-[#171717]">
-                                {phoneLabel}
+                                {lead.contactName ? `${lead.contactName} · ${phoneLabel}` : phoneLabel}
                               </strong>
+                              <span
+                                className="la-pill"
+                                data-tone={lead.channel === "whatsapp" ? "emerald" : "sky"}
+                              >
+                                {lead.channelLabel || (lead.channel === "whatsapp" ? "WhatsApp" : lead.direction)}
+                              </span>
                               {dialableDigits(phoneLabel) ? (
                                 <button
                                   type="button"
@@ -1648,8 +1730,11 @@ export function LeadAnalyzerShell() {
                                 </button>
                               ) : null}
                             </div>
-                            <span className="mt-0.5 block text-[11px] text-[#71717a] capitalize">
-                              {lead.direction} · {formatDuration(lead.durationSeconds)}
+                            <span className="mt-0.5 block text-[11px] text-[#71717a]">
+                              {lead.agentName || lead.direction} ·{" "}
+                              {lead.channel === "whatsapp"
+                                ? `${lead.messageCount ?? lead.transcript.length} msgs`
+                                : formatDuration(lead.durationSeconds)}
                               {extraCount > 0 ? ` · +${extraCount} more fields` : ""}
                             </span>
                           </th>
@@ -1708,7 +1793,7 @@ export function LeadAnalyzerShell() {
             {data && data.total > data.limit ? (
               <div className="flex items-center justify-between border-t border-[#eaeaea] px-4 py-2.5 text-xs text-[#71717a]">
                 <span>
-                  Page {data.page} of {Math.max(1, Math.ceil(data.total / data.limit))} · {data.total} calls
+                  Page {data.page} of {Math.max(1, Math.ceil(data.total / data.limit))} · {data.total} leads
                 </span>
                 <div className="flex gap-1.5">
                   <button
@@ -1922,16 +2007,24 @@ export function LeadAnalyzerShell() {
                       id="lead-detail-title"
                       className="m-0 text-[16px] font-semibold tracking-[-0.02em] text-[#171717] dark:text-white"
                     >
-                      {leadPhoneLabel(activeLead)}
+                      {activeLead.contactName ? `${activeLead.contactName} (${leadPhoneLabel(activeLead)})` : leadPhoneLabel(activeLead)}
                     </h1>
+                    <span
+                      className="la-pill"
+                      data-tone={activeLead.channel === "whatsapp" ? "emerald" : "sky"}
+                    >
+                      {activeLead.channelLabel || (activeLead.channel === "whatsapp" ? "WhatsApp" : activeLead.direction)}
+                    </span>
                     <LeadStatusPill
                       temperature={activeLead.leadAnalysis?.temperature}
                       status={activeLead.leadAnalysis?.status}
                     />
                   </div>
-                  <p className="m-0 mt-0.5 text-[12px] text-[#71717a] capitalize">
-                    {activeLead.direction} call · {formatDate(activeLead.startedAt || activeLead.createdAt)} ·{" "}
-                    {formatDuration(activeLead.durationSeconds)} duration
+                  <p className="m-0 mt-0.5 text-[12px] text-[#71717a]">
+                    {activeLead.agentName || activeLead.direction} · {formatDate(activeLead.startedAt || activeLead.createdAt)} ·{" "}
+                    {activeLead.channel === "whatsapp"
+                      ? `${activeLead.messageCount ?? activeLead.transcript.length} messages`
+                      : `${formatDuration(activeLead.durationSeconds)} duration`}
                   </p>
                 </div>
               </div>
@@ -2118,7 +2211,9 @@ export function LeadAnalyzerShell() {
                               aria-hidden="true"
                             />
                             <span className="text-[10px] font-semibold uppercase tracking-wider text-[#71717a]">
-                              {isCaller ? "Caller" : "Voice Agent"}
+                              {isCaller
+                                ? activeLead.channel === "whatsapp" ? "Customer" : "Caller"
+                                : activeLead.channel === "whatsapp" ? "WhatsApp Bot" : "Voice Agent"}
                             </span>
                             {timeStr ? (
                               <span className="text-[10px] text-[#a1a1aa]">{timeStr}</span>

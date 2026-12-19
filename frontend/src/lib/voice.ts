@@ -856,10 +856,13 @@ export type AgentRuntimeSnapshot = {
 
 export type LeadTemperature = "hot" | "warm" | "cold";
 
+export type LeadAnalyzerChannel = "all" | "voice" | "whatsapp";
+
 export type LeadAnalyzerAgent = {
   _id: string;
   name: string;
   status: string;
+  channel?: LeadAnalyzerChannel;
   leadAnalyzer: {
     enabled: boolean;
     systemPrompt: string;
@@ -880,11 +883,16 @@ export type LeadAnalysisInfo = {
 
 export type LeadAnalyzerRow = {
   _id: string;
+  channel?: "voice" | "whatsapp";
+  channelLabel?: string;
+  agentName?: string;
+  contactName?: string;
   direction: "web" | "inbound" | "outbound";
   status: string;
   callerNumber: string;
   calledNumber: string;
   durationSeconds: number;
+  messageCount?: number;
   startedAt: string | null;
   endedAt: string | null;
   createdAt: string;
@@ -894,6 +902,12 @@ export type LeadAnalyzerRow = {
 
 export type LeadAnalyzerResponse = {
   defaultPrompt: string;
+  channel?: LeadAnalyzerChannel;
+  channelCounts?: {
+    all: number;
+    voice: number;
+    whatsapp: number;
+  };
   agents: LeadAnalyzerAgent[];
   selectedAgent: LeadAnalyzerAgent | null;
   counts: {
@@ -1476,6 +1490,7 @@ export const voiceApi = {
   },
   peekLeadAnalyzer: (input: {
     agentId?: string;
+    channel?: LeadAnalyzerChannel;
     temperature?: string;
     search?: string;
     page?: number;
@@ -1483,6 +1498,7 @@ export const voiceApi = {
   } = {}) => {
     const query = new URLSearchParams();
     if (input.agentId) query.set("agentId", input.agentId);
+    if (input.channel) query.set("channel", input.channel);
     if (input.temperature) query.set("temperature", input.temperature);
     if (input.search) query.set("search", input.search);
     if (input.page) query.set("page", String(input.page));
@@ -2152,6 +2168,7 @@ export const voiceApi = {
   },
   leadAnalyzer: (input: {
     agentId?: string;
+    channel?: LeadAnalyzerChannel;
     temperature?: string;
     search?: string;
     page?: number;
@@ -2159,6 +2176,7 @@ export const voiceApi = {
   } = {}) => {
     const query = new URLSearchParams();
     if (input.agentId) query.set("agentId", input.agentId);
+    if (input.channel) query.set("channel", input.channel);
     if (input.temperature) query.set("temperature", input.temperature);
     if (input.search) query.set("search", input.search);
     if (input.page) query.set("page", String(input.page));
@@ -2171,6 +2189,7 @@ export const voiceApi = {
   },
   updateLeadAnalyzerPrompt: (input: {
     agentId: string;
+    channel?: LeadAnalyzerChannel;
     systemPrompt: string;
     enabled?: boolean;
   }) =>
@@ -2184,6 +2203,7 @@ export const voiceApi = {
     ),
   runLeadAnalyzer: (input: {
     agentId: string;
+    channel?: LeadAnalyzerChannel;
     systemPrompt?: string;
     reanalyzeAll?: boolean;
     callId?: string;
