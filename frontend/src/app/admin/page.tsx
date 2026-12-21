@@ -1,5 +1,5 @@
-import { PlatformBillingConsole } from "@/components/admin/PlatformBillingConsole";
+import { AdminDashboardConsole } from "@/components/admin/AdminDashboardConsole";
 
 export default function AdminPage() {
-  return <PlatformBillingConsole />;
+  return <AdminDashboardConsole />;
 }

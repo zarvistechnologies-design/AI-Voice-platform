@@ -7,7 +7,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 
 import { useBrand } from "@/components/branding/BrandProvider";
 import { announceDashboardNavigation } from "@/components/dashboard/DashboardNavigationFeedback";
-import { getServerSession, getSession, logoutSession, subscribeToSession } from "@/lib/auth";
+import { DashboardAnnouncementBanner } from "@/components/dashboard/DashboardAnnouncementBanner";
+import { API_URL } from "@/lib/apiBase";
+import { getAuthHeaders, getServerSession, getSession, logoutSession, subscribeToSession } from "@/lib/auth";
 import { prefetchDashboardData, warmCoreDashboardWorkspaceData } from "@/lib/dashboardDataPrefetch";
 
 type SidebarItem = {
@@ -158,6 +160,9 @@ export function DashboardSidebarProvider({ children }: { children: ReactNode }) 
           includeSpacer={false}
         />
       ) : null}
+      <DashboardAnnouncementBanner
+        className={showPersistentSidebar ? (showUserSidebar ? "lg:pl-[248px]" : "lg:pl-16") : ""}
+      />
       {children}
     </DashboardSidebarChromeContext.Provider>
   );
@@ -550,27 +555,62 @@ function DashboardSidebarChrome({
   const [bugDescription, setBugDescription] = useState("");
   const [bugSubmitting, setBugSubmitting] = useState(false);
   const [bugSubmitted, setBugSubmitted] = useState(false);
+  const [bugCaseNumber, setBugCaseNumber] = useState("");
   const [bugSaveError, setBugSaveError] = useState("");
 
   async function handleBugSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!bugDescription.trim()) return;
+    const description = bugDescription.trim();
+    if (description.length < 2) {
+      setBugSaveError("Please describe what happened in at least 2 characters.");
+      return;
+    }
     setBugSubmitting(true);
     setBugSaveError("");
     try {
-      const key = "vozon_bug_reports";
-      const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
-      existing.unshift({
-        title: bugTitle.trim() || "Bug report",
-        description: bugDescription.trim(),
-        page: pathname,
-        userEmail,
-        createdAt: new Date().toISOString(),
+      const response = await fetch(`${API_URL}/api/organizations/bug-reports`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...getAuthHeaders(),
+        },
+        body: JSON.stringify({
+          title: bugTitle.trim() || "Dashboard Bug Report",
+          description,
+          page: pathname,
+          viewport: typeof window !== "undefined" ? `${window.innerWidth}x${window.innerHeight}` : "",
+        }),
       });
-      localStorage.setItem(key, JSON.stringify(existing.slice(0, 20)));
+      const payload = (await response.json().catch(() => null)) as { caseNumber?: string; message?: string } | null;
+      if (!response.ok) {
+        throw new Error(payload?.message || "Could not submit bug report.");
+      }
+
+      try {
+        const key = "vozon_bug_reports";
+        const existing = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
+        existing.unshift({
+          caseNumber: payload?.caseNumber || "",
+          title: bugTitle.trim() || "Dashboard Bug Report",
+          description,
+          page: pathname,
+          userEmail,
+          createdAt: new Date().toISOString(),
+        });
+        localStorage.setItem(key, JSON.stringify(existing.slice(0, 20)));
+      } catch {
+        // ignore browser storage errors
+      }
+
+      setBugCaseNumber(payload?.caseNumber || "");
       setBugSubmitted(true);
-    } catch {
-      setBugSaveError("Could not save the report in this browser. Please email support directly.");
+    } catch (error) {
+      setBugSaveError(
+        error instanceof Error
+          ? error.message
+          : "Could not submit the bug report. Please try again or email support.",
+      );
     } finally {
       setBugSubmitting(false);
     }
@@ -1163,6 +1203,7 @@ function DashboardSidebarChrome({
             type="button"
             onClick={() => {
               setBugSubmitted(false);
+              setBugCaseNumber("");
               setBugSaveError("");
               setBugTitle("");
               setBugDescription("");
@@ -1223,10 +1264,14 @@ function DashboardSidebarChrome({
                   </svg>
                 </div>
                 <strong className="block text-[14px] font-semibold text-[#171717] dark:text-white">
-                  Report saved on this device
+                  Bug report submitted to support
                 </strong>
                 <p className="mt-1 text-[12.5px] text-[#71717a] dark:text-zinc-400">
-                  Send it to support so our team can investigate.
+                  {bugCaseNumber ? (
+                    <>Reference ID: <span className="font-mono font-semibold text-[#171717] dark:text-zinc-200">{bugCaseNumber}</span>. Our team has received your report.</>
+                  ) : (
+                    "Our support team has received your report and will investigate."
+                  )}
                 </p>
                 <a
                   className="mt-2 inline-block text-xs font-semibold text-blue-600 underline"
@@ -1249,6 +1294,7 @@ function DashboardSidebarChrome({
                   <span className="text-[12px] font-medium text-[#171717] dark:text-zinc-200">Summary</span>
                   <input
                     type="text"
+                    maxLength={300}
                     value={bugTitle}
                     onChange={(e) => setBugTitle(e.target.value)}
                     placeholder="e.g., Button alignment or missing data"
@@ -1280,10 +1326,10 @@ function DashboardSidebarChrome({
                   </button>
                   <button
                     type="submit"
-                    disabled={bugSubmitting || !bugDescription.trim()}
+                    disabled={bugSubmitting || bugDescription.trim().length < 2}
                     className="h-8 rounded-md bg-black px-4 text-[12.5px] font-medium text-white transition hover:bg-zinc-800 dark:bg-white dark:text-black dark:hover:bg-zinc-200 disabled:opacity-50"
                   >
-                    {bugSubmitting ? "Saving..." : "Save report"}
+                    {bugSubmitting ? "Submitting..." : "Submit report"}
                   </button>
                 </div>
               </form>
