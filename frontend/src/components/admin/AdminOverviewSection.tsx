@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -28,6 +28,14 @@ import {
 
 const CHART_COLORS = ["#2563eb", "#059669", "#7c3aed", "#d97706", "#e11d48", "#0891b2"];
 
+function formatAvgSecondsLabel(seconds: number) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m}m ${String(rem).padStart(2, "0")}s`;
+}
+
 function KpiCard({
   label,
   value,
@@ -35,7 +43,7 @@ function KpiCard({
   tone = "teal",
 }: {
   label: string;
-  value: string | number;
+  value: ReactNode;
   sub: string;
   tone?: "teal" | "blue" | "amber" | "rose";
 }) {
@@ -79,6 +87,7 @@ export function AdminOverviewSection({
   onNavigate: (section: "users" | "invoices" | "white-label" | "emails") => void;
 }) {
   const [days, setDays] = useState<number | "all">(30);
+  const [trendMode, setTrendMode] = useState<"calls_rev" | "minutes_rev" | "calls_minutes">("calls_rev");
   const [data, setData] = useState<AdminAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -156,11 +165,10 @@ export function AdminOverviewSection({
                 key={String(option)}
                 type="button"
                 onClick={() => setDays(option)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  days === option
-                    ? "bg-[#2563eb] text-white shadow-xs"
-                    : "text-[#52525b] hover:bg-white hover:text-[#171717]"
-                }`}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${days === option
+                  ? "bg-[#2563eb] text-white shadow-xs"
+                  : "text-[#52525b] hover:bg-white hover:text-[#171717]"
+                  }`}
               >
                 {option === 1 ? "Today" : option === "all" ? "All time" : `${option}d`}
               </button>
@@ -205,9 +213,16 @@ export function AdminOverviewSection({
               tone="blue"
             />
             <KpiCard
-              label="Voice Calls & Talk Time"
-              value={data.summary.calls.total.toLocaleString("en-IN")}
-              sub={`${data.summary.calls.totalDurationMinutes.toLocaleString("en-IN")} min · ${data.summary.calls.completed} completed · avg ${data.summary.calls.avgDurationSeconds}s`}
+              label="Voice Calls & Talk Duration"
+              value={
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span>{data.summary.calls.total.toLocaleString("en-IN")}</span>
+                  <span className="text-base font-bold text-[#2563eb]">
+                    · {data.summary.calls.totalDurationMinutes.toLocaleString("en-IN")} min
+                  </span>
+                </span>
+              }
+              sub={`${(data.summary.calls.totalDurationMinutes / 60).toFixed(1)} hrs total · ${data.summary.calls.completed} completed · avg ${formatAvgSecondsLabel(data.summary.calls.avgDurationSeconds)}/call`}
               tone="teal"
             />
             <KpiCard
@@ -244,18 +259,57 @@ export function AdminOverviewSection({
 
           <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <section className="rounded-xl border border-[#eaeaea] bg-white p-5 shadow-xs">
-              <div className="mb-4 flex items-center justify-between gap-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-[#171717]">Daily Call Volume &amp; Revenue Trend</h3>
-                  <p className="text-xs text-[#71717a]">Calls handled and invoice revenue across the selected window</p>
+                  <h3 className="text-sm font-bold text-[#171717]">
+                    Daily Calls, Minutes Duration &amp; Revenue
+                  </h3>
+                  <p className="text-xs text-[#71717a]">
+                    {trendMode === "calls_rev"
+                      ? `Calls handled and invoice revenue (${displayCurrency})`
+                      : trendMode === "minutes_rev"
+                        ? `Total talk minutes and invoice revenue (${displayCurrency})`
+                        : "Calls handled vs talk minutes duration across the selected window"}
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("invoices")}
-                  className="text-xs font-semibold text-[#2563eb] hover:underline"
-                >
-                  Open GST Invoices →
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1 rounded-lg border border-[#eaeaea] bg-[#fafafa] p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setTrendMode("calls_rev")}
+                      className={`rounded-md px-2 py-1 font-semibold ${
+                        trendMode === "calls_rev" ? "bg-white text-[#2563eb] shadow-2xs" : "text-[#71717a]"
+                      }`}
+                    >
+                      Calls &amp; Rev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTrendMode("minutes_rev")}
+                      className={`rounded-md px-2 py-1 font-semibold ${
+                        trendMode === "minutes_rev" ? "bg-white text-[#2563eb] shadow-2xs" : "text-[#71717a]"
+                      }`}
+                    >
+                      Minutes &amp; Rev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTrendMode("calls_minutes")}
+                      className={`rounded-md px-2 py-1 font-semibold ${
+                        trendMode === "calls_minutes" ? "bg-white text-[#2563eb] shadow-2xs" : "text-[#71717a]"
+                      }`}
+                    >
+                      Calls &amp; Min
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("invoices")}
+                    className="text-xs font-semibold text-[#2563eb] hover:underline"
+                  >
+                    Open GST Invoices →
+                  </button>
+                </div>
               </div>
               {data.dailySeries.length ? (
                 <div className="h-[270px] w-full">
@@ -282,8 +336,22 @@ export function AdminOverviewSection({
                       <YAxis yAxisId="left" tick={{ fontSize: 10, fill: "#71717a" }} />
                       <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10, fill: "#059669" }} />
                       <Tooltip />
-                      <Area yAxisId="left" type="monotone" dataKey="calls" name="Calls" stroke="#2563eb" fill="url(#adminCallsFill)" strokeWidth={2} isAnimationActive={false} />
-                      <Area yAxisId="right" type="monotone" dataKey="revenueDisplay" name={`Revenue (${displayCurrency})`} stroke="#059669" fill="url(#adminRevFill)" strokeWidth={2} isAnimationActive={false} />
+                      {trendMode === "calls_rev" ? (
+                        <>
+                          <Area yAxisId="left" type="monotone" dataKey="calls" name="Calls" stroke="#2563eb" fill="url(#adminCallsFill)" strokeWidth={2} isAnimationActive={false} />
+                          <Area yAxisId="right" type="monotone" dataKey="revenueDisplay" name={`Revenue (${displayCurrency})`} stroke="#059669" fill="url(#adminRevFill)" strokeWidth={2} isAnimationActive={false} />
+                        </>
+                      ) : trendMode === "minutes_rev" ? (
+                        <>
+                          <Area yAxisId="left" type="monotone" dataKey="durationMinutes" name="Minutes" stroke="#2563eb" fill="url(#adminCallsFill)" strokeWidth={2} isAnimationActive={false} />
+                          <Area yAxisId="right" type="monotone" dataKey="revenueDisplay" name={`Revenue (${displayCurrency})`} stroke="#059669" fill="url(#adminRevFill)" strokeWidth={2} isAnimationActive={false} />
+                        </>
+                      ) : (
+                        <>
+                          <Area yAxisId="left" type="monotone" dataKey="calls" name="Calls" stroke="#2563eb" fill="url(#adminCallsFill)" strokeWidth={2} isAnimationActive={false} />
+                          <Area yAxisId="right" type="monotone" dataKey="durationMinutes" name="Minutes" stroke="#059669" fill="url(#adminRevFill)" strokeWidth={2} isAnimationActive={false} />
+                        </>
+                      )}
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
@@ -431,7 +499,12 @@ export function AdminOverviewSection({
                         <td className="px-4 py-3 font-semibold text-[#171717]">
                           {org.calls.toLocaleString("en-IN")} <span className="font-normal text-[#71717a]">({org.completedCalls} ok)</span>
                         </td>
-                        <td className="px-4 py-3 font-semibold text-[#171717]">{org.durationMinutes} min</td>
+                        <td className="px-4 py-3 font-semibold text-[#171717]">
+                          {org.durationMinutes.toLocaleString("en-IN")} min
+                          <span className="block text-[10px] font-normal text-[#71717a]">
+                            {org.calls > 0 ? `avg ${formatAvgSecondsLabel((org.durationMinutes * 60) / org.calls)}/call` : "—"}
+                          </span>
+                        </td>
                         <td className="px-4 py-3 font-semibold text-[#171717]">
                           {formatConverted(org.walletBalance, org.walletCurrency, displayCurrency, data.inrPerUsd)}
                         </td>
@@ -478,11 +551,10 @@ export function AdminOverviewSection({
                       </span>
                     </div>
                     <div className="shrink-0 text-right">
-                      <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                        org.lifecycleStatus === "suspended"
-                          ? "bg-rose-50 text-rose-700"
-                          : "bg-emerald-50 text-emerald-700"
-                      }`}>
+                      <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${org.lifecycleStatus === "suspended"
+                        ? "bg-rose-50 text-rose-700"
+                        : "bg-emerald-50 text-emerald-700"
+                        }`}>
                         {org.lifecycleStatus || "active"}
                       </span>
                       <span className="mt-0.5 block text-[10px] text-[#71717a]">
