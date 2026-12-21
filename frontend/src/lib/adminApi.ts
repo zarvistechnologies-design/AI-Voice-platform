@@ -402,6 +402,13 @@ export type AdminWhiteLabelOverviewResponse = {
   }>;
 };
 
+export type AdminEmailAttachmentPayload = {
+  filename: string;
+  contentBase64: string;
+  contentType: string;
+  disposition?: "attachment" | "inline";
+};
+
 export type AdminEmailsListResponse = {
   page: number;
   limit: number;
@@ -415,6 +422,8 @@ export type AdminEmailsListResponse = {
     status: "sent" | "preview" | "failed";
     providerId?: string;
     errorMessage?: string;
+    attachmentNames?: string[];
+    attachmentCount?: number;
     createdAt: string;
     userId?: { _id: string; name: string; email: string } | null;
   }>;
@@ -730,7 +739,18 @@ export const adminApi = {
       body: JSON.stringify(body),
     });
   },
-  sendEmail(body: { recipientOrgIds?: string[]; to?: string; subject: string; message: string; categoryLabel?: string; kind?: string }) {
+  sendEmail(body: {
+    recipientOrgIds?: string[];
+    to?: string;
+    cc?: string;
+    bcc?: string;
+    replyTo?: string;
+    subject: string;
+    message: string;
+    categoryLabel?: string;
+    kind?: string;
+    attachments?: AdminEmailAttachmentPayload[];
+  }) {
     return adminFetch<{ sentCount: number; failedCount: number; results: Array<{ email: string; status: string; error?: string }> }>(
       "/emails/send",
       { method: "POST", body: JSON.stringify(body) },
