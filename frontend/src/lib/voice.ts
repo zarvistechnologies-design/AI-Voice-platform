@@ -741,6 +741,8 @@ export type CallRecord = {
   sentimentLabel: "positive" | "neutral" | "negative" | "";
   language?: string;
   voicemailDetected?: boolean;
+  voicemailMessage?: string;
+  voicemailReason?: string;
   structuredOutput?: Record<string, unknown>;
   structuredOutputStatus?: "" | "pending" | "completed" | "skipped" | "failed";
   endReason: string;
@@ -764,6 +766,33 @@ export type CallsResponse = {
   pagination: { page: number; limit: number; total: number; pages: number };
 };
 
+export function isVoicemailCallRecord(
+  call?: Pick<CallRecord, "voicemailDetected" | "endReason" | "tags"> | null,
+) {
+  if (!call) return false;
+  return Boolean(
+    call.voicemailDetected ||
+      call.endReason === "voicemail_detected" ||
+      (Array.isArray(call.tags) && call.tags.includes("voicemail")),
+  );
+}
+
+export function detectedVoicemailMessage(
+  call?: Pick<CallRecord, "voicemailMessage" | "voicemailReason" | "transcript" | "errorMessage"> | null,
+) {
+  if (!call) return "";
+  if (call.voicemailMessage?.trim()) return call.voicemailMessage.trim();
+  const userText = (call.transcript ?? [])
+    .filter((item) => item.role === "user" && item.text?.trim())
+    .map((item) => item.text.trim())
+    .join(" ")
+    .trim();
+  if (userText) return userText;
+  if (call.voicemailReason?.trim()) return call.voicemailReason.trim();
+  const legacyMatch = /^Voicemail detected \((.+)\);/i.exec(call.errorMessage?.trim() ?? "");
+  return legacyMatch?.[1]?.trim() ?? "";
+}
+
 function publicCallEndReason(value: string) {
   if (!value) return "";
   if (value === "call_ended_unexpectedly") return genericCallFailureMessage;
@@ -771,12 +800,14 @@ function publicCallEndReason(value: string) {
 }
 
 function sanitizeCallRecord(call: CallRecord): CallRecord {
+  const isVoicemail = isVoicemailCallRecord(call);
   return {
     ...call,
     endReason: publicCallEndReason(call.endReason),
-    errorMessage: call.errorMessage
-      ? publicVoiceMessage(call.errorMessage, genericCallFailureMessage)
-      : "",
+    errorMessage:
+      !isVoicemail && call.errorMessage
+        ? publicVoiceMessage(call.errorMessage, genericCallFailureMessage)
+        : "",
   };
 }
 
@@ -1452,7 +1483,7 @@ export const voiceApi = {
     peekVoiceCache<{ campaigns: BackendCampaign[] }>("/campaigns", ["/campaigns"]),
   peekCalls: (input: {
     agentId?: string;
-    status?: CallRecord["status"] | "";
+    status?: CallRecord["status"] | "voicemail" | "";
     direction?: CallRecord["direction"] | "";
     sentiment?: CallRecord["sentimentLabel"];
     search?: string;
@@ -2053,7 +2084,7 @@ export const voiceApi = {
   calls: (
     input: {
       agentId?: string;
-      status?: CallRecord["status"] | "";
+      status?: CallRecord["status"] | "voicemail" | "";
       direction?: CallRecord["direction"] | "";
       sentiment?: CallRecord["sentimentLabel"];
       search?: string;
