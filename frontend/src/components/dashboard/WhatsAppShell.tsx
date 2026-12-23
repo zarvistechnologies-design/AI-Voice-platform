@@ -615,6 +615,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
                 {activeTab === "templates" && (
                   <WhatsAppTemplatesView
                     templates={templates}
+                    accounts={connectedAccounts}
                     onRefresh={() => void loadData(true)}
                     onOpenConnectModal={() => setShowConnectModal(true)}
                     isConnected={isConnected}

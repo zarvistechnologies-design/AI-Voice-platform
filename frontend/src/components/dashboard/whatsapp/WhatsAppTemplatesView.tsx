@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { WhatsAppTemplate, WhatsAppTemplateButton, WhatsAppTemplateHeaderType } from "@/lib/whatsapp";
+import { useId, useMemo, useState } from "react";
+import type { WhatsAppAccountItem, WhatsAppTemplate, WhatsAppTemplateButton, WhatsAppTemplateHeaderType } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
 
 interface WhatsAppTemplatesViewProps {
   templates: WhatsAppTemplate[];
+  accounts?: WhatsAppAccountItem[];
   onRefresh: () => void;
   onOpenConnectModal?: () => void;
   isConnected: boolean;
@@ -157,10 +158,13 @@ function extractVars(bodyText: string): string[] {
 
 export function WhatsAppTemplatesView({
   templates,
+  accounts = [],
   onRefresh,
   isConnected,
 }: WhatsAppTemplatesViewProps) {
+  const targetAccountFieldId = useId();
   const [search, setSearch] = useState("");
+  const [selectedWabaFilter, setSelectedWabaFilter] = useState<string>("ALL");
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("ALL");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [syncingMeta, setSyncingMeta] = useState(false);
@@ -183,6 +187,7 @@ export function WhatsAppTemplatesView({
   const [copiedPayload, setCopiedPayload] = useState(false);
 
   // Create form state
+  const [targetPhoneNumberId, setTargetPhoneNumberId] = useState("");
   const [newName, setNewName] = useState("");
   const [newCategory, setNewCategory] = useState<"UTILITY" | "MARKETING" | "AUTHENTICATION">("UTILITY");
   const [newLanguage, setNewLanguage] = useState("en_US");
@@ -206,43 +211,85 @@ export function WhatsAppTemplatesView({
   const [sendingTest, setSendingTest] = useState(false);
   const [testNotice, setTestNotice] = useState<{ ok: boolean; msg: string } | null>(null);
 
+  const wabaAccounts = useMemo(() => {
+    const byWaba = new Map<string, { wabaId: string; phoneNumberId: string; label: string; displayPhoneNumber: string; verifiedName: string; isPrimary: boolean }>();
+    for (const acc of accounts) {
+      const key = (acc.wabaId || acc.phoneNumberId || acc.accountId || "").trim();
+      if (!key) continue;
+      const existing = byWaba.get(key);
+      if (!existing || acc.isPrimary) {
+        byWaba.set(key, {
+          wabaId: acc.wabaId || "",
+          phoneNumberId: acc.phoneNumberId || acc.accountId || "",
+          label: acc.label || acc.verifiedName || acc.displayPhoneNumber,
+          displayPhoneNumber: acc.displayPhoneNumber || acc.phoneNumberId || acc.accountId,
+          verifiedName: acc.verifiedName || "",
+          isPrimary: Boolean(acc.isPrimary),
+        });
+      }
+    }
+    return Array.from(byWaba.values());
+  }, [accounts]);
+
+  const resolvedCreatePhoneId = useMemo(() => {
+    if (targetPhoneNumberId && accounts.some((a) => (a.phoneNumberId || a.accountId) === targetPhoneNumberId)) {
+      return targetPhoneNumberId;
+    }
+    if (selectedWabaFilter !== "ALL") {
+      const match = accounts.find((a) => (a.wabaId || a.phoneNumberId || a.accountId) === selectedWabaFilter);
+      if (match) return match.phoneNumberId || match.accountId;
+    }
+    const primary = accounts.find((a) => a.isPrimary) || accounts[0];
+    return primary ? primary.phoneNumberId || primary.accountId : "";
+  }, [targetPhoneNumberId, selectedWabaFilter, accounts]);
+
   const inspectedTemplate = useMemo(
     () => templates.find((t) => t._id === inspectTemplateId) || null,
     [templates, inspectTemplateId],
   );
 
+  const lineScopedTemplates = useMemo(() => {
+    if (selectedWabaFilter === "ALL") return templates;
+    return templates.filter((tpl) => {
+      const key = (tpl.wabaId || tpl.phoneNumberId || "").trim();
+      return key === selectedWabaFilter;
+    });
+  }, [templates, selectedWabaFilter]);
+
   const filteredTemplates = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return templates.filter((tpl) => {
+    return lineScopedTemplates.filter((tpl) => {
       const matchesSearch =
         !q ||
         tpl.name.toLowerCase().includes(q) ||
         tpl.bodyText.toLowerCase().includes(q) ||
-        (tpl.headerText && tpl.headerText.toLowerCase().includes(q));
+        (tpl.headerText && tpl.headerText.toLowerCase().includes(q)) ||
+        (tpl.wabaId && tpl.wabaId.toLowerCase().includes(q)) ||
+        (tpl.displayPhoneNumber && tpl.displayPhoneNumber.toLowerCase().includes(q));
       const matchesCat = categoryFilter === "ALL" || tpl.category === categoryFilter;
       const matchesStatus = statusFilter === "ALL" || tpl.status === statusFilter;
       return matchesSearch && matchesCat && matchesStatus;
     });
-  }, [templates, search, categoryFilter, statusFilter]);
+  }, [lineScopedTemplates, search, categoryFilter, statusFilter]);
 
   const categoryCounts = useMemo(
     () => ({
-      ALL: templates.length,
-      UTILITY: templates.filter((t) => t.category === "UTILITY").length,
-      MARKETING: templates.filter((t) => t.category === "MARKETING").length,
-      AUTHENTICATION: templates.filter((t) => t.category === "AUTHENTICATION").length,
+      ALL: lineScopedTemplates.length,
+      UTILITY: lineScopedTemplates.filter((t) => t.category === "UTILITY").length,
+      MARKETING: lineScopedTemplates.filter((t) => t.category === "MARKETING").length,
+      AUTHENTICATION: lineScopedTemplates.filter((t) => t.category === "AUTHENTICATION").length,
     }),
-    [templates],
+    [lineScopedTemplates],
   );
 
   const statusCounts = useMemo(
     () => ({
-      ALL: templates.length,
-      APPROVED: templates.filter((t) => t.status === "APPROVED").length,
-      PENDING: templates.filter((t) => t.status === "PENDING").length,
-      REJECTED: templates.filter((t) => t.status === "REJECTED").length,
+      ALL: lineScopedTemplates.length,
+      APPROVED: lineScopedTemplates.filter((t) => t.status === "APPROVED").length,
+      PENDING: lineScopedTemplates.filter((t) => t.status === "PENDING").length,
+      REJECTED: lineScopedTemplates.filter((t) => t.status === "REJECTED").length,
     }),
-    [templates],
+    [lineScopedTemplates],
   );
 
   const activeVars = useMemo(
@@ -372,7 +419,10 @@ export function WhatsAppTemplatesView({
   async function handleSyncMeta() {
     setSyncingMeta(true);
     try {
-      await whatsappApi.syncTemplates();
+      const scopedAccount = selectedWabaFilter !== "ALL"
+        ? wabaAccounts.find((a) => (a.wabaId || a.phoneNumberId) === selectedWabaFilter)
+        : undefined;
+      await whatsappApi.syncTemplates(scopedAccount?.phoneNumberId || undefined);
       onRefresh();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to sync templates from Meta");
@@ -388,7 +438,7 @@ export function WhatsAppTemplatesView({
     setUploadingHeaderMedia(true);
     setCreateError("");
     try {
-      const result = await whatsappApi.uploadTemplateHeaderSample(file);
+      const result = await whatsappApi.uploadTemplateHeaderSample(file, resolvedCreatePhoneId || undefined);
       setNewHeaderMediaHandle(result.handle);
       setNewHeaderMediaName(file.name);
     } catch (err) {
@@ -411,6 +461,7 @@ export function WhatsAppTemplatesView({
     setCreating(true);
     setCreateError("");
     try {
+      const targetAccount = accounts.find((a) => (a.phoneNumberId || a.accountId) === resolvedCreatePhoneId);
       await whatsappApi.createTemplate({
         name: newName
           .trim()
@@ -419,6 +470,8 @@ export function WhatsAppTemplatesView({
           .replace(/^_+|_+$/g, ""),
         category: newCategory,
         language: newLanguage.trim() || "en_US",
+        phoneNumberId: resolvedCreatePhoneId || undefined,
+        wabaId: targetAccount?.wabaId || undefined,
         headerType: newHeaderType,
         headerText: newHeaderType === "TEXT" ? newHeaderText.trim() : undefined,
         headerMediaHandle: newHeaderMediaHandle || undefined,
@@ -451,7 +504,11 @@ export function WhatsAppTemplatesView({
       const header = inspectedTemplate.headerText ? `*${inspectedTemplate.headerText}*\n\n` : "";
       const footer = inspectedTemplate.footerText ? `\n\n_${inspectedTemplate.footerText}_` : "";
       const fullMessage = `${header}${interpolatedInspectedBody}${footer}`;
-      const res = await whatsappApi.sendTestMessage(testPhone.trim(), fullMessage);
+      const res = await whatsappApi.sendTestMessage(
+        testPhone.trim(),
+        fullMessage,
+        inspectedTemplate.phoneNumberId || undefined,
+      );
       setTestNotice({
         ok: true,
         msg: `Test sent via Meta Cloud API (${res.messageId || "confirmed"}).`,
@@ -498,7 +555,7 @@ export function WhatsAppTemplatesView({
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] font-medium text-[#171717] transition hover:bg-[#f4f4f5] disabled:opacity-50"
             >
               <span>↻</span>
-              <span>{syncingMeta ? "Syncing..." : "Sync Meta"}</span>
+              <span>{syncingMeta ? "Syncing..." : selectedWabaFilter === "ALL" ? "Sync All Meta" : "Sync Selected Meta"}</span>
             </button>
           )}
           <button
@@ -525,10 +582,61 @@ export function WhatsAppTemplatesView({
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
         {/* Left Sidebar */}
         <aside className="grid gap-4">
+          {wabaAccounts.length > 0 && (
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between px-0.5">
+                <h2 className="m-0 text-[13px] font-semibold text-[#171717]">
+                  WhatsApp WABA <span className="ml-1 font-normal text-[#71717a]">{wabaAccounts.length}</span>
+                </h2>
+              </div>
+              <div className="overflow-hidden rounded-lg border border-[#eaeaea] bg-white divide-y divide-[#eaeaea]">
+                <button
+                  type="button"
+                  onClick={() => setSelectedWabaFilter("ALL")}
+                  className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-[12.5px] transition ${
+                    selectedWabaFilter === "ALL"
+                      ? "border-l-2 border-l-[#2563eb] bg-[#eff6ff] font-semibold text-[#1d4ed8]"
+                      : "text-[#171717] hover:bg-[#fafafa]"
+                  }`}
+                >
+                  <span>All Numbers</span>
+                  <span className="tabular-nums text-[11.5px] text-[#71717a]">{templates.length}</span>
+                </button>
+                {wabaAccounts.map((acc) => {
+                  const key = acc.wabaId || acc.phoneNumberId;
+                  const isSelected = selectedWabaFilter === key;
+                  const lineCount = templates.filter((t) => (t.wabaId || t.phoneNumberId || "") === key).length;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedWabaFilter(key)}
+                      className={`flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-[12px] transition ${
+                        isSelected
+                          ? "border-l-2 border-l-[#2563eb] bg-[#eff6ff] font-semibold text-[#1d4ed8]"
+                          : "text-[#171717] hover:bg-[#fafafa]"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate">{acc.displayPhoneNumber}</span>
+                        <span className="block truncate font-mono text-[10.5px] font-normal text-[#71717a]">
+                          {acc.wabaId ? `WABA ${acc.wabaId}` : acc.label}
+                        </span>
+                      </span>
+                      <span className={`shrink-0 tabular-nums text-[11.5px] ${isSelected ? "text-[#2563eb]" : "text-[#71717a]"}`}>
+                        {lineCount}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-2">
             <div className="flex items-center justify-between px-0.5">
               <h2 className="m-0 text-[13px] font-semibold text-[#171717]">
-                Categories <span className="ml-1 font-normal text-[#71717a]">{templates.length}</span>
+                Categories <span className="ml-1 font-normal text-[#71717a]">{lineScopedTemplates.length}</span>
               </h2>
             </div>
             <div className="overflow-hidden rounded-lg border border-[#eaeaea] bg-white divide-y divide-[#eaeaea]">
@@ -625,6 +733,7 @@ export function WhatsAppTemplatesView({
                 <thead className="border-b border-[#eaeaea] bg-[#fafafa] text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717a]">
                   <tr>
                     <th className="px-4 py-2.5">Template</th>
+                    <th className="px-4 py-2.5">Line / WABA</th>
                     <th className="px-4 py-2.5">Category</th>
                     <th className="px-4 py-2.5">Structure</th>
                     <th className="px-4 py-2.5">Status</th>
@@ -634,7 +743,7 @@ export function WhatsAppTemplatesView({
                 <tbody className="divide-y divide-[#eaeaea]">
                   {filteredTemplates.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-10 text-center text-[12.5px] text-[#71717a]">
+                      <td colSpan={6} className="px-4 py-10 text-center text-[12.5px] text-[#71717a]">
                         No templates found. Start from{" "}
                         <button
                           type="button"
@@ -650,6 +759,10 @@ export function WhatsAppTemplatesView({
                     filteredTemplates.map((tpl) => {
                       const varCount = extractVars(tpl.bodyText).length;
                       const btnCount = tpl.buttons?.length || 0;
+                      const matchingAccount = wabaAccounts.find(
+                        (a) => (tpl.wabaId && a.wabaId === tpl.wabaId) || (tpl.phoneNumberId && a.phoneNumberId === tpl.phoneNumberId),
+                      );
+                      const lineLabel = tpl.displayPhoneNumber || matchingAccount?.displayPhoneNumber || (tpl.wabaId ? `WABA ${tpl.wabaId}` : "Primary");
                       return (
                         <tr
                           key={tpl._id}
@@ -665,6 +778,12 @@ export function WhatsAppTemplatesView({
                             </strong>
                             <span className="mt-0.5 block truncate text-[11.5px] text-[#71717a]">
                               {tpl.bodyText}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span className="block text-[11.5px] font-medium text-[#171717]">{lineLabel}</span>
+                            <span className="block font-mono text-[10.5px] text-[#71717a]">
+                              {tpl.wabaId ? `WABA ${tpl.wabaId}` : "Legacy / Unscoped"}
                             </span>
                           </td>
                           <td className="px-4 py-2.5 whitespace-nowrap">
@@ -772,6 +891,33 @@ export function WhatsAppTemplatesView({
                     1. Details
                   </div>
                   <div className="grid gap-2.5 sm:grid-cols-2">
+                    {accounts.length > 0 && (
+                      <div className="sm:col-span-2">
+                        <label htmlFor={targetAccountFieldId} className="block text-[12px] font-medium text-[#171717]">
+                          WhatsApp Number / WABA
+                        </label>
+                        <select
+                          id={targetAccountFieldId}
+                          name="targetPhoneNumberId"
+                          value={resolvedCreatePhoneId}
+                          onChange={(e) => {
+                            setTargetPhoneNumberId(e.target.value);
+                            setNewHeaderMediaHandle("");
+                            setNewHeaderMediaName("");
+                          }}
+                          className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-2.5 text-[12.5px] text-[#171717]"
+                        >
+                          {accounts.map((acc) => {
+                            const id = acc.phoneNumberId || acc.accountId;
+                            return (
+                              <option key={id} value={id}>
+                                {acc.displayPhoneNumber} {acc.wabaId ? `(WABA ${acc.wabaId})` : ""} {acc.isPrimary ? "· Primary" : ""}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
                     <div className="sm:col-span-2">
                       <label className="block text-[12px] font-medium text-[#171717]">Template Name</label>
                       <input
@@ -1050,6 +1196,10 @@ export function WhatsAppTemplatesView({
                 </h3>
                 <p className="m-0 mt-0.5 text-[12px] text-[#71717a]">
                   {inspectedTemplate.category} · {inspectedTemplate.language || "en_US"} · {inspectedTemplate.status}
+                </p>
+                <p className="m-0 mt-1 font-mono text-[11px] text-[#52525b]">
+                  Line: {inspectedTemplate.displayPhoneNumber || "Primary"} · WABA: {inspectedTemplate.wabaId || "Unscoped"}
+                  {inspectedTemplate.metaTemplateId ? ` · Meta ID: ${inspectedTemplate.metaTemplateId}` : ""}
                 </p>
               </div>
               <button

@@ -10,6 +10,10 @@ export type WhatsAppTemplateButton = {
 
 export type WhatsAppTemplate = {
   _id: string;
+  wabaId?: string;
+  phoneNumberId?: string;
+  displayPhoneNumber?: string;
+  metaTemplateId?: string;
   name: string;
   category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
   language: string;
@@ -587,8 +591,14 @@ export const whatsappApi = {
   },
 
   // Templates
-  listTemplates: () => req<{ ok: boolean; templates: WhatsAppTemplate[] }>("/api/whatsapp/templates"),
-  uploadTemplateHeaderSample: async (file: File) => {
+  listTemplates: (params?: { wabaId?: string; phoneNumberId?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.wabaId) query.set("wabaId", params.wabaId);
+    if (params?.phoneNumberId) query.set("phoneNumberId", params.phoneNumberId);
+    const qs = query.toString();
+    return req<{ ok: boolean; templates: WhatsAppTemplate[] }>(`/api/whatsapp/templates${qs ? `?${qs}` : ""}`);
+  },
+  uploadTemplateHeaderSample: async (file: File, phoneNumberId?: string) => {
     const session = getSession();
     const headers = new Headers();
     if (session?.token) headers.set("Authorization", `Bearer ${session.token}`);
@@ -597,7 +607,9 @@ export const whatsappApi = {
     }
     const form = new FormData();
     form.append("file", file);
-    const response = await fetch(`${API_BASE}/api/whatsapp/templates/header-sample`, {
+    if (phoneNumberId) form.append("phoneNumberId", phoneNumberId);
+    const qs = phoneNumberId ? `?phoneNumberId=${encodeURIComponent(phoneNumberId)}` : "";
+    const response = await fetch(`${API_BASE}/api/whatsapp/templates/header-sample${qs}`, {
       method: "POST",
       credentials: "include",
       headers,
@@ -607,13 +619,16 @@ export const whatsappApi = {
     if (!response.ok) throw new Error(data?.message || data?.error || `Upload failed (${response.status})`);
     return data as { ok: boolean; handle: string };
   },
-  createTemplate: (data: Partial<WhatsAppTemplate> & { headerMediaHandle?: string }) => req<{ ok: boolean; template: WhatsAppTemplate }>("/api/whatsapp/templates", {
-    method: "POST",
-    body: JSON.stringify(data),
-  }),
-  syncTemplates: () => req<{ ok: boolean; synced: number; templates: WhatsAppTemplate[] }>("/api/whatsapp/templates/sync", {
-    method: "POST",
-  }),
+  createTemplate: (data: Partial<WhatsAppTemplate> & { headerMediaHandle?: string; phoneNumberId?: string; wabaId?: string }) =>
+    req<{ ok: boolean; template: WhatsAppTemplate }>("/api/whatsapp/templates", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  syncTemplates: (phoneNumberId?: string) =>
+    req<{ ok: boolean; synced: number; templates: WhatsAppTemplate[] }>("/api/whatsapp/templates/sync", {
+      method: "POST",
+      body: JSON.stringify(phoneNumberId ? { phoneNumberId } : {}),
+    }),
   deleteTemplate: (id: string) => req<{ ok: boolean }>("/api/whatsapp/templates/" + id, {
     method: "DELETE",
   }),
