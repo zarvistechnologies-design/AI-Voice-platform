@@ -54,7 +54,6 @@ export type AdminPlanCatalogResponse = {
   };
   vobizMaster: {
     configured: boolean;
-    accountMode?: "normal_master" | "partner_api";
     source: string;
     authId: string;
     inboundTrunkId?: string;
@@ -62,26 +61,6 @@ export type AdminPlanCatalogResponse = {
     updatedByEmail?: string;
     updatedAt?: string | null;
   };
-};
-
-export type AdminVobizKycRequest = {
-  orgId: string;
-  orgName: string;
-  orgSlug: string;
-  ownerName: string;
-  ownerEmail: string;
-  gstinOnProfile: string;
-  subAccountAuthId: string;
-  businessType: string;
-  kycStatus: string;
-  kycCallsBlocked: boolean;
-  panStatus: string;
-  panMasked: string;
-  panVerifiedName: string;
-  gstStatus: string;
-  gstMasked: string;
-  gstVerifiedName: string;
-  kycLastCheckedAt?: string | null;
 };
 
 export type AdminVobizPoolNumber = {
@@ -1089,7 +1068,6 @@ export const adminApi = {
   saveVobizMasterConfig(body: {
     authId: string;
     authToken?: string;
-    accountMode?: "normal_master" | "partner_api";
     inboundTrunkId?: string;
     outboundTrunkId?: string;
   }) {
@@ -1098,18 +1076,10 @@ export const adminApi = {
       body: JSON.stringify(body),
     });
   },
-  listVobizKycRequests(status = "all") {
-    return adminFetch<{ requests: AdminVobizKycRequest[] }>(
-      `/vobiz/kyc-requests?status=${encodeURIComponent(status)}`,
-    );
-  },
-  updateUserKycStatus(
-    orgId: string,
-    body: { action: "verify" | "reject" | "pending"; verifiedName?: string; notes?: string },
-  ) {
+  syncUserVobizKyc(orgId: string) {
     return adminFetch<{ ok: boolean; vobizSubAccount: Record<string, unknown> }>(
-      `/users/${encodeURIComponent(orgId)}/kyc`,
-      { method: "PATCH", body: JSON.stringify(body) },
+      `/users/${encodeURIComponent(orgId)}/vobiz-kyc/sync`,
+      { method: "POST" },
     );
   },
   listVobizPool(status = "all") {

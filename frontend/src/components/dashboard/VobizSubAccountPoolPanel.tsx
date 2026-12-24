@@ -33,7 +33,6 @@ export function VobizSubAccountPoolPanel({
   const [kycError, setKycError] = useState("");
 
   const [businessType, setBusinessType] = useState("individual");
-  const [legalName, setLegalName] = useState("");
   const [panInput, setPanInput] = useState("");
   const [gstInput, setGstInput] = useState("");
   const [digiAccessId, setDigiAccessId] = useState("");
@@ -111,9 +110,7 @@ export function VobizSubAccountPoolPanel({
   if (!poolData) return null;
 
   const { vobizSubAccount, numbers, freeNumbersRemaining, customDiscountPercent } = poolData;
-  const isPartnerMode = vobizSubAccount.accountMode === "partner_api";
-  const isKycVerified = vobizSubAccount.kycStatus === "verified" && !vobizSubAccount.kycCallsBlocked;
-  const isKycPending = !isKycVerified && (vobizSubAccount.kycStatus === "pending" || vobizSubAccount.kycStatus === "partial");
+  const isKycVerified = vobizSubAccount.hasSubAccount && !vobizSubAccount.kycCallsBlocked;
   const walletBalanceInr = poolData.walletBalanceInr ?? 0;
   const isPerMinuteMode = poolData.voiceBillingMode === "per_minute";
 
@@ -160,11 +157,6 @@ export function VobizSubAccountPoolPanel({
                     <span className="size-1.5 rounded-full bg-emerald-600" />
                     Telecom KYC Verified
                   </span>
-                ) : isKycPending ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-blue-700">
-                    <span className="size-1.5 rounded-full bg-blue-600" />
-                    KYC Pending Admin Approval
-                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
                     <span className="size-1.5 rounded-full bg-amber-500" />
@@ -175,48 +167,23 @@ export function VobizSubAccountPoolPanel({
               <p className="mt-0.5 text-[12px] text-[#71717a]">
                 {isKycVerified
                   ? `Select from ${numbers.length} instant-activation Indian business numbers to link with your agents.`
-                  : isKycPending
-                    ? "Your KYC details were submitted. Admin approval unlocks instant Indian number activation."
-                    : "Complete a quick one-time telecom KYC verification (PAN or GSTIN) to unlock instant Indian number activation."}
+                  : "Complete a quick one-time telecom KYC verification (PAN, GST, or DigiLocker) to unlock instant Indian number activation."}
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {!isKycVerified ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setKycError("");
-                    setKycTab(isPartnerMode ? "express" : "pan");
-                    setKycModalOpen(true);
-                  }}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 text-[12px] font-semibold text-amber-900 transition hover:bg-amber-100"
-                >
-                  {isKycPending ? "Update / View KYC" : "Verify Business KYC"}
-                </button>
-                {isKycPending ? (
-                  <button
-                    type="button"
-                    disabled={Boolean(busy)}
-                    onClick={() =>
-                      void runAction("syncKyc", async () => {
-                        const res = await planApi.getVobizKycStatus();
-                        setNotice(
-                          !res.kycCallsBlocked && res.kycStatus === "verified"
-                            ? "Telecom compliance verified! You can activate numbers now."
-                            : `Current KYC status: ${res.kycStatus}.`,
-                        );
-                        await refreshPool();
-                      })
-                    }
-                    className="inline-flex h-8 items-center rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11.5px] font-medium text-[#52525b] hover:bg-[#fafafa]"
-                  >
-                    Refresh Status
-                  </button>
-                ) : null}
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setKycError("");
+                  setKycModalOpen(true);
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 text-[12px] font-semibold text-amber-900 transition hover:bg-amber-100"
+              >
+                Verify Business KYC
+              </button>
             ) : (
               <button
                 type="button"
@@ -503,28 +470,18 @@ export function VobizSubAccountPoolPanel({
                   </select>
                 </div>
                 <p className="text-[11px] text-[#71717a]">
-                  Don&apos;t have GST? Choose <strong>Individual</strong> or <strong>Sole Proprietorship</strong> and submit{" "}
-                  <strong>PAN Card</strong>{isPartnerMode ? " + DigiLocker (or Express Link)" : " for verification"}.
+                  Don&apos;t have GST? Choose <strong>Individual</strong> or <strong>Sole Proprietorship</strong> and verify via{" "}
+                  <strong>PAN Card + DigiLocker</strong> (or <strong>Express Link</strong>).
                 </p>
               </div>
 
-              {isKycPending ? (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
-                  <strong>Pending Admin Approval:</strong>{" "}
-                  {vobizSubAccount.panMasked ? `PAN ${vobizSubAccount.panMasked}` : ""}
-                  {vobizSubAccount.panMasked && vobizSubAccount.gstMasked ? " · " : ""}
-                  {vobizSubAccount.gstMasked ? `GST ${vobizSubAccount.gstMasked}` : ""}
-                  {!vobizSubAccount.panMasked && !vobizSubAccount.gstMasked ? "Request submitted." : ""}
-                </div>
-              ) : null}
-
               {/* Clean Method Tabs */}
-              <div className={`grid gap-1 rounded-lg border border-[#eaeaea] bg-[#fafafa] p-1 text-[11.5px] font-semibold ${isPartnerMode ? "grid-cols-4" : "grid-cols-3"}`}>
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-[#eaeaea] bg-[#fafafa] p-1 text-[11.5px] font-semibold">
                 {[
-                  { id: "express" as KycTab, label: isPartnerMode ? "Express Link" : "Quick Review" },
+                  { id: "express" as KycTab, label: "Express Link" },
                   { id: "pan" as KycTab, label: "PAN Card" },
                   { id: "gst" as KycTab, label: "GSTIN" },
-                  ...(isPartnerMode ? [{ id: "digilocker" as KycTab, label: "DigiLocker" }] : []),
+                  { id: "digilocker" as KycTab, label: "DigiLocker" },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -547,11 +504,7 @@ export function VobizSubAccountPoolPanel({
               {kycTab === "express" ? (
                 <div className="rounded-xl border border-[#eaeaea] bg-[#fafafa] p-4 space-y-3">
                   <p className="text-xs leading-relaxed text-[#52525b]">
-                    {isPartnerMode ? (
-                      <>Launch our secure carrier KYC portal to verify your business documents in under 2 minutes, then click <strong>Check Status</strong>.</>
-                    ) : (
-                      <>Send a quick KYC verification request to the platform Admin, or submit your PAN / GSTIN in the next tabs first for fastest approval.</>
-                    )}
+                    Launch Vobiz&apos;s secure KYC portal to verify your business documents in under 2 minutes, then click <strong>Check Status</strong>.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -560,24 +513,24 @@ export function VobizSubAccountPoolPanel({
                       onClick={() =>
                         void runAction("hostedKyc", async () => {
                           await ensureLineProfileQuietly();
-                          const res = await planApi.createHostedKycSession({ flowType: "widget", businessType });
+                          const res = await planApi.createHostedKycSession({
+                            flowType: "redirect",
+                            redirectUrl: window.location.href,
+                            businessType,
+                          });
                           const widgetLink = res.widgetUrl || res.widget_url;
                           if (widgetLink) {
                             window.open(widgetLink, "_blank", "noopener,noreferrer");
                             setNotice("KYC portal opened in a new tab. Finish verification and click Check Status.");
                           } else {
-                            setNotice(res.message || "KYC verification request submitted for Admin approval.");
+                            setNotice(res.message || "Verification link sent to your workspace email.");
                           }
                           await refreshPool();
                         }, true)
                       }
                       className="h-9 flex-1 rounded-lg bg-[#2563eb] px-4 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-50"
                     >
-                      {busy === "hostedKyc"
-                        ? "Submitting..."
-                        : isPartnerMode
-                          ? "Start Express Verification →"
-                          : "Request Admin KYC Review"}
+                      {busy === "hostedKyc" ? "Opening Portal..." : "Start Express Verification →"}
                     </button>
                     <button
                       type="button"
@@ -586,15 +539,11 @@ export function VobizSubAccountPoolPanel({
                         void runAction("syncKycModal", async () => {
                           const res = await planApi.getVobizKycStatus();
                           await refreshPool();
-                          if (!res.kycCallsBlocked && res.kycStatus === "verified") {
+                          if (!res.kycCallsBlocked) {
                             setNotice("Business KYC verified! Select a number below to activate.");
                             setKycModalOpen(false);
                           } else {
-                            setKycError(
-                              isPartnerMode
-                                ? `Current status: ${res.kycStatus}. Finish verification in the portal tab first.`
-                                : `Current status: ${res.kycStatus}. Waiting for Admin verification.`,
-                            );
+                            setKycError(`Current status: ${res.kycStatus}. Finish verification in the Vobiz portal tab first.`);
                           }
                         }, true)
                       }
@@ -609,15 +558,6 @@ export function VobizSubAccountPoolPanel({
               {kycTab === "pan" ? (
                 <div className="rounded-xl border border-[#eaeaea] bg-[#fafafa] p-4 space-y-2.5">
                   <label className="block text-xs font-semibold text-[#171717]">
-                    Authorized / Legal Name (Optional)
-                  </label>
-                  <input
-                    value={legalName}
-                    onChange={(e) => setLegalName(e.target.value)}
-                    placeholder="Your name or registered business name"
-                    className="h-9 w-full rounded-lg border border-[#eaeaea] bg-white px-3 text-xs outline-none focus:border-[#2563eb]"
-                  />
-                  <label className="block pt-1 text-xs font-semibold text-[#171717]">
                     Company / Authorized PAN Number
                   </label>
                   <div className="flex gap-2">
@@ -634,23 +574,19 @@ export function VobizSubAccountPoolPanel({
                       onClick={() =>
                         void runAction("pan", async () => {
                           await ensureLineProfileQuietly();
-                          const out = await planApi.verifyPan(panInput, {
-                            businessType,
-                            ...(legalName.trim() ? { legalName: legalName.trim() } : {}),
-                          });
+                          const out = await planApi.verifyPan(panInput, { businessType });
                           await refreshPool();
-                          if (!out.status.kycCallsBlocked && out.status.kycStatus === "verified") {
+                          if (!out.status.kycCallsBlocked) {
                             setNotice("PAN verified — you can now claim or activate numbers!");
                             setKycModalOpen(false);
                           } else {
-                            setNotice("PAN submitted for verification! Number access unlocks once approved.");
-                            setKycModalOpen(false);
+                            setNotice("PAN submitted! Complete any remaining check (GST/DigiLocker) if required.");
                           }
                         }, true)
                       }
                       className="h-9 rounded-lg bg-[#2563eb] px-4 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-50"
                     >
-                      {busy === "pan" ? "Submitting..." : isPartnerMode ? "Verify PAN" : "Submit PAN"}
+                      {busy === "pan" ? "Verifying..." : "Verify PAN"}
                     </button>
                   </div>
                 </div>
@@ -659,15 +595,6 @@ export function VobizSubAccountPoolPanel({
               {kycTab === "gst" ? (
                 <div className="rounded-xl border border-[#eaeaea] bg-[#fafafa] p-4 space-y-2.5">
                   <label className="block text-xs font-semibold text-[#171717]">
-                    Legal Business Name (Optional)
-                  </label>
-                  <input
-                    value={legalName}
-                    onChange={(e) => setLegalName(e.target.value)}
-                    placeholder="Registered GST business name"
-                    className="h-9 w-full rounded-lg border border-[#eaeaea] bg-white px-3 text-xs outline-none focus:border-[#2563eb]"
-                  />
-                  <label className="block pt-1 text-xs font-semibold text-[#171717]">
                     15-Digit Business GSTIN
                   </label>
                   <div className="flex gap-2">
@@ -684,29 +611,25 @@ export function VobizSubAccountPoolPanel({
                       onClick={() =>
                         void runAction("gst", async () => {
                           await ensureLineProfileQuietly();
-                          const out = await planApi.verifyGst(gstInput, {
-                            businessType,
-                            ...(legalName.trim() ? { legalName: legalName.trim() } : {}),
-                          });
+                          const out = await planApi.verifyGst(gstInput, { businessType });
                           await refreshPool();
-                          if (!out.status.kycCallsBlocked && out.status.kycStatus === "verified") {
+                          if (!out.status.kycCallsBlocked) {
                             setNotice("GSTIN verified — ready to activate numbers!");
                             setKycModalOpen(false);
                           } else {
-                            setNotice("GSTIN submitted for verification! Number access unlocks once approved.");
-                            setKycModalOpen(false);
+                            setNotice("GSTIN verified! Complete PAN/DigiLocker if required.");
                           }
                         }, true)
                       }
                       className="h-9 rounded-lg bg-[#2563eb] px-4 text-xs font-semibold text-white hover:bg-[#1d4ed8] disabled:opacity-50"
                     >
-                      {busy === "gst" ? "Submitting..." : isPartnerMode ? "Verify GSTIN" : "Submit GSTIN"}
+                      {busy === "gst" ? "Verifying..." : "Verify GSTIN"}
                     </button>
                   </div>
                 </div>
               ) : null}
 
-              {isPartnerMode && kycTab === "digilocker" ? (
+              {kycTab === "digilocker" ? (
                 <div className="rounded-xl border border-[#eaeaea] bg-[#fafafa] p-4 space-y-3">
                   <p className="text-xs text-[#52525b]">
                     Authorize Aadhaar / Corporate identity quickly via official Government DigiLocker.

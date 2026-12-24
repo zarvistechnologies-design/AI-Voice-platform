@@ -64,7 +64,6 @@ export type PlanQuote = {
 };
 
 export type VobizSubAccountStatus = {
-  accountMode?: "normal_master" | "partner_api";
   hasSubAccount: boolean;
   subAccountAuthId: string;
   subAccountName?: string;
@@ -269,7 +268,7 @@ export const planApi = {
 
   async verifyPan(
     pan: string,
-    options?: { businessType?: string; legalName?: string },
+    options?: { businessType?: string },
   ): Promise<{ result: unknown; status: VobizSubAccountStatus }> {
     return planRequest("/api/plans/vobiz/kyc/verify-pan", {
       method: "POST",
@@ -279,7 +278,7 @@ export const planApi = {
 
   async verifyGst(
     gstin: string,
-    options?: { businessType?: string; legalName?: string },
+    options?: { businessType?: string },
   ): Promise<{ result: unknown; status: VobizSubAccountStatus }> {
     return planRequest("/api/plans/vobiz/kyc/verify-gst", {
       method: "POST",
@@ -309,19 +308,24 @@ export const planApi = {
   },
 
   async createHostedKycSession(input?: {
-    flowType?: "widget" | "email";
+    flowType?: "redirect" | "email";
+    redirectUrl?: string;
     businessType?: string;
   }): Promise<{
     sessionId?: string;
+    session_id?: string;
     widgetUrl?: string;
     widget_url?: string;
     status?: string;
-    mode?: string;
     message?: string;
   }> {
     return planRequest("/api/plans/vobiz/kyc/session", {
       method: "POST",
-      body: JSON.stringify({ flowType: input?.flowType ?? "widget", ...(input?.businessType ? { businessType: input.businessType } : {}) }),
+      body: JSON.stringify({
+        flowType: input?.flowType ?? "redirect",
+        ...(input?.redirectUrl ? { redirectUrl: input.redirectUrl } : {}),
+        ...(input?.businessType ? { businessType: input.businessType } : {}),
+      }),
     });
   },
 
