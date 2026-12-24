@@ -47,7 +47,7 @@ export const requestBrandConfig = cache(async function requestBrandConfig() {
   if (!api) return unavailableBrand(hostname);
   try {
     const response = await fetch(`${api}/api/public/brand?hostname=${encodeURIComponent(hostname)}`, {
-      next: { revalidate: 30 },
+      next: { revalidate: 120 },
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(3500),
     });

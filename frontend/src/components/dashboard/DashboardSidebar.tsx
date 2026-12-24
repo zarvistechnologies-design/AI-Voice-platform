@@ -500,30 +500,18 @@ function DashboardSidebarChrome({
   const brand = useBrand();
   const pathname = usePathname();
   const router = useRouter();
-  const prefetchTimer = useRef<number | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
   const accountMenuRef = useRef<HTMLDivElement>(null);
 
-  function cancelRoutePrefetch() {
-    if (prefetchTimer.current !== null) window.clearTimeout(prefetchTimer.current);
-    prefetchTimer.current = null;
-  }
-
   function prefetchRouteOnIntent(href: string) {
-    cancelRoutePrefetch();
     const path = href.split(/[?#]/, 1)[0];
-    prefetchTimer.current = window.setTimeout(() => {
-      prefetchTimer.current = null;
-      if (!warmedDashboardRoutes.has(path) && warmedDashboardRoutes.size < MAX_WARMED_DASHBOARD_ROUTES) {
-        warmedDashboardRoutes.add(path);
-        router.prefetch(path);
-      }
-      void prefetchDashboardData(path);
-    }, 75);
+    if (!warmedDashboardRoutes.has(path) && warmedDashboardRoutes.size < MAX_WARMED_DASHBOARD_ROUTES) {
+      warmedDashboardRoutes.add(path);
+      router.prefetch(path);
+    }
+    void prefetchDashboardData(path);
   }
-
-  useEffect(() => () => cancelRoutePrefetch(), []);
 
   const sessionUserId = session?.id ?? "";
   const sessionOrgId = session?.organization?.id ?? "";
@@ -706,19 +694,21 @@ function DashboardSidebarChrome({
           }
         }
       }
-      void warmCoreDashboardWorkspaceData();
+      void warmCoreDashboardWorkspaceData({
+        whiteLabelFeatures: isWhiteLabelCustomer ? wlFeatures : undefined,
+      });
     };
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
     if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(runWarmup, { timeout: 900 });
+      const idleId = win.requestIdleCallback(runWarmup, { timeout: 2000 });
       return () => win.cancelIdleCallback?.(idleId);
     }
-    const timer = window.setTimeout(runWarmup, 250);
+    const timer = window.setTimeout(runWarmup, 1200);
     return () => window.clearTimeout(timer);
-  }, [effectiveSidebarGroups, hideCustomerAutomationAndWhatsApp, router, sessionOrgId, sessionUserId]);
+  }, [effectiveSidebarGroups, hideCustomerAutomationAndWhatsApp, isWhiteLabelCustomer, router, sessionOrgId, sessionUserId, wlFeatures]);
 
   useEffect(() => {
     try {
@@ -796,6 +786,7 @@ function DashboardSidebarChrome({
             <Link
               className="dashboard-sidebar-brand-link group flex min-w-0 items-center rounded-md outline-none ring-blue-500/20 transition focus-visible:ring-2"
               href="/dashboard/agents"
+              prefetch={true}
               title={`${effectiveProductName} Voice Platform`}
               aria-label={`${effectiveProductName} Voice Platform`}
               onClick={(event) => {
@@ -809,7 +800,8 @@ function DashboardSidebarChrome({
                 if (!beginNavigation("/dashboard/agents")) event.preventDefault();
               }}
               onMouseEnter={() => prefetchRouteOnIntent("/dashboard/agents")}
-              onMouseLeave={cancelRoutePrefetch}
+              onFocus={() => prefetchRouteOnIntent("/dashboard/agents")}
+              onPointerDown={() => prefetchRouteOnIntent("/dashboard/agents")}
             >
               <span className="dashboard-sidebar-brand-copy flex min-w-0 items-center">
                 <span className="dashboard-sidebar-logo-frame relative block h-[30px] w-[104px] shrink-0 overflow-hidden">
@@ -898,10 +890,12 @@ function DashboardSidebarChrome({
                             : "text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
                           }`}
                         href={item.href}
+                        prefetch={true}
                         key={item.label}
                         title={showUserSidebar ? undefined : item.label}
                         onMouseEnter={() => prefetchRouteOnIntent(item.href)}
-                        onMouseLeave={cancelRoutePrefetch}
+                        onFocus={() => prefetchRouteOnIntent(item.href)}
+                        onPointerDown={() => prefetchRouteOnIntent(item.href)}
                         onClick={(event) => {
                           if (
                             event.ctrlKey ||
@@ -977,12 +971,14 @@ function DashboardSidebarChrome({
                                   <Link
                                     key={subItem.label}
                                     href={subItem.href}
+                                    prefetch={true}
                                     onClick={(event) => {
                                       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                                       if (!beginNavigation(subItem.href)) event.preventDefault();
                                     }}
                                     onMouseEnter={() => prefetchRouteOnIntent(subItem.href)}
-                                    onMouseLeave={cancelRoutePrefetch}
+                                    onFocus={() => prefetchRouteOnIntent(subItem.href)}
+                                    onPointerDown={() => prefetchRouteOnIntent(subItem.href)}
                                     className={`dashboard-sidebar-subitem group/sub flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors ${isSubActive
                                       ? "bg-blue-600 text-white font-medium"
                                       : "text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
@@ -1008,6 +1004,10 @@ function DashboardSidebarChrome({
                         <div className="group/settings-mini relative hidden lg:flex justify-center">
                           <Link
                             href="/dashboard/settings"
+                            prefetch={true}
+                            onMouseEnter={() => prefetchRouteOnIntent("/dashboard/settings")}
+                            onFocus={() => prefetchRouteOnIntent("/dashboard/settings")}
+                            onPointerDown={() => prefetchRouteOnIntent("/dashboard/settings")}
                             onClick={(event) => {
                               if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                               if (!beginNavigation("/dashboard/settings")) event.preventDefault();
@@ -1040,6 +1040,9 @@ function DashboardSidebarChrome({
                   {/* Mobile WhatsApp Pill */}
                   <Link
                     href="/dashboard/whatsapp/campaigns"
+                    prefetch={true}
+                    onMouseEnter={() => prefetchRouteOnIntent("/dashboard/whatsapp/campaigns")}
+                    onPointerDown={() => prefetchRouteOnIntent("/dashboard/whatsapp/campaigns")}
                     onClick={(event) => {
                       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                       if (!beginNavigation("/dashboard/whatsapp/campaigns")) event.preventDefault();
@@ -1096,6 +1099,7 @@ function DashboardSidebarChrome({
                               <Link
                                 key={subItem.label}
                                 href={subItem.href}
+                                prefetch={true}
                                 onClick={(event) => {
                                   if (
                                     event.ctrlKey ||
@@ -1107,7 +1111,8 @@ function DashboardSidebarChrome({
                                   if (!beginNavigation(subItem.href)) event.preventDefault();
                                 }}
                                 onMouseEnter={() => prefetchRouteOnIntent(subItem.href)}
-                                onMouseLeave={cancelRoutePrefetch}
+                                onFocus={() => prefetchRouteOnIntent(subItem.href)}
+                                onPointerDown={() => prefetchRouteOnIntent(subItem.href)}
                                 className={`dashboard-sidebar-subitem group/sub flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[12.5px] transition-colors ${isSubActive
                                   ? "bg-blue-600 text-white font-medium"
                                   : "text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
@@ -1134,6 +1139,10 @@ function DashboardSidebarChrome({
                     <div className="group/wa-mini relative hidden lg:flex justify-center mb-4">
                       <Link
                         href="/dashboard/whatsapp/campaigns"
+                        prefetch={true}
+                        onMouseEnter={() => prefetchRouteOnIntent("/dashboard/whatsapp/campaigns")}
+                        onFocus={() => prefetchRouteOnIntent("/dashboard/whatsapp/campaigns")}
+                        onPointerDown={() => prefetchRouteOnIntent("/dashboard/whatsapp/campaigns")}
                         onClick={(event) => {
                           if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
                             return;
@@ -1181,6 +1190,10 @@ function DashboardSidebarChrome({
                   key={item.href}
                   role="menuitem"
                   href={item.href}
+                  prefetch={true}
+                  onMouseEnter={() => prefetchRouteOnIntent(item.href)}
+                  onFocus={() => prefetchRouteOnIntent(item.href)}
+                  onPointerDown={() => prefetchRouteOnIntent(item.href)}
                   onClick={(event) => {
                     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
                     if (!beginNavigation(item.href)) event.preventDefault();

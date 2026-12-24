@@ -11,18 +11,26 @@ let lastWorkspaceWarmAt = 0;
 const WORKSPACE_WARM_COOLDOWN_MS = 20_000;
 
 /** Warms core dashboard reads once during idle time so tab switches open from memory cache (<50ms). */
-export async function warmCoreDashboardWorkspaceData() {
+export async function warmCoreDashboardWorkspaceData(options: {
+  whiteLabelFeatures?: Record<string, boolean> | null;
+} = {}) {
   const now = Date.now();
   if (now - lastWorkspaceWarmAt < WORKSPACE_WARM_COOLDOWN_MS) return;
   lastWorkspaceWarmAt = now;
 
-  await Promise.allSettled([
+  const features = options.whiteLabelFeatures;
+  const tasks: Array<Promise<unknown>> = [
     voiceApi.agentSummaries(),
-    voiceApi.analytics({ days: 30 }),
     voiceApi.calls({ page: 1, limit: 20 }),
-    voiceApi.campaigns(),
     voiceApi.leadAnalyzer({ limit: 25 }),
-  ]);
+  ];
+  if (!features || features.advancedAnalytics !== false) {
+    tasks.push(voiceApi.analytics({ days: 30 }));
+  }
+  if (!features || features.campaigns !== false) {
+    tasks.push(voiceApi.campaigns());
+  }
+  await Promise.allSettled(tasks);
 }
 
 /** Warms only idempotent dashboard reads after explicit navigation intent, with dedupe cooldown. */
@@ -34,10 +42,12 @@ export async function prefetchDashboardData(href: string) {
   recentPrefetches.set(path, now);
 
   if (path === "/dashboard/analytics") {
+    void import("@/components/dashboard/AdvancedAnalyticsCharts").catch(() => undefined);
     await Promise.allSettled([voiceApi.analytics({ days: 30 }), voiceApi.agentSummaries()]);
     return;
   }
   if (path === "/dashboard/agents") {
+    void import("@/components/dashboard/DashboardShell").catch(() => undefined);
     await voiceApi.agentSummaries();
     return;
   }
@@ -50,6 +60,7 @@ export async function prefetchDashboardData(href: string) {
     return;
   }
   if (path === "/dashboard/calls") {
+    void import("@/components/dashboard/CallDetailDrawer").catch(() => undefined);
     await Promise.allSettled([voiceApi.calls({ page: 1, limit: 20 }), voiceApi.agentSummaries()]);
     return;
   }

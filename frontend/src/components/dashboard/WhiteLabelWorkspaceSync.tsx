@@ -3,9 +3,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 
 import { API_URL } from "@/lib/apiBase";
+import { invalidateApiCache } from "@/lib/apiCache";
 import { getAuthHeaders, getServerSession, getSession, subscribeToSession, validateStoredSession } from "@/lib/auth";
+import { invalidateVoiceCache } from "@/lib/voiceCache";
 
-const REFRESH_INTERVAL_MS = 15_000;
+const REFRESH_INTERVAL_MS = 60_000;
+const EVENT_COOLDOWN_MS = 15_000;
 
 export function WhiteLabelWorkspaceSync() {
   const session = useSyncExternalStore(subscribeToSession, getSession, getServerSession);
@@ -16,11 +19,17 @@ export function WhiteLabelWorkspaceSync() {
     if (!organizationId) return;
     let active = true;
     let inFlight = false;
+    let lastCheckedAt = 0;
     let revision: string | null = null;
+    let brandRevision: string | null = null;
+    let walletRevision: string | null = null;
 
-    async function refresh() {
+    async function refresh(ignoreCooldown = false) {
       if (!active || inFlight || document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (!ignoreCooldown && now - lastCheckedAt < EVENT_COOLDOWN_MS) return;
       inFlight = true;
+      lastCheckedAt = now;
       try {
         const response = await fetch(`${API_URL}/api/organizations/current/white-label-revision`, {
           cache: "no-store",
@@ -33,14 +42,44 @@ export function WhiteLabelWorkspaceSync() {
           return;
         }
         if (!response.ok) return;
-        const data = await response.json() as { revision?: string };
+        const data = await response.json() as {
+          revision?: string;
+          brandRevision?: string;
+          walletRevision?: string;
+        };
         if (!active || !data.revision) return;
-        if (revision && revision !== data.revision) {
+
+        const nextBrandRevision = data.brandRevision ?? data.revision;
+        const nextWalletRevision = data.walletRevision ?? "";
+
+        if (brandRevision && nextBrandRevision !== brandRevision) {
+          try {
+            window.sessionStorage.removeItem(`vozon:wl-brand:${organizationId}`);
+          } catch {
+            // ignore storage errors
+          }
           await validateStoredSession({ force: true });
           window.location.reload();
           return;
         }
+
+        if (revision && revision !== data.revision) {
+          await validateStoredSession({ force: true });
+          invalidateApiCache("billing");
+          invalidateVoiceCache("/");
+          revision = data.revision;
+          brandRevision = nextBrandRevision;
+          walletRevision = nextWalletRevision;
+          return;
+        }
+
+        if (walletRevision && nextWalletRevision && nextWalletRevision !== walletRevision) {
+          invalidateApiCache("billing");
+        }
+
         revision = data.revision;
+        brandRevision = nextBrandRevision;
+        walletRevision = nextWalletRevision;
       } catch {
         // A temporary network failure keeps the current workspace visible.
       } finally {
@@ -48,15 +87,19 @@ export function WhiteLabelWorkspaceSync() {
       }
     }
 
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), REFRESH_INTERVAL_MS);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    const handleVisibilityOrFocus = () => {
+      void refresh(false);
+    };
+
+    void refresh(true);
+    const timer = window.setInterval(() => void refresh(true), REFRESH_INTERVAL_MS);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
     return () => {
       active = false;
       window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
     };
   }, [organizationId, token]);
 

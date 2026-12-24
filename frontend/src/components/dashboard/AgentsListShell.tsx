@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -77,6 +77,29 @@ export function AgentsListShell() {
   const [deleteBlockedAgent, setDeleteBlockedAgent] = useState<AgentSummary | null>(null);
   const [editAgentName, setEditAgentName] = useState("");
   const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
+  const warmedAgentsRef = useRef(new Set<string>());
+  const warmAgentTarget = useCallback((agentId: string) => {
+    const href = `/dashboard/agents/${encodeURIComponent(agentId)}`;
+    if (!warmedAgentsRef.current.has(agentId)) {
+      if (warmedAgentsRef.current.size > 40) warmedAgentsRef.current.clear();
+      warmedAgentsRef.current.add(agentId);
+      router.prefetch(href);
+    }
+    void voiceApi.agentDashboard(agentId).catch(() => undefined);
+  }, [router]);
+
+  useEffect(() => {
+    if (!sessionUserId || agents.length === 0) return;
+    const firstAgentId = agents[0]?._id;
+    const timer = window.setTimeout(() => {
+      void import("@/components/dashboard/DashboardShell").catch(() => undefined);
+      if (firstAgentId && !warmedAgentsRef.current.has(firstAgentId)) {
+        warmedAgentsRef.current.add(firstAgentId);
+        router.prefetch(`/dashboard/agents/${encodeURIComponent(firstAgentId)}`);
+      }
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [agents, router, sessionUserId]);
   useEffect(() => {
     if (!openMenuId) return;
     const closeMenu = () => setOpenMenuId(null);
@@ -326,6 +349,9 @@ export function AgentsListShell() {
                         className="flex min-w-0 flex-1 items-center gap-3 rounded outline-none"
                         href={`/dashboard/agents/${encodeURIComponent(agent._id)}`}
                         prefetch={false}
+                        onMouseEnter={() => warmAgentTarget(agent._id)}
+                        onFocus={() => warmAgentTarget(agent._id)}
+                        onPointerDown={() => warmAgentTarget(agent._id)}
                       >
                         <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-blue-100 bg-blue-50 text-blue-600 transition dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-300 group-hover:border-blue-300 dark:group-hover:border-blue-500">
                           <Icon icon="agent" />
@@ -368,6 +394,9 @@ export function AgentsListShell() {
                       className="flex items-center justify-between gap-2 border-t border-[#f4f4f5] pt-3 text-[11.5px] outline-none sm:w-[280px] sm:shrink-0 sm:border-t-0 sm:border-l sm:py-1 sm:pl-4 dark:border-zinc-800"
                       href={`/dashboard/agents/${encodeURIComponent(agent._id)}`}
                       prefetch={false}
+                      onMouseEnter={() => warmAgentTarget(agent._id)}
+                      onFocus={() => warmAgentTarget(agent._id)}
+                      onPointerDown={() => warmAgentTarget(agent._id)}
                     >
                       <span className="truncate font-mono text-zinc-600 dark:text-zinc-200 font-medium">
                         {agent.phone || "No route assigned"}

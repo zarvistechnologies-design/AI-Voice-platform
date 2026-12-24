@@ -25,6 +25,14 @@ export function BrandProvider({ brand, children }: { brand: BrandConfig; childre
     function handleBrandUpdate(event: Event) {
       const customEvent = event as CustomEvent<BrandConfig>;
       if (customEvent.detail && organizationId) {
+        try {
+          window.sessionStorage.setItem(
+            `vozon:wl-brand:${organizationId}`,
+            JSON.stringify({ expiresAt: Date.now() + 2 * 60_000, brand: customEvent.detail }),
+          );
+        } catch {
+          // ignore storage errors
+        }
         setRemoteBrandState({ organizationId, brand: customEvent.detail });
       }
     }
@@ -37,6 +45,23 @@ export function BrandProvider({ brand, children }: { brand: BrandConfig; childre
     // On Vozon's platform host, keep Vozon's brand even when a partner account
     // signs in. Resolve the account's brand only on its white-label host.
     if (!isWhiteLabelAccount || !isWhiteLabelHost || remoteBrand || !organizationId) return;
+
+    const cacheKey = `vozon:wl-brand:${organizationId}`;
+    try {
+      const cachedRaw = window.sessionStorage.getItem(cacheKey);
+      if (cachedRaw) {
+        const parsed = JSON.parse(cachedRaw) as { expiresAt?: number; brand?: BrandConfig };
+        if (parsed?.brand && typeof parsed.expiresAt === "number" && parsed.expiresAt > Date.now()) {
+          const cachedBrand = parsed.brand;
+          const timer = window.setTimeout(() => {
+            setRemoteBrandState({ organizationId, brand: cachedBrand });
+          }, 0);
+          return () => window.clearTimeout(timer);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
 
     let cancelled = false;
     async function loadBrand() {
@@ -52,6 +77,14 @@ export function BrandProvider({ brand, children }: { brand: BrandConfig; childre
         if (!res.ok) return;
         const data = (await res.json()) as { brand?: BrandConfig };
         if (!cancelled && data?.brand) {
+          try {
+            window.sessionStorage.setItem(
+              cacheKey,
+              JSON.stringify({ expiresAt: Date.now() + 2 * 60_000, brand: data.brand }),
+            );
+          } catch {
+            // ignore storage errors
+          }
           setRemoteBrandState({ organizationId, brand: data.brand });
         }
       } catch {

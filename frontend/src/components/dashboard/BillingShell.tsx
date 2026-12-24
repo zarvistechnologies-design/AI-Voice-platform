@@ -120,14 +120,14 @@ export function BillingShell() {
     let active = true;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      void billingApi.summary(true).then((summary) => {
+      void billingApi.summary(false).then((summary) => {
         if (!active) return;
         setData(summary);
         setBillingCheckedAt(Date.now());
       }).catch(() => {
         // Keep the last known billing data; the normal refresh shows errors.
       });
-    }, 30_000);
+    }, 60_000);
     return () => {
       active = false;
       window.clearInterval(timer);
