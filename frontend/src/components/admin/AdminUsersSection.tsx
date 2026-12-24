@@ -24,6 +24,7 @@ import {
   type DisplayCurrency,
   type WorkspaceDiagnosticSnapshot,
 } from "@/lib/adminApi";
+import { AdminUserPlanOverrideCard } from "./AdminUserPlanOverrideCard";
 
 type DetailTab = "overview" | "analytics" | "diagnostics" | "billing" | "security";
 
@@ -42,6 +43,11 @@ function ProofBadge({ ok, label }: { ok: boolean; label: string }) {
 
 export function AdminUsersSection({
   isSuperAdmin = true,
+  canManageLifecycle,
+  canManageCredits,
+  canOfflinePayment,
+  canManagePlans,
+  canSendEmail,
   displayCurrency,
   selectedOrgId,
   onSelectOrgId,
@@ -51,6 +57,11 @@ export function AdminUsersSection({
   onDataMutated,
 }: {
   isSuperAdmin?: boolean;
+  canManageLifecycle?: boolean;
+  canManageCredits?: boolean;
+  canOfflinePayment?: boolean;
+  canManagePlans?: boolean;
+  canSendEmail?: boolean;
   displayCurrency: DisplayCurrency;
   selectedOrgId: string;
   onSelectOrgId: (orgId: string) => void;
@@ -59,6 +70,11 @@ export function AdminUsersSection({
   onPreviewPartnerInvoice: (invoiceId: string, invoiceNumber: string) => void;
   onDataMutated?: () => void;
 }) {
+  const allowLifecycle = canManageLifecycle ?? isSuperAdmin;
+  const allowCredits = canManageCredits ?? isSuperAdmin;
+  const allowOfflinePayment = canOfflinePayment ?? isSuperAdmin;
+  const allowPlans = canManagePlans ?? isSuperAdmin;
+  const allowSendEmail = canSendEmail ?? isSuperAdmin;
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
@@ -510,7 +526,7 @@ export function AdminUsersSection({
               <h2 className="text-sm font-bold text-[#171717]">Users &amp; Workspaces</h2>
               <p className="text-[11px] text-[#71717a]">{listData?.total ?? 0} total matching accounts</p>
             </div>
-            {isSuperAdmin && selectedBulkIds.length > 0 ? (
+            {allowLifecycle && selectedBulkIds.length > 0 ? (
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -551,7 +567,7 @@ export function AdminUsersSection({
                       selected ? "bg-[#eff6ff] ring-1 ring-inset ring-[#93c5fd]" : "hover:bg-[#fafafa]"
                     }`}
                   >
-                    {isSuperAdmin ? (
+                    {allowLifecycle ? (
                       <input
                         type="checkbox"
                         aria-label={`Select ${u.name}`}
@@ -686,7 +702,7 @@ export function AdminUsersSection({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {isSuperAdmin && detail.owner?.email ? (
+                    {allowSendEmail && detail.owner?.email ? (
                       <button
                         type="button"
                         onClick={() =>
@@ -701,7 +717,7 @@ export function AdminUsersSection({
                         Send Email
                       </button>
                     ) : null}
-                    {isSuperAdmin ? (
+                    {allowLifecycle ? (
                       <>
                         <button
                           type="button"
@@ -740,16 +756,16 @@ export function AdminUsersSection({
                           Delete Account
                         </button>
                       </>
-                    ) : (
+                    ) : !allowOfflinePayment && !allowCredits && !allowPlans ? (
                       <span className="rounded-full bg-[#eef3f1] px-3 py-1 text-[11px] font-semibold text-[#52525b]">
-                        Read-only support view
+                        Read-only view
                       </span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
-                {/* Quick Credit Assignment Bar */}
-                {isSuperAdmin ? (
+                {/* Quick Credit Assignment / Offline Payment Bar */}
+                {allowCredits || allowOfflinePayment ? (
                 <form
                   onSubmit={handleAssignCredits}
                   className="mt-4 rounded-xl border border-[#eaeaea] bg-[#fafafa] p-3.5"
@@ -764,7 +780,7 @@ export function AdminUsersSection({
                         (Lifetime loaded: {formatConverted(detail.wallet?.lifetimePurchasedCredits ?? 0, detail.wallet?.currency ?? "INR", displayCurrency, detail.inrPerUsd)})
                       </span>
                     </span>
-                    {!detail.organization.whiteLabelAccountId ? (
+                    {!detail.organization.whiteLabelAccountId && allowOfflinePayment ? (
                       <button
                         type="button"
                         onClick={() => {
@@ -777,12 +793,13 @@ export function AdminUsersSection({
                       >
                         + Record Bank / UPI Payment (Auto GST Invoice)
                       </button>
-                    ) : (
+                    ) : detail.organization.whiteLabelAccountId ? (
                       <span className="rounded-md bg-slate-100 px-2.5 py-1 text-[10px] font-semibold text-slate-600">
                         White-label customer billing managed by partner
                       </span>
-                    )}
+                    ) : null}
                   </div>
+                  {allowCredits ? (
                   <div className="mt-2.5 grid gap-2 sm:grid-cols-[110px_95px_120px_1fr_auto]">
                     <select
                       aria-label="Credit mode"
@@ -828,6 +845,7 @@ export function AdminUsersSection({
                       {busyAction === "credits" ? "Saving…" : creditMode === "add" ? "Add Credits" : "Set Balance"}
                     </button>
                   </div>
+                  ) : null}
                 </form>
                 ) : null}
 
@@ -944,6 +962,15 @@ export function AdminUsersSection({
                           ) : null}
                         </div>
                       </div>
+                    ) : null}
+
+                    {!detail.organization.whiteLabelAccountId ? (
+                      <AdminUserPlanOverrideCard
+                        key={`${detail.organization._id}:${detail.organization.updatedAt ?? ""}`}
+                        detail={detail}
+                        isSuperAdmin={allowPlans}
+                        onSaved={() => void loadDetail(detail.organization._id, detailDays)}
+                      />
                     ) : null}
 
                     {/* Quick Resource Counts */}

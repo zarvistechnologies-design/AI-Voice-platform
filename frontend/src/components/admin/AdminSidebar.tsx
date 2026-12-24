@@ -29,6 +29,14 @@ function NavIcon({ id }: { id: AdminSection }) {
       </svg>
     );
   }
+  if (id === "plans") {
+    return (
+      <svg className={cls} viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M9 14h6" />
+      </svg>
+    );
+  }
   if (id === "operations") {
     return (
       <svg className={cls} viewBox="0 0 24 24" aria-hidden="true">
@@ -72,6 +80,14 @@ function NavIcon({ id }: { id: AdminSection }) {
       <svg className={cls} viewBox="0 0 24 24" aria-hidden="true">
         <rect x="3" y="5" width="18" height="14" rx="2" />
         <path strokeLinecap="round" strokeLinejoin="round" d="m3 7 9 6 9-6" />
+      </svg>
+    );
+  }
+  if (id === "team") {
+    return (
+      <svg className={cls} viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm7 8v-1.2A3.8 3.8 0 0 0 15.2 15H8.8A3.8 3.8 0 0 0 5 18.8V20" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M18 8a2.5 2.5 0 0 1 0 5M21 20v-1a3 3 0 0 0-2.2-2.9" />
       </svg>
     );
   }

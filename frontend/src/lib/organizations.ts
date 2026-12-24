@@ -147,7 +147,7 @@ export const organizationApi = {
         email: string;
         emailVerified: boolean;
         twoFactorEnabled: boolean;
-        platformRole?: "user" | "support" | "super_admin";
+        platformRole?: "user" | "support" | "admin_team" | "super_admin";
         createdAt: string;
       };
       organization: {

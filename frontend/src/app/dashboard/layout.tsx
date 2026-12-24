@@ -5,6 +5,8 @@ import { DashboardNavigationFeedback } from "@/components/dashboard/DashboardNav
 import { DashboardAuthBoundary } from "@/components/dashboard/DashboardAuthBoundary";
 import { DashboardQueryProvider } from "@/components/dashboard/DashboardQueryProvider";
 import { DashboardSidebarProvider } from "@/components/dashboard/DashboardSidebar";
+import { NegativeBalancePopup } from "@/components/dashboard/NegativeBalancePopup";
+import { ProductOnboardingGate } from "@/components/dashboard/ProductOnboardingGate";
 import { BusinessDetailsGate } from "@/components/auth/BusinessDetailsGate";
 
 import { requestBrandConfig } from "@/lib/brandServer";
@@ -37,7 +39,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <DashboardNavigationFeedback />
         <DashboardAuthBoundary>
           <BusinessDetailsGate>
-            <DashboardSidebarProvider>{children}</DashboardSidebarProvider>
+            <ProductOnboardingGate>
+              <DashboardSidebarProvider>
+                <NegativeBalancePopup />
+                {children}
+              </DashboardSidebarProvider>
+            </ProductOnboardingGate>
           </BusinessDetailsGate>
         </DashboardAuthBoundary>
       </div>

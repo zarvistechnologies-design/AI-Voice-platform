@@ -170,8 +170,10 @@ function renderInlinePreviewSpans(line: string, inlineByFilename: Map<string, Lo
 
 export function AdminEmailsSection({
   initialTarget,
+  canSendEmail = true,
 }: {
   initialTarget: { orgId: string; name: string; email: string } | null;
+  canSendEmail?: boolean;
 }) {
   const [recipientMode, setRecipientMode] = useState<"users" | "direct">("users");
   const [userSearch, setUserSearch] = useState("");
@@ -206,13 +208,14 @@ export function AdminEmailsSection({
   const nextAttachmentIdRef = useRef(0);
 
   const loadUserChoices = useCallback(async (q: string) => {
+    if (!canSendEmail) return;
     try {
       const res = await adminApi.users({ page: 1, limit: 25, q });
       setUserChoices(res.users);
     } catch {
       // ignore search error
     }
-  }, []);
+  }, [canSendEmail]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadUserChoices(userSearch), 150);
@@ -883,14 +886,16 @@ export function AdminEmailsSection({
               </span>
               <button
                 type="submit"
-                disabled={sending}
+                disabled={sending || !canSendEmail}
                 className="h-10 shrink-0 rounded-lg bg-[#2563eb] px-5 text-xs font-bold text-white shadow-xs transition hover:bg-[#1d4ed8] disabled:opacity-50"
               >
-                {sending
-                  ? "Sending Email…"
-                  : recipientMode === "users"
-                    ? `Send to ${selectedRecipients.length || 0} User(s)`
-                    : "Send Email"}
+                {!canSendEmail
+                  ? "View-Only Email Access"
+                  : sending
+                    ? "Sending Email…"
+                    : recipientMode === "users"
+                      ? `Send to ${selectedRecipients.length || 0} User(s)`
+                      : "Send Email"}
               </button>
             </div>
           </form>

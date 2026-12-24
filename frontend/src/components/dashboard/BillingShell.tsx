@@ -7,7 +7,9 @@ import { DashboardSidebar, getDashboardSidebarInitialState } from "@/components/
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
 import { getServerSession, getSession, logoutSession, subscribeToSession, validateStoredSession } from "@/lib/auth";
 import { billingApi, type BillingSummary } from "@/lib/billing";
+import { planApi, type WorkspaceProductStatus } from "@/lib/planApi";
 import { openRazorpayCheckout } from "@/lib/razorpayCheckout";
+import { PlansUpgradePanel } from "./PlansUpgradePanel";
 import { PaymentSuccessModal, type PaymentSuccessData } from "./PaymentSuccessModal";
 
 const topUpOptions = [2_000, 3_000, 5_000, 10_000, 20_000, 50_000];
@@ -59,15 +61,21 @@ export function BillingShell() {
   });
   const sessionUserId = session?.id ?? "";
   const sessionOrgId = session?.organization?.id ?? "";
+  const isWhiteLabelOrg = Boolean(session?.organization?.whiteLabelAccountId);
   const [showBillingDetails, setShowBillingDetails] = useState(false);
   const [showUserSidebar, setShowUserSidebar] = useState(getDashboardSidebarInitialState);
   const [successData, setSuccessData] = useState<PaymentSuccessData | null>(null);
+  const [productStatus, setProductStatus] = useState<WorkspaceProductStatus | null>(null);
   const isWhiteLabel = Boolean(data?.whiteLabel);
 
   const load = useCallback(async (force = false) => {
     try {
-      const summary = await billingApi.summary(force);
+      const [summary, pStatus] = await Promise.all([
+        billingApi.summary(force),
+        isWhiteLabelOrg ? Promise.resolve(null) : planApi.getStatus().catch(() => null),
+      ]);
       setData(summary);
+      if (pStatus) setProductStatus(pStatus);
       setBillingCheckedAt(Date.now());
       setGstin(summary.billingProfile?.gstin ?? "");
       setBillingAddress(summary.billingProfile?.address ?? "");
@@ -78,7 +86,7 @@ export function BillingShell() {
       setNotice(error instanceof Error ? error.message : "Could not load billing.");
       return null;
     }
-  }, []);
+  }, [isWhiteLabelOrg]);
 
   useEffect(() => {
     if (!sessionUserId) {
@@ -684,22 +692,37 @@ export function BillingShell() {
 
           {!data?.whiteLabel ? (
             <>
-              <section className="overflow-hidden rounded-lg border border-[#eaeaea] bg-white">
-                <div className="grid gap-5 p-5 md:grid-cols-[minmax(0,1fr)_320px] md:p-5">
-                  <div><span className="app-label text-[#71717a]">Available balance</span><h2 className="mt-1 mb-0 text-3xl font-semibold tracking-tight text-[#171717]">{creditMoney(balance)}</h2><p className="app-caption mt-1.5 mb-0 text-xs text-[#71717a]">{creditMoney(lifetime)} lifetime credits purchased</p><p className="app-caption mt-0.5 mb-0 text-xs text-[#a1a1aa]">All balances and usage are shown in Indian rupees.</p></div>
-                  <div className="grid gap-2.5 border-t border-[#eaeaea] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
-                    <span className="app-label text-xs font-semibold text-[#71717a]">Add credits</span>
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {topUpOptions.map((amount) => <button className={`h-8 rounded-md border text-xs font-medium transition ${selectedTopUp === amount ? "border-black bg-[#171717] text-white" : "border-[#eaeaea] bg-white text-[#52525b] hover:border-black hover:text-[#171717]"}`} key={amount} type="button" aria-pressed={selectedTopUp === amount} onClick={() => setSelectedTopUp(amount)}>{money(amount)}</button>)}
+              <PlansUpgradePanel onPlanActivated={() => void load(true)} />
+              {productStatus?.displayMode === "credits" ? (
+                <section className={`overflow-hidden rounded-lg border bg-white ${balance < 0 ? "border-rose-300" : "border-[#eaeaea]"}`}>
+                  <div className="grid gap-5 p-5 md:grid-cols-[minmax(0,1fr)_320px] md:p-5">
+                    <div>
+                      <span className="app-label text-[#71717a]">Available balance</span>
+                      <h2 className={`mt-1 mb-0 text-3xl font-semibold tracking-tight ${balance < 0 ? "text-rose-600" : "text-[#171717]"}`}>
+                        {creditMoney(balance)}
+                      </h2>
+                      {balance < 0 ? (
+                        <p className="mt-1 mb-0 text-xs font-semibold text-rose-600">
+                          Wallet is in negative balance from active number renewal — please top up below.
+                        </p>
+                      ) : null}
+                      <p className="app-caption mt-1.5 mb-0 text-xs text-[#71717a]">{creditMoney(lifetime)} lifetime credits purchased</p>
+                      <p className="app-caption mt-0.5 mb-0 text-xs text-[#a1a1aa]">All balances and usage are shown in Indian rupees.</p>
                     </div>
-                    <button className="h-8 rounded-md bg-[#2563eb] px-3 text-xs font-medium text-white hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50" type="button" onClick={() => void purchaseCredits()} disabled={busy === "topup" || !data?.configured}>{busy === "topup" ? "Opening checkout..." : `Add ${money(selectedTopUp)} credits`}</button>
-                    <p className="app-caption m-0 text-[11px] text-[#a1a1aa]">The checkout shows the final amount, including applicable tax.</p>
+                    <div className="grid gap-2.5 border-t border-[#eaeaea] pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-5">
+                      <span className="app-label text-xs font-semibold text-[#71717a]">Add credits</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {topUpOptions.map((amount) => <button className={`h-8 rounded-md border text-xs font-medium transition ${selectedTopUp === amount ? "border-black bg-[#171717] text-white" : "border-[#eaeaea] bg-white text-[#52525b] hover:border-black hover:text-[#171717]"}`} key={amount} type="button" aria-pressed={selectedTopUp === amount} onClick={() => setSelectedTopUp(amount)}>{money(amount)}</button>)}
+                      </div>
+                      <button className="h-8 rounded-md bg-[#2563eb] px-3 text-xs font-medium text-white hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50" type="button" onClick={() => void purchaseCredits()} disabled={busy === "topup" || !data?.configured}>{busy === "topup" ? "Opening checkout..." : `Add ${money(selectedTopUp)} credits`}</button>
+                      <p className="app-caption m-0 text-[11px] text-[#a1a1aa]">The checkout shows the final amount, including applicable tax.</p>
+                    </div>
                   </div>
-                </div>
                   <dl className="grid border-t border-[#dbe4e1] sm:grid-cols-2 lg:grid-cols-4">
                     {[["This month", money(toInr(data.usage.chargedCredits))], ["Calls handled", data.usage.calls.toLocaleString()], ["Minimum to call", money(toInr(data.creditSettings.minimumCallStartCredits, data.creditSettings.currency ?? walletCurrency))], ["Recent top-ups", `${totals.topUps} (${money(totals.net)})`]].map(([label, value], index) => <div className={`px-5 py-4 ${index ? "border-t border-[#dbe4e1] sm:border-t-0 sm:border-l" : ""}`} key={label}><dt className="app-caption">{label}</dt><dd className="m-0 mt-1 text-lg font-semibold">{value}</dd></div>)}
                   </dl>
                 </section>
+              ) : null}
 
                 <section className="overflow-hidden rounded-lg border border-[#eaeaea] bg-white">
                   <div className="border-b border-[#eaeaea] px-5 py-3.5"><h2 className="app-section-title m-0 text-sm font-semibold text-[#171717]">Billing details</h2></div>
