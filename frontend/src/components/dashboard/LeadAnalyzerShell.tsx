@@ -413,6 +413,7 @@ export function LeadAnalyzerShell() {
   const [promptModalOpen, setPromptModalOpen] = useState(false);
   const [loading, setLoading] = useState(() => !voiceApi.peekLeadAnalyzer({ limit: 25 }));
   const [savingPrompt, setSavingPrompt] = useState(false);
+  const [togglingStatus, setTogglingStatus] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [reanalyzingCallId, setReanalyzingCallId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -584,6 +585,7 @@ export function LeadAnalyzerShell() {
   const userEmail = session?.email || "";
   const userInitials = useMemo(() => initials(userName) || "U", [userName]);
 
+  const analyzerEnabled = Boolean(data?.analyzerEnabled);
   const isCustomPrompt = Boolean(
     data?.selectedAgent?.leadAnalyzer?.systemPrompt?.trim(),
   );
@@ -653,7 +655,7 @@ export function LeadAnalyzerShell() {
           agentId: effectiveAgentId,
           channel,
           systemPrompt: valueToSave,
-          enabled: true,
+          enabled: analyzerEnabled,
         });
         setPromptDirty(false);
         setPromptModalOpen(false);
@@ -668,6 +670,28 @@ export function LeadAnalyzerShell() {
     }
   }
 
+  async function handleToggleAnalyzerStatus() {
+    if (!data || togglingStatus) return;
+    const nextEnabled = !analyzerEnabled;
+    setTogglingStatus(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await voiceApi.updateLeadAnalyzerStatus(nextEnabled);
+      setData((prev) => (prev ? { ...prev, analyzerEnabled: res.analyzerEnabled } : prev));
+      setNotice(
+        res.analyzerEnabled
+          ? "Lead Analyzer turned ON. New calls and WhatsApp conversations will now be analyzed."
+          : "Lead Analyzer turned OFF. No Voice or WhatsApp leads will be analyzed while disabled.",
+      );
+      await loadAnalyzer(selectedAgentId || "all", false, channel);
+    } catch (err) {
+      setError(publicVoiceMessage(err, "Could not update Lead Analyzer status."));
+    } finally {
+      setTogglingStatus(false);
+    }
+  }
+
   async function handleResetPrompt() {
     if (!data) return;
     const effectiveAgentId = selectedAgentId || (channel === "whatsapp" ? "whatsapp:all" : "all");
@@ -679,7 +703,7 @@ export function LeadAnalyzerShell() {
         agentId: effectiveAgentId,
         channel,
         systemPrompt: "",
-        enabled: true,
+        enabled: analyzerEnabled,
       });
       setPromptDraft(data.defaultPrompt);
       setPromptDirty(false);
@@ -985,7 +1009,41 @@ export function LeadAnalyzerShell() {
           title="Lead Analyzer"
           description="Qualify Voice and WhatsApp leads (chatbots, flows, automations & appointments) into Hot, Warm, and Cold pipeline stages."
           actions={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={analyzerEnabled}
+                aria-label="Toggle Lead Analyzer on or off"
+                disabled={!data || togglingStatus}
+                onClick={() => void handleToggleAnalyzerStatus()}
+                className={`inline-flex h-8 items-center gap-2 rounded-md border px-3 text-[12px] font-semibold transition disabled:opacity-50 ${
+                  analyzerEnabled
+                    ? "border-[#059669]/30 bg-[#ecfdf5] text-[#047857] hover:bg-[#d1fae5]"
+                    : "border-[#eaeaea] bg-white text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
+                }`}
+              >
+                <span
+                  className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                    analyzerEnabled ? "bg-[#059669]" : "bg-[#d4d4d8]"
+                  }`}
+                  aria-hidden="true"
+                >
+                  <span
+                    className={`inline-block size-3 rounded-full bg-white shadow-sm transition-transform ${
+                      analyzerEnabled ? "translate-x-3.5" : "translate-x-0.5"
+                    }`}
+                  />
+                </span>
+                <span>
+                  {togglingStatus
+                    ? "Updating..."
+                    : analyzerEnabled
+                      ? "Analyzer: ON"
+                      : "Analyzer: OFF"}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowInsights((v) => !v)}
@@ -1020,7 +1078,8 @@ export function LeadAnalyzerShell() {
               <button
                 type="button"
                 onClick={() => void handleRunAnalyze(true)}
-                disabled={!data || analyzing}
+                disabled={!data || analyzing || !analyzerEnabled}
+                title={analyzerEnabled ? undefined : "Turn on Lead Analyzer first"}
                 className="inline-flex h-8 items-center rounded-md bg-[#2563eb] px-3 text-[12px] font-medium text-white transition hover:bg-[#1d4ed8] disabled:opacity-50"
               >
                 {analyzing ? "Analyzing..." : "Re-analyze all"}
@@ -1062,6 +1121,26 @@ export function LeadAnalyzerShell() {
                 className="text-[#71717a] hover:text-[#171717]"
               >
                 ✕
+              </button>
+            </div>
+          ) : null}
+
+          {data && !analyzerEnabled ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#eaeaea] bg-white px-3.5 py-2.5 text-xs text-[#52525b]"
+              style={{ borderLeft: "3px solid #d97706" }}
+            >
+              <span>
+                <strong className="font-semibold text-[#171717]">Lead Analyzer is OFF</strong> — No Voice or WhatsApp leads will be analyzed while disabled. Turn the toggle ON to resume automatic and manual lead analysis.
+              </span>
+              <button
+                type="button"
+                disabled={togglingStatus}
+                onClick={() => void handleToggleAnalyzerStatus()}
+                className="inline-flex h-7 items-center rounded-md bg-[#059669] px-3 text-[11.5px] font-semibold text-white transition hover:bg-[#047857] disabled:opacity-50"
+              >
+                {togglingStatus ? "Turning on..." : "Turn On Analyzer"}
               </button>
             </div>
           ) : null}
@@ -1172,7 +1251,8 @@ export function LeadAnalyzerShell() {
                   <button
                     type="button"
                     onClick={() => void handleRunAnalyze(false)}
-                    disabled={!data || analyzing}
+                    disabled={!data || analyzing || !analyzerEnabled}
+                    title={analyzerEnabled ? undefined : "Turn on Lead Analyzer first"}
                     className="la-ctrl-lg inline-flex shrink-0 items-center gap-2 px-4 font-semibold whitespace-nowrap transition disabled:opacity-50"
                   >
                     <span className="size-2 shrink-0 rounded-full bg-[#d97706]" aria-hidden="true" />
@@ -1968,7 +2048,8 @@ export function LeadAnalyzerShell() {
                 <button
                   type="button"
                   onClick={() => void handleSavePrompt(true)}
-                  disabled={!selectedAgentId || savingPrompt || analyzing}
+                  disabled={!selectedAgentId || savingPrompt || analyzing || !analyzerEnabled}
+                  title={analyzerEnabled ? undefined : "Turn on Lead Analyzer first"}
                   className="inline-flex h-8 items-center rounded-md bg-[#2563eb] px-3 text-[12px] font-medium text-white transition hover:bg-[#1d4ed8] disabled:opacity-50"
                 >
                   {analyzing ? "Analyzing..." : "Save & re-analyze"}
@@ -2055,7 +2136,8 @@ export function LeadAnalyzerShell() {
                 <button
                   type="button"
                   onClick={() => void handleReanalyzeSingleCall(activeLead._id)}
-                  disabled={reanalyzingCallId === activeLead._id}
+                  disabled={!analyzerEnabled || reanalyzingCallId === activeLead._id}
+                  title={analyzerEnabled ? undefined : "Turn on Lead Analyzer first"}
                   className="inline-flex h-7 items-center rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11.5px] font-medium text-[#171717] transition hover:bg-[#f4f4f5] disabled:opacity-50"
                 >
                   {reanalyzingCallId === activeLead._id ? "Scoring..." : "Re-score"}

@@ -932,6 +932,7 @@ export type LeadAnalyzerRow = {
 };
 
 export type LeadAnalyzerResponse = {
+  analyzerEnabled?: boolean;
   defaultPrompt: string;
   channel?: LeadAnalyzerChannel;
   channelCounts?: {
@@ -2218,6 +2219,15 @@ export const voiceApi = {
       ["/lead-analyzer", "/agents"],
     );
   },
+  updateLeadAnalyzerStatus: (enabled: boolean) =>
+    mutation<{ ok: boolean; analyzerEnabled: boolean }>(
+      "/lead-analyzer/status",
+      {
+        method: "PUT",
+        body: JSON.stringify({ enabled }),
+      },
+      ["/lead-analyzer", "/agents"],
+    ),
   updateLeadAnalyzerPrompt: (input: {
     agentId: string;
     channel?: LeadAnalyzerChannel;
