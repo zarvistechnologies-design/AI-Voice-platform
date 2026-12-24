@@ -480,7 +480,7 @@ export function CampaignShell() {
   const [campaignGoal, setCampaignGoal] = useState("");
   const [successCriteria, setSuccessCriteria] = useState("");
   const [respectDnc, setRespectDnc] = useState(true);
-  const [detectVoicemail, setDetectVoicemail] = useState(false);
+  const [detectVoicemail, setDetectVoicemail] = useState(true);
   const [automaticCallbacks, setAutomaticCallbacks] = useState(true);
   const [followUpEnabled, setFollowUpEnabled] = useState(false);
   const [followUpGapHours, setFollowUpGapHours] = useState(24);
@@ -907,7 +907,7 @@ export function CampaignShell() {
                 type="button"
                 onClick={() => {
                   setCreateStep(1);
-                  setDetectVoicemail(false);
+                  setDetectVoicemail(true);
                   setAutomationConsentConfirmed(false);
                   setShowCreateCampaign(true);
                   setError("");
@@ -1369,7 +1369,7 @@ export function CampaignShell() {
                           />
                           <ToggleRow
                             title="Voicemail detection"
-                            detail={detectVoicemail ? "Enabled" : "Off by default"}
+                            detail={detectVoicemail ? "Enabled" : "Off"}
                             enabled={detectVoicemail}
                             onChange={setDetectVoicemail}
                           />

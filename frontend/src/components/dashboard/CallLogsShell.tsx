@@ -24,6 +24,8 @@ import {
 } from "@/lib/auth";
 import { billingApi } from "@/lib/billing";
 import {
+  detectedVoicemailMessage,
+  isVoicemailCallRecord,
   publicVoiceMessage,
   voiceApi,
   type AgentSummary,
@@ -54,9 +56,16 @@ const statusOptions = [
   "ringing",
   "active",
   "completed",
+  "voicemail",
   "failed",
   "cancelled",
 ] as const;
+
+function statusOptionLabel(value: string) {
+  if (!value) return "All statuses";
+  if (value === "voicemail") return "Voicemail Detection";
+  return titleCase(value);
+}
 const directionOptions = ["", "web", "inbound", "outbound"] as const;
 const sentimentOptions = ["", "positive", "neutral", "negative"] as const;
 
@@ -226,7 +235,9 @@ function queryDate(value: string) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
-function statusTone(status: CallRecord["status"]) {
+function statusTone(status: CallRecord["status"], isVoicemail = false) {
+  if (isVoicemail)
+    return "bg-amber-50 text-amber-800 ring-1 ring-amber-200";
   if (status === "completed")
     return "bg-[#fafafa] text-[#171717] ring-1 ring-[#eaeaea]";
   if (status === "failed" || status === "cancelled")
@@ -545,7 +556,7 @@ export function CallLogsShell() {
                 >
                   {statusOptions.map((item) => (
                     <option key={item || "all"} value={item}>
-                      {item ? titleCase(item) : "All statuses"}
+                      {statusOptionLabel(item)}
                     </option>
                   ))}
                 </select>
@@ -675,7 +686,10 @@ export function CallLogsShell() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#eaeaea]">
-                  {calls.map((call) => (
+                  {calls.map((call) => {
+                    const isVoicemail = isVoicemailCallRecord(call);
+                    const vmMessage = isVoicemail ? detectedVoicemailMessage(call) : "";
+                    return (
                     <tr
                       className="cursor-pointer transition hover:bg-[#fafafa]"
                       key={call._id}
@@ -712,28 +726,39 @@ export function CallLogsShell() {
                         {formatDuration(call.durationSeconds)}
                       </td>
                       <td className="px-4 py-3 text-[12px] font-medium text-[#171717]">
-                        {money(
-                          call.billing?.estimatedChargeCredits ??
-                            call.billing?.chargedCredits ??
-                            0,
-                          call.billing?.currency,
-                          inrPerUsd,
+                        {isVoicemail ? (
+                          <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200">
+                            Voicemail Detection
+                          </span>
+                        ) : (
+                          money(
+                            call.billing?.estimatedChargeCredits ??
+                              call.billing?.chargedCredits ??
+                              0,
+                            call.billing?.currency,
+                            inrPerUsd,
+                          )
                         )}
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${statusTone(call.status)}`}
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${statusTone(call.status, isVoicemail)}`}
                         >
-                          {titleCase(call.status)}
+                          {isVoicemail ? "Voicemail Detection" : titleCase(call.status)}
                         </span>
-                        {call.endReason ? (
+                        {isVoicemail && vmMessage ? (
+                          <span className="mt-0.5 block max-w-[160px] truncate text-[10px] text-[#71717a]" title={vmMessage}>
+                            {vmMessage}
+                          </span>
+                        ) : call.endReason ? (
                           <span className="mt-0.5 block max-w-[130px] truncate text-[10px] text-[#a1a1aa]">
-                            {call.endReason}
+                            {call.endReason === "voicemail_detected" ? "Voicemail Detection" : call.endReason}
                           </span>
                         ) : null}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
               {!loading && !calls.length ? (

@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 
 import { getSession } from "@/lib/auth";
-import { publicVoiceMessage, voiceApi, type CallRecord, type CostPricingDetail } from "@/lib/voice";
+import {
+  detectedVoicemailMessage,
+  isVoicemailCallRecord,
+  publicVoiceMessage,
+  voiceApi,
+  type CallRecord,
+  type CostPricingDetail,
+} from "@/lib/voice";
 
 function agentName(call: CallRecord) {
   return call.agentId && typeof call.agentId === "object" && call.agentId.name
@@ -196,7 +203,8 @@ function rateTitle(detail?: CostPricingDetail) {
   return [detail.key, detail.note, models].filter(Boolean).join("\n");
 }
 
-function statusTone(status: CallRecord["status"]) {
+function statusTone(status: CallRecord["status"], isVoicemail = false) {
+  if (isVoicemail) return "bg-amber-50 text-amber-800 ring-amber-200";
   if (status === "completed") return "bg-emerald-50 text-emerald-700 ring-emerald-200";
   if (status === "failed" || status === "cancelled") return "bg-rose-50 text-rose-700 ring-rose-200";
   if (status === "active") return "bg-[#edf7f4] text-[#123d35] ring-[#b8c8c3]";
@@ -204,8 +212,10 @@ function statusTone(status: CallRecord["status"]) {
 }
 
 export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: CallRecord; inrPerUsd?: number; onClose: () => void }) {
+  const isVoicemail = isVoicemailCallRecord(call);
+  const vmMessage = isVoicemail ? detectedVoicemailMessage(call) : "";
   const billing = call.billing;
-  const charged = billing?.estimatedChargeCredits ?? billing?.chargedCredits ?? 0;
+  const charged = isVoicemail ? 0 : (billing?.estimatedChargeCredits ?? billing?.chargedCredits ?? 0);
   const cost = call.costBreakdown;
   const hasStructuredOutput = call.structuredOutput && Object.keys(call.structuredOutput).length > 0;
   const [recordingObjectUrl, setRecordingObjectUrl] = useState({ callId: "", url: "" });
@@ -244,7 +254,7 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
       : "",
     call.ttsAudioSeconds ? `${Math.round(call.ttsAudioSeconds)} sec generated audio` : "",
   ].filter(Boolean).join(" / ");
-  const callErrorMessage = call.errorMessage
+  const callErrorMessage = !isVoicemail && call.errorMessage
     ? publicVoiceMessage(call.errorMessage, "Call ended before the agent could finish.")
     : "";
   const providerCostItems = (call.pipelineMode === "realtime" || isRealtimeAudioCall(call)
@@ -317,8 +327,8 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
         <header className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white/95 p-6 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
           <div>
             <div className="mb-2 flex items-center gap-2">
-              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${statusTone(call.status)}`}>
-                {titleCase(call.status)}
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${statusTone(call.status, isVoicemail)}`}>
+                {isVoicemail ? "Voicemail Detection" : titleCase(call.status)}
               </span>
               <span className="text-xs font-medium uppercase tracking-wider text-slate-500 dark:text-zinc-400">{call.direction}</span>
             </div>
@@ -339,7 +349,7 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
               ["Duration", formatDuration(call.durationSeconds)],
               ["Sentiment", call.sentimentLabel ? titleCase(call.sentimentLabel) : "—"],
               ["Language", call.language || "—"],
-              ["Total cost", money(charged, billing?.currency, inrPerUsd)],
+              ["Total cost", isVoicemail ? "Voicemail Detection" : money(charged, billing?.currency, inrPerUsd)],
               ["Balance after", billing?.balanceAfterCredits != null ? money(billing.balanceAfterCredits, billing.currency, inrPerUsd) : "—"],
             ].map(([label, value]) => (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-zinc-800 dark:bg-zinc-950" key={label}>
@@ -407,15 +417,21 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
             <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">Usage</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{llmUsage} / {sttSecondsLabel} STT / {ttsUsage}</strong></div>
             <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">Configured stack</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{configuredCallStack(call)}</strong></div>
             <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">Tags</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{call.tags.length ? call.tags.join(", ") : "No tags"}</strong></div>
-            <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">End reason</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{call.endReason || "—"}</strong></div>
-            {call.voicemailDetected ? (
-              <div className="col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-900/40 dark:bg-amber-950/30">
-                <strong className="block text-xs font-semibold text-amber-700 dark:text-amber-400">Voicemail detected</strong>
-                <span className="mt-0.5 block text-xs text-amber-600 dark:text-amber-500">
+            <div><span className="block text-xs font-medium text-slate-500 dark:text-zinc-400">End reason</span><strong className="mt-1 block text-sm text-slate-950 dark:text-white">{isVoicemail || call.endReason === "voicemail_detected" ? "Voicemail Detection" : (call.endReason || "—")}</strong></div>
+            {isVoicemail ? (
+              <div className="col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-900/40 dark:bg-amber-950/30">
+                <strong className="block text-xs font-semibold text-amber-800 dark:text-amber-300">Voicemail Detection</strong>
+                <span className="mt-0.5 block text-xs text-amber-700 dark:text-amber-400">
                   {call.status === "failed" || call.endReason === "voicemail_detected"
-                    ? "Voicemail was detected on this outbound call. The call was disconnected and marked as failed."
-                    : "The agent left a voicemail message and ended the call."}
+                    ? "Voicemail was detected on this outbound call. The call was disconnected immediately with zero billing (no charges)."
+                    : "The agent left a voicemail message and ended the call with zero billing."}
                 </span>
+                {vmMessage ? (
+                  <div className="mt-2 rounded-md border border-amber-200/80 bg-white/80 px-2.5 py-1.5 text-xs text-slate-800 dark:border-amber-900/40 dark:bg-zinc-900/80 dark:text-zinc-200">
+                    <span className="font-semibold text-amber-800 dark:text-amber-300">Detected message:</span>{" "}
+                    <span>&ldquo;{vmMessage}&rdquo;</span>
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </section>
@@ -472,7 +488,14 @@ export function CallDetailDrawer({ call, inrPerUsd = 96.5, onClose }: { call: Ca
                 )}
               </div>
               <div className="grid gap-1 text-right text-xs">
-                <span className="text-slate-500 dark:text-zinc-400">Customer total: <strong className="text-blue-700 dark:text-blue-300">{money(billing?.customerCost ?? cost?.customerCost ?? charged ?? 0, billing?.currency || cost?.currency, inrPerUsd)}</strong></span>
+                <span className="text-slate-500 dark:text-zinc-400">
+                  Customer total:{" "}
+                  <strong className="text-blue-700 dark:text-blue-300">
+                    {isVoicemail
+                      ? "Voicemail Detection (No charge)"
+                      : money(billing?.customerCost ?? cost?.customerCost ?? charged ?? 0, billing?.currency || cost?.currency, inrPerUsd)}
+                  </strong>
+                </span>
               </div>
             </div>
             <div className="hidden overflow-x-auto md:block">
