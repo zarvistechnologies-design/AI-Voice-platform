@@ -10,7 +10,6 @@ import { announceDashboardNavigation } from "@/components/dashboard/DashboardNav
 import { DashboardAnnouncementBanner } from "@/components/dashboard/DashboardAnnouncementBanner";
 import { API_URL } from "@/lib/apiBase";
 import { getAuthHeaders, getServerSession, getSession, logoutSession, subscribeToSession } from "@/lib/auth";
-import { planApi, type WorkspaceProductStatus } from "@/lib/planApi";
 import { prefetchDashboardData, warmCoreDashboardWorkspaceData } from "@/lib/dashboardDataPrefetch";
 
 type SidebarItem = {
@@ -546,52 +545,6 @@ function DashboardSidebarChrome({
   const [bugSubmitted, setBugSubmitted] = useState(false);
   const [bugCaseNumber, setBugCaseNumber] = useState("");
   const [bugSaveError, setBugSaveError] = useState("");
-  const [lockedModulePrompt, setLockedModulePrompt] = useState<"" | "Voice AI" | "WhatsApp Automation">("");
-  const [sidebarPlanStatus, setSidebarPlanStatus] = useState<WorkspaceProductStatus | null>(null);
-
-  useEffect(() => {
-    if (!sessionUserId || isPartnerOrCustomer) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await planApi.getStatus();
-        if (!cancelled) setSidebarPlanStatus(res);
-      } catch {
-        // ignore
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionUserId, sessionOrgId, isPartnerOrCustomer, pathname]);
-
-  const productProfile = session?.organization?.productProfile;
-  const enforceModuleLock = !isPartnerOrCustomer && Boolean(productProfile?.onboardingCompleted);
-  const voiceModuleLocked = enforceModuleLock && productProfile?.selectedModule === "whatsapp";
-  const whatsappModuleLocked = enforceModuleLock && productProfile?.selectedModule === "voice";
-
-  function lockedFeatureForHref(href: string): "" | "Voice AI" | "WhatsApp Automation" {
-    if (!enforceModuleLock) return "";
-    const path = href.split(/[?#]/, 1)[0];
-    if (whatsappModuleLocked && path.startsWith("/dashboard/whatsapp")) {
-      return "WhatsApp Automation";
-    }
-    if (
-      voiceModuleLocked &&
-      [
-        "/dashboard/agents",
-        "/dashboard/phone-number",
-        "/dashboard/campaign",
-        "/dashboard/automations",
-        "/dashboard/knowledge",
-        "/dashboard/calls",
-        "/dashboard/lead-analyzer",
-      ].some((prefix) => path === prefix || path.startsWith(`${prefix}/`))
-    ) {
-      return "Voice AI";
-    }
-    return "";
-  }
 
   async function handleBugSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -788,11 +741,6 @@ function DashboardSidebarChrome({
 
   function beginNavigation(href: string) {
     const targetPathname = href.split(/[?#]/, 1)[0];
-    const lockedModule = lockedFeatureForHref(href);
-    if (lockedModule) {
-      setLockedModulePrompt(lockedModule);
-      return false;
-    }
     if (targetPathname === pathname && !href.includes("#")) return false;
     if (
       targetPathname !== pathname &&
@@ -930,7 +878,6 @@ function DashboardSidebarChrome({
                         : item.href === "/dashboard/automations"
                           ? effectivePathname === item.href || effectivePathname.startsWith(`${item.href}/`)
                           : effectivePathname === item.href;
-                    const itemLocked = Boolean(lockedFeatureForHref(item.href));
                     return (
                       <Link
                         className={`dashboard-sidebar-nav group/item relative flex size-9 shrink-0 items-center justify-center rounded-md outline-none transition duration-150 focus-visible:ring-2 focus-visible:ring-black/20 lg:h-9 lg:w-full ${showUserSidebar
@@ -940,14 +887,12 @@ function DashboardSidebarChrome({
                           : "lg:justify-center"
                           } ${isActive
                             ? "bg-blue-600 text-white"
-                            : itemLocked
-                              ? "text-[#a1a1aa] hover:bg-[#f4f4f5] hover:text-[#71717a]"
-                              : "text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
+                            : "text-[#52525b] hover:bg-[#f4f4f5] hover:text-[#171717]"
                           }`}
                         href={item.href}
                         prefetch={true}
                         key={item.label}
-                        title={showUserSidebar ? (itemLocked ? "Locked — click to unlock" : undefined) : item.label}
+                        title={showUserSidebar ? undefined : item.label}
                         onMouseEnter={() => prefetchRouteOnIntent(item.href)}
                         onFocus={() => prefetchRouteOnIntent(item.href)}
                         onPointerDown={() => prefetchRouteOnIntent(item.href)}
@@ -965,26 +910,20 @@ function DashboardSidebarChrome({
                         aria-current={isActive ? "page" : undefined}
                       >
                         <span
-                          className={`dashboard-sidebar-icon grid size-6 shrink-0 place-items-center rounded-md ${isActive ? "text-white" : itemLocked ? "text-[#a1a1aa]" : "text-[#52525b] group-hover/item:text-[#171717]"}`}
+                          className={`dashboard-sidebar-icon grid size-6 shrink-0 place-items-center rounded-md ${isActive ? "text-white" : "text-[#52525b] group-hover/item:text-[#171717]"}`}
                         >
                           <SidebarIcon icon={item.icon} />
                         </span>
                         {showUserSidebar ? (
                           <span
-                            className={`dashboard-sidebar-label app-body hidden min-w-0 flex-1 truncate whitespace-nowrap text-[13px] font-medium lg:block ${isActive ? "text-white" : itemLocked ? "text-[#a1a1aa]" : "text-[#52525b] group-hover/item:text-[#171717]"}`}
+                            className={`dashboard-sidebar-label app-body hidden truncate whitespace-nowrap text-[13px] font-medium lg:block ${isActive ? "text-white" : "text-[#52525b] group-hover/item:text-[#171717]"}`}
                           >
                             {item.label}
                           </span>
                         ) : null}
-                        {showUserSidebar && itemLocked ? (
-                          <svg className="hidden size-3.5 shrink-0 text-amber-500 lg:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                            <rect x="4" y="11" width="16" height="10" rx="2" />
-                            <path d="M8 11V7a4 4 0 1 1 8 0v4" />
-                          </svg>
-                        ) : null}
                         {!showUserSidebar ? (
                           <span className="app-label pointer-events-none absolute left-[calc(100%+10px)] z-50 hidden min-w-max translate-x-1 rounded-md border border-[#eaeaea] bg-white px-2.5 py-1 text-[12px] text-[#171717] opacity-0 shadow-md transition group-hover/item:translate-x-0 group-hover/item:opacity-100 lg:block">
-                            {item.label}{itemLocked ? " (Locked)" : ""}
+                            {item.label}
                           </span>
                         ) : null}
                       </Link>
@@ -1129,18 +1068,12 @@ function DashboardSidebarChrome({
                         aria-expanded={whatsAppExpanded}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className={`grid size-6 shrink-0 place-items-center ${whatsappModuleLocked ? "text-[#a1a1aa]" : "text-[#25D366]"}`}>
+                          <span className="grid size-6 shrink-0 place-items-center text-[#25D366]">
                             <WhatsAppBrandIcon className="size-4.5 shrink-0" />
                           </span>
-                          <span className={`truncate text-[13px] font-medium ${whatsappModuleLocked ? "text-[#a1a1aa]" : "text-[#171717]"}`}>
+                          <span className="truncate text-[13px] font-medium text-[#171717]">
                             WhatsApp
                           </span>
-                          {whatsappModuleLocked ? (
-                            <svg className="size-3.5 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                              <rect x="4" y="11" width="16" height="10" rx="2" />
-                              <path d="M8 11V7a4 4 0 1 1 8 0v4" />
-                            </svg>
-                          ) : null}
                         </div>
                         <svg
                           className={`size-3.5 text-[#71717a] transition-transform duration-200 ${whatsAppExpanded ? "" : "rotate-180"
@@ -1235,67 +1168,6 @@ function DashboardSidebarChrome({
             </div>
           ))}
         </nav>
-
-        {showUserSidebar && !isPartnerOrCustomer && sidebarPlanStatus ? (
-          <div className="hidden lg:block lg:mb-2">
-            {sidebarPlanStatus.displayMode === "plan_renewal" ? (
-              <Link
-                href="/dashboard/billing"
-                className="block rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] hover:bg-amber-100/70 transition"
-              >
-                <div className="flex items-center justify-between font-bold text-amber-800">
-                  <span>Plan Renewal Due</span>
-                  {sidebarPlanStatus.isWalletNegative ? (
-                    <span className="text-rose-700">-₹{Math.abs(sidebarPlanStatus.walletBalanceInr).toLocaleString("en-IN")}</span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 text-[10px] text-amber-700">Renew monthly call plan →</p>
-              </Link>
-            ) : sidebarPlanStatus.isWalletNegative ? (
-              <Link
-                href="/dashboard/billing"
-                className="block rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] hover:bg-rose-100/70 transition"
-              >
-                <div className="flex items-center justify-between font-bold text-rose-700">
-                  <span>Wallet Minus</span>
-                  <span>-₹{Math.abs(sidebarPlanStatus.walletBalanceInr).toLocaleString("en-IN")}</span>
-                </div>
-                <p className="mt-0.5 text-[10px] text-rose-600">Recharge required for numbers →</p>
-              </Link>
-            ) : sidebarPlanStatus.displayMode === "calls_remaining" && sidebarPlanStatus.monthlyCalls.limit ? (
-              <Link
-                href="/dashboard/analytics"
-                className="block rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] hover:bg-blue-50 transition"
-              >
-                <div className="flex items-center justify-between font-bold text-slate-900">
-                  <span>{sidebarPlanStatus.activeVoicePlan?.name ?? "Plan"} Calls</span>
-                  <span className="text-blue-700">
-                    {(sidebarPlanStatus.monthlyCalls.remaining ?? 0).toLocaleString("en-IN")} left
-                  </span>
-                </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
-                  <div
-                    className="h-full rounded-full bg-blue-600"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round(
-                          (sidebarPlanStatus.monthlyCalls.usedInCycle /
-                            Math.max(1, sidebarPlanStatus.monthlyCalls.limit)) *
-                            100,
-                        ),
-                      )}%`,
-                    }}
-                  />
-                </div>
-                <p className="mt-1 text-[10px] text-slate-500">
-                  Connected calls only · {sidebarPlanStatus.monthlyCalls.usedInCycle.toLocaleString("en-IN")} /{" "}
-                  {sidebarPlanStatus.monthlyCalls.limit.toLocaleString("en-IN")}
-                </p>
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
 
         <div className="relative shrink-0 lg:mb-2" ref={accountMenuRef}>
           <button
@@ -1475,54 +1347,6 @@ function DashboardSidebarChrome({
                 </div>
               </form>
             )}
-          </div>
-        </div>
-      ) : null}
-
-      {lockedModulePrompt ? (
-        <div
-          className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <div className="flex items-start gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600 border border-amber-200">
-                <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                  <rect x="4" y="11" width="16" height="10" rx="2" />
-                  <path d="M8 11V7a4 4 0 1 1 8 0v4" />
-                </svg>
-              </span>
-              <div>
-                <h3 className="text-base font-bold text-slate-900">{lockedModulePrompt} is currently locked</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Your workspace is currently set to{" "}
-                  <strong>
-                    {productProfile?.selectedModule === "voice" ? "Voice AI only" : "WhatsApp only"}
-                  </strong>
-                  . Switch to <strong>Voice + WhatsApp</strong> in Billing &amp; Plans to unlock {lockedModulePrompt} and get an automatic 5% bundle discount on monthly plans.
-                </p>
-              </div>
-            </div>
-            <div className="mt-5 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setLockedModulePrompt("")}
-                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLockedModulePrompt("");
-                  router.push("/dashboard/billing");
-                }}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-              >
-                Unlock in Billing &amp; Plans
-              </button>
-            </div>
           </div>
         </div>
       ) : null}

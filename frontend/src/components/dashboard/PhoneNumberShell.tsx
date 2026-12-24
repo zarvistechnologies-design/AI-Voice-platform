@@ -11,13 +11,11 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 
-import { useBrand } from "@/components/branding/BrandProvider";
 import {
   DashboardSidebar,
   getDashboardSidebarInitialState,
 } from "@/components/dashboard/DashboardSidebar";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
-import { VobizSubAccountPoolPanel } from "@/components/dashboard/VobizSubAccountPoolPanel";
 import {
   getServerSession,
   getSession,
@@ -217,7 +215,6 @@ function searchVobizInventory(input: { country: string; search?: string }) {
 }
 
 export function PhoneNumberShell() {
-  const brand = useBrand();
   const router = useRouter();
   const session = useSyncExternalStore(
     subscribeToSession,
@@ -605,18 +602,6 @@ export function PhoneNumberShell() {
           ) : null}
           {error ? (
             <Notice tone="error" message={error} onClose={() => setError("")} />
-          ) : null}
-
-          {brand.source !== "white_label" && !session?.organization?.whiteLabelAccountId ? (
-            <VobizSubAccountPoolPanel
-              agents={agents.map((a) => ({ id: a._id, name: a.name }))}
-              onProvisioned={() => {
-                void voiceApi
-                  .phoneNumbers()
-                  .then((numberResponse) => setNumbers(numberResponse.numbers))
-                  .catch(() => undefined);
-              }}
-            />
           ) : null}
 
           <section className="overflow-hidden rounded-xl border border-[#eaeaea] bg-white">

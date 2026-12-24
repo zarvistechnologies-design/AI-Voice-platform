@@ -4,81 +4,13 @@ import { getAuthHeaders } from "@/lib/auth";
 export type AdminSection =
   | "overview"
   | "users"
-  | "plans"
   | "operations"
   | "economics"
   | "invoices"
   | "white-label"
   | "support"
   | "emails"
-  | "team"
   | "audit";
-
-export type AdminPlanVoiceItem = {
-  key: string;
-  name: string;
-  description: string;
-  monthlyCallsLimit: number;
-  monthlyPriceInr: number;
-  freeNumbersIncluded: number;
-  unlimitedMessaging: boolean;
-  badge: string;
-  enabled: boolean;
-};
-
-export type AdminPlanWhatsAppItem = {
-  key: string;
-  name: string;
-  description: string;
-  monthlyPriceInr: number;
-  teamSeats: number;
-  broadcastEnabled: boolean;
-  broadcastRateInr: number;
-  razorpayIntegration: boolean;
-  scheduleCampaigns: boolean;
-  failedMessageRetry: boolean;
-  features: string[];
-  badge: string;
-  enabled: boolean;
-};
-
-export type AdminPlanCatalogResponse = {
-  catalog: {
-    gstRatePercent: number;
-    bundleDiscountPercent: number;
-    extraPhoneNumberMonthlyInr: number;
-    voicePlans: AdminPlanVoiceItem[];
-    whatsappPlans: AdminPlanWhatsAppItem[];
-    updatedByEmail?: string;
-    updatedAt?: string;
-  };
-  vobizMaster: {
-    configured: boolean;
-    source: string;
-    authId: string;
-    inboundTrunkId?: string;
-    outboundTrunkId?: string;
-    updatedByEmail?: string;
-    updatedAt?: string | null;
-  };
-};
-
-export type AdminVobizPoolNumber = {
-  _id: string;
-  e164: string;
-  providerNumberId?: string;
-  country: string;
-  region: string;
-  monthlyPriceInr: number;
-  status: "available" | "reserved" | "assigned";
-  assignedOrgId?: string;
-  assignedOrgName?: string;
-  assignedSubAccountId?: string;
-  reservedByOrgId?: string;
-  reservedByOrgName?: string;
-  isFreePlanNumber?: boolean;
-  notes?: string;
-};
 
 export type DisplayCurrency = "INR" | "USD";
 
@@ -303,48 +235,7 @@ export type AdminInvoiceRecord = {
 
 export type AdminUserDetailResponse = {
   inrPerUsd?: number;
-  organization: AdminUserRow & {
-    updatedAt?: string;
-    whiteLabelAccountId?: string;
-    whiteLabelOwnerAccountId?: string;
-    productProfile?: {
-      onboardingCompleted?: boolean;
-      selectedModule?: "voice" | "whatsapp" | "both";
-      voiceBillingMode?: "per_minute" | "call_plan";
-      voicePlanKey?: string;
-      whatsappPlanKey?: string;
-      planStatus?: string;
-      planStartedAt?: string | null;
-      planExpiresAt?: string | null;
-      bundleDiscountApplied?: boolean;
-      bundleDiscountPercent?: number;
-      freeNumbersQuota?: number;
-      freeNumbersClaimed?: number;
-      overrides?: {
-        customDiscountPercent?: number | null;
-        customMonthlyCallLimit?: number | null;
-        customFreeNumbers?: number | null;
-        customVoicePlanPriceInr?: number | null;
-        customWhatsappPlanPriceInr?: number | null;
-        notes?: string;
-      };
-      vobizSubAccount?: {
-        subAccountAuthId?: string;
-        subAccountName?: string;
-        subAccountEmail?: string;
-        businessType?: string;
-        kycStatus?: string;
-        kycCallsBlocked?: boolean;
-        panStatus?: string;
-        panMasked?: string;
-        panVerifiedName?: string;
-        gstStatus?: string;
-        gstMasked?: string;
-        gstVerifiedName?: string;
-        kycLastCheckedAt?: string | null;
-      };
-    };
-  };
+  organization: AdminUserRow & { updatedAt?: string; whiteLabelAccountId?: string; whiteLabelOwnerAccountId?: string };
   owner: AdminUserRow["owner"] & { platformRole?: string; loginAttempts?: number } | null;
   members: Array<{
     _id: string;
@@ -916,51 +807,6 @@ export const adminApi = {
   whiteLabelOverview() {
     return adminFetch<AdminWhiteLabelOverviewResponse>("/white-label/overview");
   },
-  teamDirectory() {
-    return adminFetch<AdminTeamDirectoryResponse>("/team");
-  },
-  upsertTeamMember(body: {
-    email: string;
-    name?: string;
-    password?: string;
-    teamName?: string;
-    permissions: string[];
-    active?: boolean;
-    leaderId?: string | null;
-  }) {
-    return adminFetch<{
-      createdAccount: boolean;
-      generatedPassword?: string;
-      member: { id: string; name: string; email: string };
-    }>("/team", {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-  },
-  updateTeamMember(
-    userId: string,
-    body: {
-      permissions?: string[];
-      teamName?: string;
-      active?: boolean;
-      leaderId?: string | null;
-      name?: string;
-    },
-  ) {
-    return adminFetch<{ member: { id: string; name: string; email: string } }>(
-      `/team/${encodeURIComponent(userId)}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify(body),
-      },
-    );
-  },
-  removeTeamMember(userId: string) {
-    return adminFetch<{ removed: boolean; id: string }>(
-      `/team/${encodeURIComponent(userId)}`,
-      { method: "DELETE" },
-    );
-  },
   auditLogs(page = 1, action = "") {
     const query = new URLSearchParams({ page: String(page), limit: "50" });
     if (action) query.set("action", action);
@@ -1027,135 +873,6 @@ export const adminApi = {
       body: JSON.stringify(body),
     });
   },
-  getPlanCatalog() {
-    return adminFetch<AdminPlanCatalogResponse>("/plans/catalog");
-  },
-  updatePlanCatalog(body: {
-    gstRatePercent: number;
-    bundleDiscountPercent: number;
-    extraPhoneNumberMonthlyInr: number;
-    voicePlans: AdminPlanVoiceItem[];
-    whatsappPlans: AdminPlanWhatsAppItem[];
-  }) {
-    return adminFetch<{ ok: boolean; catalog: AdminPlanCatalogResponse["catalog"] }>("/plans/catalog", {
-      method: "PUT",
-      body: JSON.stringify(body),
-    });
-  },
-  updateUserPlanOverride(
-    orgId: string,
-    body: {
-      onboardingCompleted?: boolean;
-      selectedModule?: "voice" | "whatsapp" | "both";
-      voiceBillingMode?: "per_minute" | "call_plan";
-      voicePlanKey?: string;
-      whatsappPlanKey?: string;
-      planStatus?: string;
-      extendDays?: number;
-      customDiscountPercent?: number | null;
-      customMonthlyCallLimit?: number | null;
-      customFreeNumbers?: number | null;
-      customVoicePlanPriceInr?: number | null;
-      customWhatsappPlanPriceInr?: number | null;
-      notes?: string;
-    },
-  ) {
-    return adminFetch<{ ok: boolean; productProfile: NonNullable<AdminUserDetailResponse["organization"]["productProfile"]>; callsUsedInCycle: number }>(
-      `/users/${encodeURIComponent(orgId)}/plan-override`,
-      { method: "PATCH", body: JSON.stringify(body) },
-    );
-  },
-  saveVobizMasterConfig(body: {
-    authId: string;
-    authToken?: string;
-    inboundTrunkId?: string;
-    outboundTrunkId?: string;
-  }) {
-    return adminFetch<{ ok: boolean; vobizMaster: AdminPlanCatalogResponse["vobizMaster"] }>("/vobiz/master-config", {
-      method: "PUT",
-      body: JSON.stringify(body),
-    });
-  },
-  syncUserVobizKyc(orgId: string) {
-    return adminFetch<{ ok: boolean; vobizSubAccount: Record<string, unknown> }>(
-      `/users/${encodeURIComponent(orgId)}/vobiz-kyc/sync`,
-      { method: "POST" },
-    );
-  },
-  listVobizPool(status = "all") {
-    return adminFetch<{ numbers: AdminVobizPoolNumber[] }>(`/vobiz/pool?status=${encodeURIComponent(status)}`);
-  },
-  syncVobizPool() {
-    return adminFetch<{ ok: boolean; totalMasterOwned: number; added: number; updated: number }>("/vobiz/pool/sync", {
-      method: "POST",
-    });
-  },
-  browseVobizInventory(params: { country?: string; search?: string; page?: number }) {
-    const q = new URLSearchParams();
-    if (params.country) q.set("country", params.country);
-    if (params.search) q.set("search", params.search);
-    if (params.page) q.set("page", String(params.page));
-    return adminFetch<{ numbers: Array<{ e164: string; country: string; region?: string; monthly_fee?: number }> }>(
-      `/vobiz/inventory?${q.toString()}`,
-    );
-  },
-  buyVobizInventoryToPool(body: { e164: string; monthlyPriceInr?: number; notes?: string }) {
-    return adminFetch<{ ok: boolean; number: AdminVobizPoolNumber }>("/vobiz/pool/buy", {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-  },
-  updateVobizPoolNumber(poolNumberId: string, body: { monthlyPriceInr?: number; region?: string; notes?: string }) {
-    return adminFetch<{ ok: boolean; number: AdminVobizPoolNumber }>(`/vobiz/pool/${encodeURIComponent(poolNumberId)}`, {
-      method: "PATCH",
-      body: JSON.stringify(body),
-    });
-  },
-  releaseVobizPoolNumber(poolNumberId: string) {
-    return adminFetch<{ ok: boolean; number: AdminVobizPoolNumber }>(`/vobiz/pool/${encodeURIComponent(poolNumberId)}/release`, {
-      method: "POST",
-    });
-  },
-};
-
-export type AdminPermissionDefinition = {
-  key: string;
-  label: string;
-  description: string;
-  group: string;
-  section?: string;
-};
-
-export type AdminRolePreset = {
-  id: string;
-  label: string;
-  description: string;
-  permissions: string[];
-};
-
-export type AdminTeamMemberRow = {
-  id: string;
-  name: string;
-  email: string;
-  emailVerified: boolean;
-  twoFactorEnabled: boolean;
-  lastLoginAt?: string | null;
-  createdAt: string;
-  platformRole: "super_admin" | "admin_team" | "support" | "user";
-  isSuperAdmin: boolean;
-  adminPermissions: string[];
-  adminTeamActive: boolean;
-  adminTeamName: string;
-  adminTeamLeaderId?: string | null;
-  leader?: { id: string; name: string; email: string } | null;
-};
-
-export type AdminTeamDirectoryResponse = {
-  members: AdminTeamMemberRow[];
-  catalog: AdminPermissionDefinition[];
-  presets: AdminRolePreset[];
-  grantablePermissions: string[];
-  isGlobalTeamAdmin: boolean;
 };
 
 export function formatMoneyMajor(value: number, currency = "INR") {

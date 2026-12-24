@@ -17,10 +17,8 @@ import { AdminEmailsSection } from "./AdminEmailsSection";
 import { AdminInvoicesSection } from "./AdminInvoicesSection";
 import { AdminOperationsSection } from "./AdminOperationsSection";
 import { AdminOverviewSection } from "./AdminOverviewSection";
-import { AdminPlansSection } from "./AdminPlansSection";
 import { AdminSidebar, type SidebarNavItem } from "./AdminSidebar";
 import { AdminSupportSection } from "./AdminSupportSection";
-import { AdminTeamSection } from "./AdminTeamSection";
 import { AdminUsersSection } from "./AdminUsersSection";
 import { AdminWhiteLabelSection } from "./AdminWhiteLabelSection";
 import { RecordOfflinePaymentModal } from "./RecordOfflinePaymentModal";
@@ -33,10 +31,6 @@ const SECTION_META: Record<AdminSection, { title: string; subtitle: string }> = 
   users: {
     title: "Users & Workspaces",
     subtitle: "Per-user analytics, workspace diagnostics, credits, invoices, email, and lifecycle.",
-  },
-  plans: {
-    title: "Plans & Vobiz Pool",
-    subtitle: "Edit Voice & WhatsApp plans, bundle discounts, Vobiz Master credentials & number pool.",
   },
   operations: {
     title: "Live Operations & Telephony",
@@ -62,10 +56,6 @@ const SECTION_META: Record<AdminSection, { title: string; subtitle: string }> = 
     title: "Communications",
     subtitle: "Send branded emails to individual or multiple users and inspect delivery logs.",
   },
-  team: {
-    title: "Team Access & Permissions",
-    subtitle: "Grant granular checkbox permissions and organize admin staff or department sub-teams.",
-  },
   audit: {
     title: "Audit Logs",
     subtitle: "Track all privileged super-admin operations across billing, lifecycle, and white-label.",
@@ -75,10 +65,7 @@ const SECTION_META: Record<AdminSection, { title: string; subtitle: string }> = 
 export function AdminDashboardConsole() {
   const router = useRouter();
   const [authorized, setAuthorized] = useState(false);
-  const [platformRole, setPlatformRole] = useState<"user" | "support" | "admin_team" | "super_admin">("user");
-  const [adminPermissions, setAdminPermissions] = useState<string[]>([]);
-  const [adminTeamName, setAdminTeamName] = useState("");
-  const [adminUserId, setAdminUserId] = useState("");
+  const [platformRole, setPlatformRole] = useState<"user" | "support" | "super_admin">("user");
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
   const [adminName, setAdminName] = useState("Super Admin");
@@ -123,44 +110,8 @@ export function AdminDashboardConsole() {
         }
         setAdminName(session.name);
         setAdminEmail(session.email);
-        setAdminUserId(session.id);
         setPlatformRole(session.platformRole);
-        const perms = Array.isArray(session.adminPermissions) ? session.adminPermissions : [];
-        setAdminPermissions(perms);
-        setAdminTeamName(session.adminTeamName ?? "");
-        const canEnter =
-          session.platformRole === "super_admin" ||
-          session.platformRole === "support" ||
-          (session.platformRole === "admin_team" && session.adminTeamActive !== false);
-        setAuthorized(canEnter);
-        if (canEnter && session.platformRole !== "super_admin" && perms.length > 0) {
-          const check = (key: string) => perms.includes(key);
-          const firstAllowed: AdminSection =
-            check("overview.view")
-              ? "overview"
-              : check("users.view") || check("users.plans") || check("users.credits") || check("users.offline_payment")
-                ? "users"
-                : check("plans.view") || check("plans.manage")
-                  ? "plans"
-                  : check("operations.view")
-                    ? "operations"
-                    : check("economics.view")
-                      ? "economics"
-                      : check("invoices.view")
-                        ? "invoices"
-                        : check("white_label.view")
-                          ? "white-label"
-                          : check("support.view") || check("support.manage")
-                            ? "support"
-                            : check("emails.view") || check("emails.send")
-                              ? "emails"
-                              : check("team.manage") || check("team.manage_subteam")
-                                ? "team"
-                                : check("audit.view")
-                                  ? "audit"
-                                  : "overview";
-          setSection(firstAllowed);
-        }
+        setAuthorized(session.platformRole === "super_admin" || session.platformRole === "support");
         setLoading(false);
       })
       .catch((caught) => {
@@ -169,18 +120,8 @@ export function AdminDashboardConsole() {
       });
   }, [router]);
 
-  const isSuperAdmin = platformRole === "super_admin";
-
-  const hasPerm = useCallback(
-    (perm: string) => {
-      if (isSuperAdmin) return true;
-      return adminPermissions.includes(perm);
-    },
-    [adminPermissions, isSuperAdmin],
-  );
-
   const refreshSidebarCounts = useCallback(() => {
-    if (!authorized || !hasPerm("overview.view")) return;
+    if (!authorized) return;
     void adminApi
       .analytics(30)
       .then((res) => {
@@ -193,53 +134,43 @@ export function AdminDashboardConsole() {
       .catch(() => {
         // Non-blocking badge fetch
       });
-  }, [authorized, hasPerm]);
+  }, [authorized]);
 
   useEffect(() => {
     refreshSidebarCounts();
   }, [refreshSidebarCounts]);
 
-  const navItems = useMemo<SidebarNavItem[]>(() => {
-    const all: Array<SidebarNavItem & { allowed: boolean }> = [
-      { id: "overview", label: "Overview & Analytics", description: "System & usage reports", allowed: hasPerm("overview.view") },
+  const isSuperAdmin = platformRole === "super_admin";
+
+  const navItems = useMemo<SidebarNavItem[]>(
+    () => [
+      { id: "overview", label: "Overview & Analytics", description: "System & usage reports" },
       {
         id: "users",
         label: "Users",
         description: "Profiles, credits & status",
-        badge: counts.users || undefined,
-        allowed: hasPerm("users.view") || hasPerm("users.plans") || hasPerm("users.credits") || hasPerm("users.offline_payment"),
+        badge: counts.users,
       },
-      { id: "plans", label: "Plans & Vobiz Pool", description: "Pricing, discounts & DIDs", allowed: hasPerm("plans.view") || hasPerm("plans.manage") },
-      { id: "operations", label: "Live Ops & Calls", description: "Calls, numbers & webhooks", allowed: hasPerm("operations.view") },
-      { id: "economics", label: "Unit Economics", description: "Profit, alerts & referrals", allowed: hasPerm("economics.view") },
+      { id: "operations", label: "Live Ops & Calls", description: "Calls, numbers & webhooks" },
+      { id: "economics", label: "Unit Economics", description: "Profit, alerts & referrals" },
       {
         id: "invoices",
         label: "Invoices & GST",
         description: "Tax invoices & CSV export",
-        badge: counts.invoices || undefined,
-        allowed: hasPerm("invoices.view"),
+        badge: counts.invoices,
       },
       {
         id: "white-label",
         label: "White-Label",
         description: "Partners, credits & proofs",
-        badge: counts.wl || undefined,
-        allowed: hasPerm("white_label.view"),
+        badge: counts.wl,
       },
-      { id: "support", label: "Support & Banners", description: "Cases & announcements", allowed: hasPerm("support.view") || hasPerm("support.manage") },
-      { id: "emails", label: "Communications", description: "Emails & delivery logs", allowed: hasPerm("emails.view") || hasPerm("emails.send") },
-      { id: "team", label: "Team Access", description: "Checkboxes & sub-teams", allowed: hasPerm("team.manage") || hasPerm("team.manage_subteam") },
-      { id: "audit", label: "Audit Logs", description: "Security & activity trail", allowed: hasPerm("audit.view") },
-    ];
-    return all
-      .filter((item) => item.allowed)
-      .map((item) => ({
-        id: item.id,
-        label: item.label,
-        description: item.description,
-        ...(item.badge !== undefined ? { badge: item.badge } : {}),
-      }));
-  }, [counts.invoices, counts.users, counts.wl, hasPerm]);
+      { id: "support", label: "Support & Banners", description: "Cases & announcements" },
+      { id: "emails", label: "Communications", description: "Emails & delivery logs" },
+      { id: "audit", label: "Audit Logs", description: "Security & activity trail" },
+    ],
+    [counts.invoices, counts.users, counts.wl],
+  );
 
   function inspectUser(orgId: string) {
     setSelectedOrgId(orgId);
@@ -329,11 +260,7 @@ export function AdminDashboardConsole() {
         items={navItems}
         adminName={adminName}
         adminEmail={adminEmail}
-        adminRoleLabel={
-          isSuperAdmin
-            ? "Super Admin"
-            : adminTeamName || `Team (${adminPermissions.length} checks)`
-        }
+        adminRoleLabel={isSuperAdmin ? "Super Admin" : "Support Read-Only"}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onLogout={() => void logoutSession().then(() => router.replace("/login"))}
@@ -380,25 +307,21 @@ export function AdminDashboardConsole() {
                   </button>
                 ))}
               </div>
-              {hasPerm("users.view") ? (
-                <button
-                  type="button"
-                  onClick={() => setSection("users")}
-                  className="rounded-lg border border-[#eaeaea] bg-white px-3 py-1.5 text-xs font-semibold text-[#52525b] shadow-2xs transition hover:border-[#93c5fd] hover:bg-[#f4faf8]"
-                >
-                  Users
-                </button>
-              ) : null}
-              {hasPerm("invoices.view") ? (
-                <button
-                  type="button"
-                  onClick={() => setSection("invoices")}
-                  className="rounded-lg border border-[#eaeaea] bg-white px-3 py-1.5 text-xs font-semibold text-[#52525b] shadow-2xs transition hover:border-[#93c5fd] hover:bg-[#f4faf8]"
-                >
-                  Invoices &amp; GST
-                </button>
-              ) : null}
-              {hasPerm("users.offline_payment") ? (
+              <button
+                type="button"
+                onClick={() => setSection("users")}
+                className="rounded-lg border border-[#eaeaea] bg-white px-3 py-1.5 text-xs font-semibold text-[#52525b] shadow-2xs transition hover:border-[#93c5fd] hover:bg-[#f4faf8]"
+              >
+                Users
+              </button>
+              <button
+                type="button"
+                onClick={() => setSection("invoices")}
+                className="rounded-lg border border-[#eaeaea] bg-white px-3 py-1.5 text-xs font-semibold text-[#52525b] shadow-2xs transition hover:border-[#93c5fd] hover:bg-[#f4faf8]"
+              >
+                Invoices &amp; GST
+              </button>
+              {isSuperAdmin ? (
                 <button
                   type="button"
                   onClick={() => setGlobalPaymentOpen(true)}
@@ -407,15 +330,13 @@ export function AdminDashboardConsole() {
                   + Record NEFT / UPI Payment
                 </button>
               ) : null}
-              {hasPerm("emails.send") ? (
-                <button
-                  type="button"
-                  onClick={() => setSection("emails")}
-                  className="rounded-lg bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] px-3.5 py-1.5 text-xs font-bold text-white shadow-[0_3px_10px_rgba(37,99,235,0.22)] transition hover:brightness-105"
-                >
-                  + Send Email
-                </button>
-              ) : null}
+              <button
+                type="button"
+                onClick={() => setSection("emails")}
+                className="rounded-lg bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] px-3.5 py-1.5 text-xs font-bold text-white shadow-[0_3px_10px_rgba(37,99,235,0.22)] transition hover:brightness-105"
+              >
+                + Send Email
+              </button>
             </div>
           </div>
         </header>
@@ -459,11 +380,6 @@ export function AdminDashboardConsole() {
           {section === "users" ? (
             <AdminUsersSection
               isSuperAdmin={isSuperAdmin}
-              canManageLifecycle={hasPerm("users.lifecycle")}
-              canManageCredits={hasPerm("users.credits")}
-              canOfflinePayment={hasPerm("users.offline_payment")}
-              canManagePlans={hasPerm("users.plans")}
-              canSendEmail={hasPerm("emails.send")}
               displayCurrency={displayCurrency}
               selectedOrgId={selectedOrgId}
               onSelectOrgId={setSelectedOrgId}
@@ -472,10 +388,6 @@ export function AdminDashboardConsole() {
               onPreviewPartnerInvoice={previewPartnerInvoice}
               onDataMutated={refreshSidebarCounts}
             />
-          ) : null}
-
-          {section === "plans" ? (
-            <AdminPlansSection isSuperAdmin={hasPerm("plans.manage")} />
           ) : null}
 
           {section === "operations" ? (
@@ -494,7 +406,7 @@ export function AdminDashboardConsole() {
 
           {section === "support" ? (
             <AdminSupportSection
-              isSuperAdmin={hasPerm("support.manage")}
+              isSuperAdmin={isSuperAdmin}
               onInspectUser={inspectUser}
               onOpenEmailModal={openEmailForUser}
             />
@@ -503,7 +415,7 @@ export function AdminDashboardConsole() {
           {section === "invoices" ? (
             <AdminInvoicesSection
               displayCurrency={displayCurrency}
-              isSuperAdmin={hasPerm("users.offline_payment")}
+              isSuperAdmin={isSuperAdmin}
               onOpenRecordPayment={() => setGlobalPaymentOpen(true)}
               onPreviewInvoice={previewInvoice}
               onInspectUser={inspectUser}
@@ -522,12 +434,7 @@ export function AdminDashboardConsole() {
             <AdminEmailsSection
               key={emailTarget?.orgId ?? "compose"}
               initialTarget={emailTarget}
-              canSendEmail={hasPerm("emails.send")}
             />
-          ) : null}
-
-          {section === "team" ? (
-            <AdminTeamSection currentUserId={adminUserId} />
           ) : null}
 
           {section === "audit" ? <AdminAuditSection /> : null}

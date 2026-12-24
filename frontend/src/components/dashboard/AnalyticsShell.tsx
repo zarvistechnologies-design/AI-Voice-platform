@@ -14,7 +14,6 @@ import {
   getDashboardSidebarInitialState,
 } from "@/components/dashboard/DashboardSidebar";
 import { DashboardPageHeader } from "@/components/dashboard/DashboardPageHeader";
-import { CallPlanDashboardCard } from "@/components/dashboard/CallPlanDashboardCard";
 import {
   getServerSession,
   getSession,
@@ -223,7 +222,6 @@ export function AnalyticsShell() {
           }
         />
         <div className="dashboard-page-content w-full min-w-0 px-4 py-5 sm:px-6 sm:py-6">
-          <CallPlanDashboardCard />
           {notice ? (
             <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
               {notice}

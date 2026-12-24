@@ -1,38 +1,6 @@
 import { API_URL } from "@/lib/apiBase";
 import type { BrandConfig } from "@/lib/brand";
 
-export type OrganizationProductProfile = {
-  onboardingCompleted?: boolean;
-  selectedModule?: "voice" | "whatsapp" | "both";
-  voiceBillingMode?: "per_minute" | "call_plan";
-  voicePlanKey?: string;
-  whatsappPlanKey?: string;
-  planStatus?: "none" | "pending_payment" | "active" | "past_due" | "cancelled" | "expired";
-  planStartedAt?: string;
-  planExpiresAt?: string;
-  bundleDiscountApplied?: boolean;
-  bundleDiscountPercent?: number;
-  freeNumbersQuota?: number;
-  freeNumbersClaimed?: number;
-  overrides?: {
-    customDiscountPercent?: number | null;
-    customMonthlyCallLimit?: number | null;
-    customFreeNumbers?: number | null;
-    customVoicePlanPriceInr?: number | null;
-    customWhatsappPlanPriceInr?: number | null;
-    notes?: string;
-  };
-  vobizSubAccount?: {
-    subAccountAuthId?: string;
-    subAccountName?: string;
-    subAccountEmail?: string;
-    kycMode?: string;
-    businessType?: string;
-    kycStatus?: string;
-    kycCallsBlocked?: boolean;
-  };
-};
-
 export type AuthSession = {
   id: string;
   email: string;
@@ -40,10 +8,7 @@ export type AuthSession = {
   signedInAt: string;
   emailVerified: boolean;
   twoFactorEnabled: boolean;
-  platformRole: "user" | "support" | "admin_team" | "super_admin";
-  adminPermissions?: string[];
-  adminTeamName?: string;
-  adminTeamActive?: boolean;
+  platformRole: "user" | "support" | "super_admin";
   token?: string;
   organization?: {
     id: string;
@@ -57,7 +22,6 @@ export type AuthSession = {
     whiteLabelPlanName?: string;
     lifecycleStatus?: "active" | "suspended" | "archived";
     businessDetailsRequired?: boolean;
-    productProfile?: OrganizationProductProfile;
     brand?: BrandConfig;
   };
   whiteLabel?: {
@@ -77,10 +41,7 @@ type AuthResponse = {
     email: string;
     emailVerified: boolean;
     twoFactorEnabled: boolean;
-    platformRole?: "user" | "support" | "admin_team" | "super_admin";
-    adminPermissions?: string[];
-    adminTeamName?: string;
-    adminTeamActive?: boolean;
+    platformRole?: "user" | "support" | "super_admin";
     createdAt: string;
   };
   organization?: {
@@ -95,7 +56,6 @@ type AuthResponse = {
     whiteLabelPlanName?: string;
     lifecycleStatus?: "active" | "suspended" | "archived";
     businessDetailsRequired?: boolean;
-    productProfile?: OrganizationProductProfile;
     brand?: BrandConfig;
   };
   whiteLabel?: AuthSession["whiteLabel"];
@@ -139,9 +99,6 @@ function createSession(authResponse: AuthResponse): AuthSession {
     emailVerified: authResponse.user.emailVerified,
     twoFactorEnabled: authResponse.user.twoFactorEnabled,
     platformRole: authResponse.user.platformRole ?? "user",
-    adminPermissions: authResponse.user.adminPermissions,
-    adminTeamName: authResponse.user.adminTeamName,
-    adminTeamActive: authResponse.user.adminTeamActive,
     token: authResponse.token,
     organization: authResponse.organization
       ? {
@@ -296,9 +253,6 @@ export function getSession(): AuthSession | null {
       emailVerified: parsed.emailVerified ?? false,
       twoFactorEnabled: parsed.twoFactorEnabled ?? false,
       platformRole: parsed.platformRole ?? "user",
-      adminPermissions: parsed.adminPermissions,
-      adminTeamName: parsed.adminTeamName,
-      adminTeamActive: parsed.adminTeamActive,
       token: parsed.token,
       organization: parsed.organization,
       whiteLabel: parsed.whiteLabel,
@@ -358,10 +312,7 @@ async function validateSessionWithServer(session: AuthSession) {
       email: string;
       emailVerified: boolean;
       twoFactorEnabled: boolean;
-      platformRole?: "user" | "support" | "admin_team" | "super_admin";
-      adminPermissions?: string[];
-      adminTeamName?: string;
-      adminTeamActive?: boolean;
+      platformRole?: "user" | "support" | "super_admin";
       createdAt: string;
     };
     organization?: AuthSession["organization"];
@@ -384,9 +335,6 @@ async function validateSessionWithServer(session: AuthSession) {
     && session.emailVerified === data.user.emailVerified
     && session.twoFactorEnabled === data.user.twoFactorEnabled
     && session.platformRole === (data.user.platformRole ?? "user")
-    && JSON.stringify(session.adminPermissions ?? []) === JSON.stringify(data.user.adminPermissions ?? [])
-    && (session.adminTeamName ?? "") === (data.user.adminTeamName ?? "")
-    && (session.adminTeamActive ?? true) === (data.user.adminTeamActive ?? true)
     && session.organization?.id === data.organization?.id
     && session.organization?.name === data.organization?.name
     && session.organization?.slug === data.organization?.slug
@@ -416,9 +364,6 @@ async function validateSessionWithServer(session: AuthSession) {
     emailVerified: data.user.emailVerified,
     twoFactorEnabled: data.user.twoFactorEnabled,
     platformRole: data.user.platformRole ?? "user",
-    adminPermissions: data.user.adminPermissions,
-    adminTeamName: data.user.adminTeamName,
-    adminTeamActive: data.user.adminTeamActive,
     organization: data.organization
       ? {
           ...data.organization,

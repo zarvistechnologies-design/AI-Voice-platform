@@ -9,10 +9,8 @@ import {
   type ReactNode,
 } from "react";
 
-import { useBrand } from "@/components/branding/BrandProvider";
 import { billingApi } from "@/lib/billing";
 import { getServerSession, getSession, logoutSession, subscribeToSession } from "@/lib/auth";
-import { planApi, type WorkspaceProductStatus } from "@/lib/planApi";
 
 export type DashboardPageHeaderProps = {
   eyebrow?: ReactNode;
@@ -39,7 +37,6 @@ function creditLabel(balance: number | null, currency = "INR") {
 }
 
 export function DashboardWorkspaceBar() {
-  const brand = useBrand();
   const router = useRouter();
   const session = useSyncExternalStore(
     subscribeToSession,
@@ -65,10 +62,8 @@ export function DashboardWorkspaceBar() {
         : null,
     };
   });
-  const [planStatus, setPlanStatus] = useState<WorkspaceProductStatus | null>(null);
   const sessionUserId = session?.id ?? "";
   const sessionOrgId = session?.organization?.id ?? "";
-  const isWhiteLabelAccount = Boolean(session?.organization?.whiteLabelAccountId) || brand.source === "white_label";
 
   useEffect(() => {
     document.documentElement.setAttribute("data-dashboard-theme", "light");
@@ -106,14 +101,6 @@ export function DashboardWorkspaceBar() {
           });
       })
       .catch(() => undefined);
-      if (!isWhiteLabelAccount) {
-        void planApi
-          .getStatus()
-          .then((res) => {
-            if (!cancelled) setPlanStatus(res);
-          })
-          .catch(() => undefined);
-      }
     };
     refreshCredit(false);
     const timer = window.setInterval(() => refreshCredit(true), 60_000);
@@ -126,7 +113,7 @@ export function DashboardWorkspaceBar() {
       window.removeEventListener("focus", refreshCreditOnFocus);
       document.removeEventListener("visibilitychange", refreshCreditOnFocus);
     };
-  }, [isWhiteLabelAccount, sessionOrgId, sessionUserId]);
+  }, [sessionOrgId, sessionUserId]);
 
   if (!session) return null;
   const workspaceName =
@@ -161,59 +148,30 @@ export function DashboardWorkspaceBar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
-          {!isWhiteLabelAccount && planStatus?.displayMode === "calls_remaining" && planStatus.monthlyCalls.limit ? (
-            <Link
-              className="group inline-flex shrink-0 items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-blue-800 transition hover:bg-blue-100"
-              href="/dashboard/billing"
-              title="Monthly connected calls remaining — click to manage plan"
+          <Link
+            className="group inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#eaeaea] bg-[#fafafa] px-2.5 py-1 text-[12px] font-medium tabular-nums text-[#171717] transition hover:border-[#d4d4d8] hover:bg-[#f4f4f5] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800"
+            href="/dashboard/billing"
+            title={credit?.includedMinutesRemaining !== null && credit?.includedMinutesRemaining !== undefined && credit.includedMinutesRemaining > 0
+              ? `${credit.includedMinutesRemaining.toFixed(2)} included minutes remaining; wallet ${creditLabel(credit.balance, credit.currency)}. Open billing.`
+              : "Open billing"}
+          >
+            <span
+              className="grid size-3.5 place-items-center text-zinc-600 dark:text-zinc-300"
+              aria-hidden="true"
             >
-              <svg className="size-3.5 text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92Z" />
-              </svg>
-              <span>
-                {(planStatus.monthlyCalls.remaining ?? 0).toLocaleString("en-IN")} / {planStatus.monthlyCalls.limit.toLocaleString("en-IN")} calls left
-              </span>
-            </Link>
-          ) : !isWhiteLabelAccount && planStatus?.displayMode === "plan_renewal" ? (
-            <Link
-              className="group inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-amber-800 transition hover:bg-amber-100"
-              href="/dashboard/billing"
-              title="Monthly call plan cycle ended — renew plan"
-            >
-              <span>
-                Renewal Due{planStatus.isWalletNegative ? ` · -₹${Math.abs(planStatus.walletBalanceInr).toLocaleString("en-IN")}` : ""}
-              </span>
-            </Link>
-          ) : (
-            <Link
-              className={`group inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-medium tabular-nums transition ${
-                !isWhiteLabelAccount && planStatus?.isWalletNegative
-                  ? "border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                  : "border-[#eaeaea] bg-[#fafafa] text-[#171717] hover:border-[#d4d4d8] hover:bg-[#f4f4f5] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:border-zinc-700 dark:hover:bg-zinc-800"
-              }`}
-              href="/dashboard/billing"
-              title={credit?.includedMinutesRemaining !== null && credit?.includedMinutesRemaining !== undefined && credit.includedMinutesRemaining > 0
-                ? `${credit.includedMinutesRemaining.toFixed(2)} included minutes remaining; wallet ${creditLabel(credit.balance, credit.currency)}. Open billing.`
-                : "Open billing"}
-            >
-              <span
-                className="grid size-3.5 place-items-center text-zinc-600 dark:text-zinc-300"
-                aria-hidden="true"
+              <svg
+                className="size-3.5 fill-none stroke-current stroke-[1.8]"
+                viewBox="0 0 24 24"
               >
-                <svg
-                  className="size-3.5 fill-none stroke-current stroke-[1.8]"
-                  viewBox="0 0 24 24"
-                >
-                  <path d="M4 7.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
-                  <path d="M4 9V6.5a2 2 0 0 1 2-2h10" />
-                  <path d="M16 13.5h.01" />
-                </svg>
-              </span>
-              <span>
-                {creditLabel(credit?.balance ?? null, credit?.currency)}
-              </span>
-            </Link>
-          )}
+                <path d="M4 7.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
+                <path d="M4 9V6.5a2 2 0 0 1 2-2h10" />
+                <path d="M16 13.5h.01" />
+              </svg>
+            </span>
+            <span>
+              {creditLabel(credit?.balance ?? null, credit?.currency)}
+            </span>
+          </Link>
 
           <span className="hidden h-4 w-px bg-[#eaeaea] sm:block" aria-hidden="true" />
 
