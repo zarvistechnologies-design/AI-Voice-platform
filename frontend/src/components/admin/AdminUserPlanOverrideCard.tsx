@@ -71,6 +71,27 @@ export function AdminUserPlanOverrideCard({
     }
   }
 
+  async function handleKycDecision(action: "verify" | "reject" | "pending") {
+    setBusy(true);
+    setMsg("");
+    setErr("");
+    try {
+      await adminApi.updateUserKycStatus(detail.organization._id, { action });
+      setMsg(
+        action === "verify"
+          ? "Workspace telecom KYC approved — user can claim/buy Master Pool numbers."
+          : action === "reject"
+            ? "Workspace telecom KYC marked as rejected."
+            : "Workspace telecom KYC reset to pending.",
+      );
+      onSaved();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Failed to update KYC status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="rounded-xl border border-[#bfdbfe] bg-[#eff6ff]/60 p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -233,6 +254,69 @@ export function AdminUserPlanOverrideCard({
             className="h-8 rounded border border-[#eaeaea] bg-white px-2"
           />
         </label>
+      </div>
+
+      {/* Business Telecom KYC Review (Normal Master & Partner Account) */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#dbeafe] bg-white px-3 py-2.5">
+        <div className="space-y-0.5 text-[11px] text-[#52525b]">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong className="text-[#171717]">Business Telecom KYC:</strong>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                pp?.vobizSubAccount?.kycStatus === "verified" && !pp?.vobizSubAccount?.kycCallsBlocked
+                  ? "bg-emerald-50 text-emerald-700"
+                  : pp?.vobizSubAccount?.kycStatus === "failed"
+                    ? "bg-rose-50 text-rose-700"
+                    : "bg-amber-50 text-amber-800"
+              }`}
+            >
+              {pp?.vobizSubAccount?.kycStatus === "verified" && !pp?.vobizSubAccount?.kycCallsBlocked
+                ? "verified"
+                : pp?.vobizSubAccount?.kycStatus || "not_started"}
+            </span>
+            {pp?.vobizSubAccount?.businessType ? (
+              <span className="capitalize">({pp.vobizSubAccount.businessType.replaceAll("_", " ")})</span>
+            ) : null}
+          </div>
+          <p className="text-[11px] text-[#71717a]">
+            PAN: <strong className="font-mono text-[#171717]">{pp?.vobizSubAccount?.panMasked || "—"}</strong>
+            {pp?.vobizSubAccount?.panVerifiedName ? ` (${pp.vobizSubAccount.panVerifiedName})` : ""} ·{" "}
+            GSTIN: <strong className="font-mono text-[#171717]">{detail.organization.billingProfile?.gstin || pp?.vobizSubAccount?.gstMasked || "—"}</strong>
+          </p>
+        </div>
+        {isSuperAdmin ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {pp?.vobizSubAccount?.kycStatus !== "verified" || pp?.vobizSubAccount?.kycCallsBlocked ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleKycDecision("verify")}
+                className="rounded-md bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Approve KYC
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleKycDecision("pending")}
+                className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+              >
+                Set Pending
+              </button>
+            )}
+            {pp?.vobizSubAccount?.kycStatus !== "failed" ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleKycDecision("reject")}
+                className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                Reject KYC
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </div>
   );

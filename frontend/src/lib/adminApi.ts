@@ -54,6 +54,7 @@ export type AdminPlanCatalogResponse = {
   };
   vobizMaster: {
     configured: boolean;
+    accountMode?: "normal_master" | "partner_api";
     source: string;
     authId: string;
     inboundTrunkId?: string;
@@ -61,6 +62,26 @@ export type AdminPlanCatalogResponse = {
     updatedByEmail?: string;
     updatedAt?: string | null;
   };
+};
+
+export type AdminVobizKycRequest = {
+  orgId: string;
+  orgName: string;
+  orgSlug: string;
+  ownerName: string;
+  ownerEmail: string;
+  gstinOnProfile: string;
+  subAccountAuthId: string;
+  businessType: string;
+  kycStatus: string;
+  kycCallsBlocked: boolean;
+  panStatus: string;
+  panMasked: string;
+  panVerifiedName: string;
+  gstStatus: string;
+  gstMasked: string;
+  gstVerifiedName: string;
+  kycLastCheckedAt?: string | null;
 };
 
 export type AdminVobizPoolNumber = {
@@ -332,8 +353,16 @@ export type AdminUserDetailResponse = {
         subAccountAuthId?: string;
         subAccountName?: string;
         subAccountEmail?: string;
+        businessType?: string;
         kycStatus?: string;
         kycCallsBlocked?: boolean;
+        panStatus?: string;
+        panMasked?: string;
+        panVerifiedName?: string;
+        gstStatus?: string;
+        gstMasked?: string;
+        gstVerifiedName?: string;
+        kycLastCheckedAt?: string | null;
       };
     };
   };
@@ -1057,11 +1086,31 @@ export const adminApi = {
       { method: "PATCH", body: JSON.stringify(body) },
     );
   },
-  saveVobizMasterConfig(body: { authId: string; authToken?: string; inboundTrunkId?: string; outboundTrunkId?: string }) {
+  saveVobizMasterConfig(body: {
+    authId: string;
+    authToken?: string;
+    accountMode?: "normal_master" | "partner_api";
+    inboundTrunkId?: string;
+    outboundTrunkId?: string;
+  }) {
     return adminFetch<{ ok: boolean; vobizMaster: AdminPlanCatalogResponse["vobizMaster"] }>("/vobiz/master-config", {
       method: "PUT",
       body: JSON.stringify(body),
     });
+  },
+  listVobizKycRequests(status = "all") {
+    return adminFetch<{ requests: AdminVobizKycRequest[] }>(
+      `/vobiz/kyc-requests?status=${encodeURIComponent(status)}`,
+    );
+  },
+  updateUserKycStatus(
+    orgId: string,
+    body: { action: "verify" | "reject" | "pending"; verifiedName?: string; notes?: string },
+  ) {
+    return adminFetch<{ ok: boolean; vobizSubAccount: Record<string, unknown> }>(
+      `/users/${encodeURIComponent(orgId)}/kyc`,
+      { method: "PATCH", body: JSON.stringify(body) },
+    );
   },
   listVobizPool(status = "all") {
     return adminFetch<{ numbers: AdminVobizPoolNumber[] }>(`/vobiz/pool?status=${encodeURIComponent(status)}`);

@@ -6,6 +6,7 @@ import {
   type AdminPlanCatalogResponse,
   type AdminPlanVoiceItem,
   type AdminPlanWhatsAppItem,
+  type AdminVobizKycRequest,
   type AdminVobizPoolNumber,
 } from "@/lib/adminApi";
 
@@ -19,11 +20,14 @@ export function AdminPlansSection({ isSuperAdmin }: { isSuperAdmin: boolean }) {
 
   const [masterAuthId, setMasterAuthId] = useState("");
   const [masterAuthToken, setMasterAuthToken] = useState("");
+  const [vobizAccountMode, setVobizAccountMode] = useState<"normal_master" | "partner_api">("normal_master");
   const [inboundTrunkId, setInboundTrunkId] = useState("");
   const [outboundTrunkId, setOutboundTrunkId] = useState("");
 
   const [poolNumbers, setPoolNumbers] = useState<AdminVobizPoolNumber[]>([]);
   const [poolFilter, setPoolFilter] = useState("all");
+  const [kycRequests, setKycRequests] = useState<AdminVobizKycRequest[]>([]);
+  const [kycFilter, setKycFilter] = useState("all");
   const [invSearch, setInvSearch] = useState("");
   const [invCountry, setInvCountry] = useState("IN");
   const [invResults, setInvResults] = useState<Array<{ e164: string; country: string; region?: string; monthly_fee?: number }>>([]);
@@ -33,12 +37,12 @@ export function AdminPlansSection({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  const loadAll = useCallback(async () => {
-    try {
-      const [cat, pool] = await Promise.all([
-        adminApi.getPlanCatalog(),
-        adminApi.listVobizPool(poolFilter),
-      ]);
+  const applyLoadedData = useCallback(
+    (
+      cat: AdminPlanCatalogResponse,
+      pool: { numbers: AdminVobizPoolNumber[] },
+      kycRes: { requests: AdminVobizKycRequest[] },
+    ) => {
       setCatalogData(cat);
       setVoicePlans(cat.catalog.voicePlans);
       setWhatsappPlans(cat.catalog.whatsappPlans);
@@ -46,33 +50,39 @@ export function AdminPlansSection({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       setBundleDiscountPercent(cat.catalog.bundleDiscountPercent);
       setExtraNumberInr(cat.catalog.extraPhoneNumberMonthlyInr);
       setMasterAuthId(cat.vobizMaster.authId || "");
+      setVobizAccountMode(cat.vobizMaster.accountMode === "partner_api" ? "partner_api" : "normal_master");
       setInboundTrunkId(cat.vobizMaster.inboundTrunkId || "");
       setOutboundTrunkId(cat.vobizMaster.outboundTrunkId || "");
       setPoolNumbers(pool.numbers);
+      setKycRequests(kycRes.requests);
+    },
+    [],
+  );
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [cat, pool, kycRes] = await Promise.all([
+        adminApi.getPlanCatalog(),
+        adminApi.listVobizPool(poolFilter),
+        adminApi.listVobizKycRequests(kycFilter),
+      ]);
+      applyLoadedData(cat, pool, kycRes);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load plans & Vobiz pool.");
     }
-  }, [poolFilter]);
+  }, [applyLoadedData, poolFilter, kycFilter]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [cat, pool] = await Promise.all([
+        const [cat, pool, kycRes] = await Promise.all([
           adminApi.getPlanCatalog(),
           adminApi.listVobizPool(poolFilter),
+          adminApi.listVobizKycRequests(kycFilter),
         ]);
         if (cancelled) return;
-        setCatalogData(cat);
-        setVoicePlans(cat.catalog.voicePlans);
-        setWhatsappPlans(cat.catalog.whatsappPlans);
-        setGstRatePercent(cat.catalog.gstRatePercent);
-        setBundleDiscountPercent(cat.catalog.bundleDiscountPercent);
-        setExtraNumberInr(cat.catalog.extraPhoneNumberMonthlyInr);
-        setMasterAuthId(cat.vobizMaster.authId || "");
-        setInboundTrunkId(cat.vobizMaster.inboundTrunkId || "");
-        setOutboundTrunkId(cat.vobizMaster.outboundTrunkId || "");
-        setPoolNumbers(pool.numbers);
+        applyLoadedData(cat, pool, kycRes);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "Could not load plans & Vobiz pool.");
@@ -82,7 +92,7 @@ export function AdminPlansSection({ isSuperAdmin }: { isSuperAdmin: boolean }) {
     return () => {
       cancelled = true;
     };
-  }, [poolFilter]);
+  }, [applyLoadedData, poolFilter, kycFilter]);
 
   async function saveCatalog() {
     setBusy("catalog");
@@ -114,6 +124,7 @@ export function AdminPlansSection({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       await adminApi.saveVobizMasterConfig({
         authId: masterAuthId.trim(),
         ...(masterAuthToken.trim() ? { authToken: masterAuthToken.trim() } : {}),
+        accountMode: vobizAccountMode,
         inboundTrunkId: inboundTrunkId.trim() || undefined,
         outboundTrunkId: outboundTrunkId.trim() || undefined,
       });
@@ -433,7 +444,18 @@ export function AdminPlansSection({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           ) : null}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <label className="grid gap-1 text-xs">
+            <span className="font-semibold text-[#52525b]">Vobiz Mode</span>
+            <select
+              value={vobizAccountMode}
+              onChange={(e) => setVobizAccountMode(e.target.value as "normal_master" | "partner_api")}
+              className="h-9 rounded-lg border border-[#eaeaea] bg-white px-2.5 text-xs font-semibold text-[#171717]"
+            >
+              <option value="normal_master">Normal Master (Admin KYC)</option>
+              <option value="partner_api">Partner API (Sub-Account KYC)</option>
+            </select>
+          </label>
           <label className="grid gap-1 text-xs">
             <span className="font-semibold text-[#52525b]">Master Auth ID (MA_...)</span>
             <input
@@ -617,6 +639,145 @@ export function AdminPlansSection({ isSuperAdmin }: { isSuperAdmin: boolean }) {
             </table>
           </div>
         </div>
+      </section>
+
+      {/* User Business Telecom KYC Queue (Works in Normal Master & Partner API Modes) */}
+      <section className="rounded-2xl border border-[#eaeaea] bg-white p-5 shadow-2xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f4f4f5] pb-4">
+          <div>
+            <h2 className="text-base font-bold text-[#171717]">User Telecom KYC Verification ({kycRequests.length})</h2>
+            <p className="text-xs text-[#71717a]">
+              Review PAN / GSTIN submitted by customers for number activation in Normal Master mode, or override Partner KYC status.
+            </p>
+          </div>
+          <select
+            value={kycFilter}
+            onChange={(e) => setKycFilter(e.target.value)}
+            className="h-8 rounded-lg border border-[#eaeaea] bg-white px-2.5 text-xs font-semibold"
+          >
+            <option value="all">All KYC Records</option>
+            <option value="pending">Pending Review</option>
+            <option value="verified">Verified</option>
+            <option value="failed">Rejected</option>
+          </select>
+        </div>
+
+        {kycRequests.length === 0 ? (
+          <p className="py-6 text-center text-xs text-[#71717a]">
+            No customer KYC submissions found yet. You can also approve any workspace directly inside Users → Profile.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-[#eaeaea]">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#fafafa] text-[11px] uppercase text-[#71717a]">
+                <tr>
+                  <th className="px-3.5 py-2.5">Workspace / Owner</th>
+                  <th className="px-3.5 py-2.5">Entity Type</th>
+                  <th className="px-3.5 py-2.5">Submitted PAN / Name</th>
+                  <th className="px-3.5 py-2.5">GSTIN</th>
+                  <th className="px-3.5 py-2.5">Status</th>
+                  <th className="px-3.5 py-2.5 text-right">Admin Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f4f4f5]">
+                {kycRequests.map((req) => (
+                  <tr key={req.orgId}>
+                    <td className="px-3.5 py-2.5">
+                      <strong className="block text-[#171717]">{req.orgName}</strong>
+                      <span className="text-[11px] text-[#71717a]">{req.ownerEmail || req.orgSlug}</span>
+                    </td>
+                    <td className="px-3.5 py-2.5 capitalize text-[#52525b]">
+                      {req.businessType.replaceAll("_", " ")}
+                    </td>
+                    <td className="px-3.5 py-2.5">
+                      <span className="font-mono font-semibold text-[#171717]">
+                        {req.panMasked || "—"}
+                      </span>
+                      {req.panVerifiedName ? (
+                        <span className="block text-[11px] text-[#52525b]">{req.panVerifiedName}</span>
+                      ) : null}
+                    </td>
+                    <td className="px-3.5 py-2.5 font-mono text-[#52525b]">
+                      {req.gstinOnProfile || req.gstMasked || "—"}
+                      {req.gstVerifiedName ? (
+                        <span className="block font-sans text-[11px] text-[#71717a]">{req.gstVerifiedName}</span>
+                      ) : null}
+                    </td>
+                    <td className="px-3.5 py-2.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          req.kycStatus === "verified" && !req.kycCallsBlocked
+                            ? "bg-emerald-50 text-emerald-700"
+                            : req.kycStatus === "failed"
+                              ? "bg-rose-50 text-rose-700"
+                              : "bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {req.kycStatus === "verified" && !req.kycCallsBlocked ? "verified" : req.kycStatus}
+                      </span>
+                    </td>
+                    <td className="px-3.5 py-2.5 text-right">
+                      {isSuperAdmin ? (
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {req.kycStatus !== "verified" || req.kycCallsBlocked ? (
+                            <button
+                              type="button"
+                              disabled={Boolean(busy)}
+                              onClick={() =>
+                                void (async () => {
+                                  setBusy(`kyc:${req.orgId}`);
+                                  setNotice("");
+                                  setError("");
+                                  try {
+                                    await adminApi.updateUserKycStatus(req.orgId, { action: "verify" });
+                                    setNotice(`Approved telecom KYC for ${req.orgName}.`);
+                                    await loadAll();
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : "Could not approve KYC.");
+                                  } finally {
+                                    setBusy("");
+                                  }
+                                })()
+                              }
+                              className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              {busy === `kyc:${req.orgId}` ? "..." : "Approve KYC"}
+                            </button>
+                          ) : null}
+                          {req.kycStatus !== "failed" ? (
+                            <button
+                              type="button"
+                              disabled={Boolean(busy)}
+                              onClick={() =>
+                                void (async () => {
+                                  setBusy(`kyc-rej:${req.orgId}`);
+                                  setNotice("");
+                                  setError("");
+                                  try {
+                                    await adminApi.updateUserKycStatus(req.orgId, { action: "reject" });
+                                    setNotice(`Rejected / blocked KYC for ${req.orgName}.`);
+                                    await loadAll();
+                                  } catch (err) {
+                                    setError(err instanceof Error ? err.message : "Could not reject KYC.");
+                                  } finally {
+                                    setBusy("");
+                                  }
+                                })()
+                              }
+                              className="rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

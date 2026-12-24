@@ -64,6 +64,7 @@ export type PlanQuote = {
 };
 
 export type VobizSubAccountStatus = {
+  accountMode?: "normal_master" | "partner_api";
   hasSubAccount: boolean;
   subAccountAuthId: string;
   subAccountName?: string;
@@ -180,9 +181,9 @@ async function planRequest<T>(path: string, init: RequestInit = {}): Promise<T> 
     headers,
   });
 
-  const payload = (await response.json().catch(() => ({}))) as { error?: string } & T;
+  const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string } & T;
   if (!response.ok) {
-    throw new Error(payload.error || "Request failed.");
+    throw new Error(payload.message || payload.error || "Request failed.");
   }
   return payload;
 }
@@ -263,20 +264,26 @@ export const planApi = {
   },
 
   async getVobizKycStatus(): Promise<VobizSubAccountStatus> {
-    return planRequest("/api/plans/vobiz/kyc-status");
+    return planRequest("/api/plans/vobiz/kyc/status");
   },
 
-  async verifyPan(pan: string): Promise<{ result: unknown; status: VobizSubAccountStatus }> {
+  async verifyPan(
+    pan: string,
+    options?: { businessType?: string; legalName?: string },
+  ): Promise<{ result: unknown; status: VobizSubAccountStatus }> {
     return planRequest("/api/plans/vobiz/kyc/verify-pan", {
       method: "POST",
-      body: JSON.stringify({ pan }),
+      body: JSON.stringify({ pan, ...(options ?? {}) }),
     });
   },
 
-  async verifyGst(gstin: string): Promise<{ result: unknown; status: VobizSubAccountStatus }> {
+  async verifyGst(
+    gstin: string,
+    options?: { businessType?: string; legalName?: string },
+  ): Promise<{ result: unknown; status: VobizSubAccountStatus }> {
     return planRequest("/api/plans/vobiz/kyc/verify-gst", {
       method: "POST",
-      body: JSON.stringify({ gstin }),
+      body: JSON.stringify({ gstin, ...(options ?? {}) }),
     });
   },
 
@@ -301,15 +308,20 @@ export const planApi = {
     });
   },
 
-  async createHostedKycSession(): Promise<{
+  async createHostedKycSession(input?: {
+    flowType?: "widget" | "email";
+    businessType?: string;
+  }): Promise<{
     sessionId?: string;
     widgetUrl?: string;
+    widget_url?: string;
     status?: string;
+    mode?: string;
     message?: string;
   }> {
-    return planRequest("/api/plans/vobiz/kyc/hosted-session", {
+    return planRequest("/api/plans/vobiz/kyc/session", {
       method: "POST",
-      body: JSON.stringify({ flowType: "widget" }),
+      body: JSON.stringify({ flowType: input?.flowType ?? "widget", ...(input?.businessType ? { businessType: input.businessType } : {}) }),
     });
   },
 
