@@ -203,6 +203,10 @@ export function WhatsAppLiveChatView({
   const humanCount = conversations.filter((c) => c.mode === "human").length;
   const messagesScrollRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    setGlobalModeOverride(null);
+  }, [defaultConversationMode]);
+
   // Load message history & support cases when selected conversation changes
   useEffect(() => {
     if (!selectedConversation?._id) return;
@@ -330,17 +334,19 @@ export function WhatsAppLiveChatView({
     }
   }
 
-  async function handleToggleMode() {
-    if (!selectedConversation?._id) return;
-    const nextMode = selectedConversation.mode === "ai" ? "human" : "ai";
+  async function handleResumeChatAi(conversationId: string) {
     try {
-      const res = await whatsappApi.toggleMode(selectedConversation._id, nextMode);
+      const res = await whatsappApi.toggleMode(conversationId, "ai");
       if (res.ok && res.conversation) {
         setSelectedConversation(res.conversation);
+        setBulkNotice({ ok: true, text: "AI resumed for this chat." });
         onRefresh();
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not toggle mode");
+      setBulkNotice({
+        ok: false,
+        text: err instanceof Error ? err.message : "Could not resume AI for this chat",
+      });
     }
   }
 
@@ -676,19 +682,25 @@ export function WhatsAppLiveChatView({
                   </div>
                 </div>
 
-                {/* Handover Toggle + Compact Details Trigger */}
+                {/* Global Status Badge + Compact Details Trigger */}
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleToggleMode}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[11.5px] font-medium transition ${
-                      selectedConversation.mode === "ai"
-                        ? "border-[#d1d7db] bg-white text-[#111b21] hover:bg-[#fafafa] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-750"
-                        : "border-[#00a884] bg-[#00a884] text-white hover:bg-[#008069] dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                    }`}
-                  >
-                    {selectedConversation.mode === "ai" ? "Take Over from AI" : "Hand Back to AI"}
-                  </button>
+                  {effectiveGlobalMode === "human" ? (
+                    <span className="inline-flex h-8 items-center rounded-md border border-[#f5c2c7] bg-[#fff5f5] px-2.5 text-[11.5px] font-medium text-[#b42318] dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                      Human Mode (All Chats)
+                    </span>
+                  ) : selectedConversation.mode === "human" ? (
+                    <button
+                      type="button"
+                      onClick={() => handleResumeChatAi(selectedConversation._id)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#00a884] bg-[#00a884] px-2.5 text-[11.5px] font-medium text-white transition hover:bg-[#008069] dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                    >
+                      Human Active · Resume AI
+                    </button>
+                  ) : (
+                    <span className="inline-flex h-8 items-center rounded-md border border-[#d1d7db] bg-white px-2.5 text-[11.5px] font-medium text-[#008069] dark:border-zinc-700 dark:bg-zinc-800 dark:text-emerald-400">
+                      AI Active
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

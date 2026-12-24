@@ -254,7 +254,9 @@ export type WhatsAppFlowNode = {
   | "tag_contact"
   | "webhook"
   | "api_request"
+  | "set_variable"
   | "handover";
+  variableAssignments?: Array<{ variableName: string; valueTemplate: string; mode?: "text" | "math" }>;
   ecommerceProvider?: "auto" | "shopify" | "woocommerce" | "custom_ecommerce";
   ecommerceQuery?: string;
   ecommerceLimit?: number;

@@ -1014,6 +1014,7 @@ export function WhatsAppFlowStepInspector({
               <option value="tag_contact">🏷 Tag WhatsApp Contact</option>
               <option value="voice_call">☎ Place AI Voice Confirmation Call</option>
               <option value="api_request">🔌 Two-Way REST API Request</option>
+              <option value="set_variable">🧮 Set / Calculate Variable(s)</option>
               <option value="webhook">🔗 External HTTPS Webhook POST</option>
               <option value="handover">👤 Handover to Human Agent</option>
             </select>
@@ -1149,6 +1150,80 @@ export function WhatsAppFlowStepInspector({
                 onChange={(e) => onPatchNode(selectedNode.id, { tagValue: e.target.value })}
                 placeholder="vip_shopper"
               />
+            </div>
+          )}
+
+          {selectedNode.actionKind === "set_variable" && (
+            <div className="space-y-2 rounded-lg border border-indigo-200/80 bg-indigo-50/40 p-2.5 dark:border-indigo-900/40 dark:bg-indigo-950/20">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-indigo-800 dark:text-indigo-300">
+                  Variable Assignments
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPatchNode(selectedNode.id, {
+                      variableAssignments: [
+                        ...(selectedNode.variableAssignments || []),
+                        { variableName: "total", valueTemplate: "{{selected_price}} * {{qty}}", mode: "math" },
+                      ],
+                    })
+                  }
+                  className="text-[11px] font-bold text-indigo-700 dark:text-indigo-400"
+                >
+                  + Add Variable
+                </button>
+              </div>
+              {(selectedNode.variableAssignments || []).map((item, idx) => (
+                <div key={`var-${idx}`} className="grid grid-cols-12 items-center gap-1">
+                  <input
+                    className="col-span-4 h-7 rounded border border-slate-200 bg-white px-2 text-[11px] dark:border-zinc-800 dark:bg-zinc-950"
+                    value={item.variableName}
+                    onChange={(e) => {
+                      const next = (selectedNode.variableAssignments || []).map((v, i) =>
+                        i === idx ? { ...v, variableName: e.target.value } : v,
+                      );
+                      onPatchNode(selectedNode.id, { variableAssignments: next });
+                    }}
+                    placeholder="var_name"
+                  />
+                  <input
+                    className="col-span-5 h-7 rounded border border-slate-200 bg-white px-2 text-[11px] dark:border-zinc-800 dark:bg-zinc-950"
+                    value={item.valueTemplate}
+                    onChange={(e) => {
+                      const next = (selectedNode.variableAssignments || []).map((v, i) =>
+                        i === idx ? { ...v, valueTemplate: e.target.value } : v,
+                      );
+                      onPatchNode(selectedNode.id, { variableAssignments: next });
+                    }}
+                    placeholder="{{price}} * {{qty}}"
+                  />
+                  <select
+                    className="col-span-2 h-7 rounded border border-slate-200 bg-white px-1 text-[10.5px] dark:border-zinc-800 dark:bg-zinc-950"
+                    value={item.mode || "text"}
+                    onChange={(e) => {
+                      const next = (selectedNode.variableAssignments || []).map((v, i) =>
+                        i === idx ? { ...v, mode: e.target.value as "text" | "math" } : v,
+                      );
+                      onPatchNode(selectedNode.id, { variableAssignments: next });
+                    }}
+                  >
+                    <option value="text">Text</option>
+                    <option value="math">Math</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPatchNode(selectedNode.id, {
+                        variableAssignments: (selectedNode.variableAssignments || []).filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="col-span-1 text-center text-rose-500"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 

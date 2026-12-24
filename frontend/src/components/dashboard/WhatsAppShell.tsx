@@ -267,7 +267,12 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
           return res;
         }));
         const getConversations = () => (conversationsPromise ??= whatsappApi.listConversations().then((res) => {
-          if (res.ok) setConversations(res.conversations || []);
+          if (res.ok) {
+            setConversations(res.conversations || []);
+            if (res.defaultConversationMode) {
+              setAgentConfig((prev) => ({ ...prev, defaultConversationMode: res.defaultConversationMode }));
+            }
+          }
           return res;
         }));
         const getForms = () => (formsPromise ??= whatsappApi.listForms().then((res) => {
