@@ -601,6 +601,39 @@ async function copyWebhookUrl() {
   }
 }
   const selected = graph?.nodes.find((node) => node.id === selectedId);
+  const selectedWaTemplate = useMemo(
+    () => (selected?.type === "whatsapp" ? whatsAppTemplates.find((t) => t.name === selected.config.templateName) : undefined),
+    [selected, whatsAppTemplates],
+  );
+  async function uploadNodeMediaFile(file: File | undefined, mode: "header" | { cardIndex: number }) {
+    if (!file || !selected) return;
+    try {
+      setNotice("Uploading WhatsApp media asset...");
+      const phoneId = selected.config.senderPhoneNumberId && selected.config.senderPhoneNumberId !== "auto"
+        ? selected.config.senderPhoneNumberId
+        : undefined;
+      const uploaded = await whatsappApi.uploadTemplateHeaderSample(file, phoneId);
+      const url = uploaded.mediaUrl || "";
+      if (!url) {
+        setError("Uploaded sample handle, but no public media URL was returned. Paste a public HTTPS image URL directly.");
+        return;
+      }
+      if (mode === "header") {
+        patchConfig(selected.id, "headerMediaUrl", url);
+      } else {
+        const expectedCount = selectedWaTemplate?.carouselCards?.length || 1;
+        const lines = String(selected.config.carouselMediaUrls || "")
+          .split(/\n+/)
+          .map((s) => s.trim());
+        while (lines.length < expectedCount) lines.push("");
+        lines[mode.cardIndex] = url;
+        patchConfig(selected.id, "carouselMediaUrls", lines.join("\n"));
+      }
+      setNotice("Uploaded media URL added.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload media asset.");
+    }
+  }
   const role = session?.organization?.role;
   const isReadOnly = role === "viewer";
   const isAdmin = role === "owner" || role === "admin";
@@ -808,7 +841,18 @@ async function copyWebhookUrl() {
                     {whatsAppTemplates.length > 0 ? (
                       <select value={selected.config.templateName || ""} onChange={(event) => {
                         const tmpl = whatsAppTemplates.find((t) => t.name === event.target.value);
-                        patchNode(selected.id, { config: { ...selected.config, templateName: event.target.value, language: tmpl?.language || selected.config.language || "en" } });
+                        const savedCarouselUrls = tmpl?.headerType === "CAROUSEL" && tmpl.carouselCards?.length
+                          ? tmpl.carouselCards.map((c) => c.headerMediaUrl || "").join("\n")
+                          : undefined;
+                        patchNode(selected.id, {
+                          config: {
+                            ...selected.config,
+                            templateName: event.target.value,
+                            language: tmpl?.language || selected.config.language || "en",
+                            ...(savedCarouselUrls ? { carouselMediaUrls: savedCarouselUrls } : {}),
+                            ...(tmpl?.headerMediaUrl ? { headerMediaUrl: tmpl.headerMediaUrl } : {}),
+                          },
+                        });
                       }}>
                         <option value="">Choose an approved template</option>
                         {whatsAppTemplates.map((t) => <option key={t._id} value={t.name}>{t.name} ({t.category})</option>)}
@@ -819,6 +863,66 @@ async function copyWebhookUrl() {
                   </label>
                   <label className="automation-field">Language code<input value={selected.config.language || "en"} onChange={(event) => patchConfig(selected.id, "language", event.target.value)} placeholder="en" /></label>
                   <label className="automation-field">Body variables, comma separated<input value={selected.config.bodyVariables || ""} onChange={(event) => patchConfig(selected.id, "bodyVariables", event.target.value)} placeholder="{{name}}, {{phone}}, {{outcome}}, {{summary}}" /></label>
+                  {selectedWaTemplate && ["IMAGE", "VIDEO", "DOCUMENT"].includes(String(selectedWaTemplate.headerType).toUpperCase()) && (
+                    <div className="automation-field">
+                      <span>Header media URL ({selectedWaTemplate.headerType})</span>
+                      <input
+                        value={selected.config.headerMediaUrl || ""}
+                        onChange={(event) => patchConfig(selected.id, "headerMediaUrl", event.target.value)}
+                        placeholder="https://..."
+                      />
+                      <input
+                        type="file"
+                        accept={selectedWaTemplate.headerType === "IMAGE" ? "image/*" : selectedWaTemplate.headerType === "VIDEO" ? "video/mp4" : "application/pdf"}
+                        onChange={(event) => void uploadNodeMediaFile(event.target.files?.[0], "header")}
+                      />
+                    </div>
+                  )}
+                  {(selectedWaTemplate?.headerType === "CAROUSEL" || Boolean(selected.config.carouselMediaUrls)) && (
+                    <div className="automation-field">
+                      <span>Carousel card media URLs ({selectedWaTemplate?.carouselCards?.length || "per card"}, one HTTPS URL per line)</span>
+                      <textarea
+                        rows={Math.min(6, Math.max(3, selectedWaTemplate?.carouselCards?.length || 3))}
+                        value={selected.config.carouselMediaUrls || ""}
+                        onChange={(event) => patchConfig(selected.id, "carouselMediaUrls", event.target.value)}
+                        placeholder={"https://cdn.example.com/card-1.jpg\nhttps://cdn.example.com/card-2.jpg"}
+                      />
+                      {selectedWaTemplate?.carouselCards && selectedWaTemplate.carouselCards.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {selectedWaTemplate.carouselCards.map((card, cIdx) => {
+                            const currentUrl = String(selected.config.carouselMediaUrls || "")
+                              .split(/\n+/)
+                              .map((s) => s.trim())[cIdx] || "";
+                            return (
+                              <div key={cIdx} className="flex items-center gap-1.5 text-[11px]">
+                                <span className="w-12 shrink-0 text-[#71717a]">Card {cIdx + 1}</span>
+                                <input
+                                  value={currentUrl}
+                                  onChange={(event) => {
+                                    const nextLines = String(selected.config.carouselMediaUrls || "").split(/\n+/);
+                                    while (nextLines.length < selectedWaTemplate.carouselCards!.length) nextLines.push("");
+                                    nextLines[cIdx] = event.target.value;
+                                    patchConfig(selected.id, "carouselMediaUrls", nextLines.join("\n"));
+                                  }}
+                                  placeholder={card.bodyText || `Card ${cIdx + 1} URL`}
+                                  className="min-w-0 flex-1"
+                                />
+                                <label className="cursor-pointer rounded border border-[#d4d4d8] px-1.5 py-0.5 text-[10px]">
+                                  Upload
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    accept={card.headerFormat === "VIDEO" ? "video/mp4" : "image/*"}
+                                    onChange={(event) => void uploadNodeMediaFile(event.target.files?.[0], { cardIndex: cIdx })}
+                                  />
+                                </label>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
               <p className="automation-inspector-help">Supports multiple WhatsApp numbers, approved templates, or AI-generated contextual messages using {"{{name}}"}, {"{{phone}}"}, {"{{outcome}}"}, {"{{summary}}"}, {"{{paymentLink}}"}, {"{{calendlyLink}}"}, {"{{calendarTime}}"}, {"{{crmStage}}"}, and {"{{caseNumber}}"}.</p>

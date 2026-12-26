@@ -481,9 +481,13 @@ export function WhatsAppFlowStepInspector({
                   value={selectedNode.templateName || ""}
                   onChange={(e) => {
                     const tpl = templates.find((t) => t.name === e.target.value);
+                    const savedCarouselUrls = tpl?.headerType === "CAROUSEL" && tpl.carouselCards?.length
+                      ? tpl.carouselCards.map((c) => c.headerMediaUrl || "").filter(Boolean).join("\n")
+                      : undefined;
                     onPatchNode(selectedNode.id, {
                       templateName: e.target.value,
                       templateLanguage: tpl?.language || selectedNode.templateLanguage || "en_US",
+                      ...(savedCarouselUrls ? { carouselMediaUrls: savedCarouselUrls } : {}),
                     });
                   }}
                 >
@@ -524,6 +528,18 @@ export function WhatsAppFlowStepInspector({
                   placeholder="{{name}}, {{orderNumber}}, {{trackingUrl}}"
                 />
               </div>
+              {(selectedTemplate?.headerType === "CAROUSEL" || Boolean(selectedNode.carouselMediaUrls)) && (
+                <div className="wa-field">
+                  <label htmlFor="wa-insp-tpl-carousel">Carousel Card Media URLs (1 URL per line)</label>
+                  <textarea
+                    id="wa-insp-tpl-carousel"
+                    rows={3}
+                    value={selectedNode.carouselMediaUrls || ""}
+                    onChange={(e) => onPatchNode(selectedNode.id, { carouselMediaUrls: e.target.value })}
+                    placeholder={"https://cdn.example.com/card-1.jpg\nhttps://cdn.example.com/card-2.jpg"}
+                  />
+                </div>
+              )}
               {selectedTemplate && (
                 <p className="rounded border border-indigo-200 bg-white p-2 text-[10.5px] text-slate-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
                   {selectedTemplate.bodyText}

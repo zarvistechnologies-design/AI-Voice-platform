@@ -8,6 +8,14 @@ export type WhatsAppTemplateButton = {
   value?: string;
 };
 
+export type WhatsAppTemplateCarouselCard = {
+  headerFormat: "IMAGE" | "VIDEO";
+  headerMediaHandle?: string;
+  headerMediaUrl?: string;
+  bodyText: string;
+  buttons: WhatsAppTemplateButton[];
+};
+
 export type WhatsAppTemplate = {
   _id: string;
   wabaId?: string;
@@ -18,16 +26,17 @@ export type WhatsAppTemplate = {
   category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
   language: string;
   status: "APPROVED" | "PENDING" | "REJECTED";
-  headerType: "NONE" | "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT";
+  headerType: "NONE" | "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "CAROUSEL";
   headerText?: string;
   headerMediaUrl?: string;
   bodyText: string;
   footerText?: string;
   buttons: WhatsAppTemplateButton[];
+  carouselCards?: WhatsAppTemplateCarouselCard[];
   createdAt: string;
 };
 
-export type WhatsAppTemplateHeaderType = "NONE" | "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT";
+export type WhatsAppTemplateHeaderType = "NONE" | "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT" | "CAROUSEL";
 
 export type WhatsAppContactGroup = {
   _id: string;
@@ -217,6 +226,7 @@ export type WhatsAppFlowNode = {
   templateName?: string;
   templateLanguage?: string;
   templateVariables?: string;
+  carouselMediaUrls?: string;
   catalogId?: string;
   productRetailerIds?: string;
   triggerAdId?: string;
@@ -573,7 +583,13 @@ export const whatsappApi = {
     to: string,
     message?: string,
     fromPhoneNumberId?: string,
-    templateOpts?: { templateName?: string; language?: string; variables?: string[] },
+    templateOpts?: {
+      templateName?: string;
+      language?: string;
+      variables?: string[];
+      headerMediaUrl?: string;
+      carouselMediaUrls?: string[];
+    },
   ) => req<{ ok: boolean; messageId?: string; sentTo?: string; sentFromPhoneNumberId?: string; connectionType?: string; error?: string }>("/api/integrations/whatsapp/test-message", {
     method: "POST",
     body: JSON.stringify({
@@ -583,6 +599,8 @@ export const whatsappApi = {
       ...(templateOpts?.templateName ? { templateName: templateOpts.templateName } : {}),
       ...(templateOpts?.language ? { language: templateOpts.language } : {}),
       ...(templateOpts?.variables?.length ? { variables: templateOpts.variables } : {}),
+      ...(templateOpts?.headerMediaUrl ? { headerMediaUrl: templateOpts.headerMediaUrl } : {}),
+      ...(templateOpts?.carouselMediaUrls?.length ? { carouselMediaUrls: templateOpts.carouselMediaUrls } : {}),
     }),
   }),
   disconnect: (phoneNumberId?: string) => {
@@ -619,7 +637,7 @@ export const whatsappApi = {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data?.message || data?.error || `Upload failed (${response.status})`);
-    return data as { ok: boolean; handle: string };
+    return data as { ok: boolean; handle: string; mediaUrl?: string };
   },
   createTemplate: (data: Partial<WhatsAppTemplate> & { headerMediaHandle?: string; phoneNumberId?: string; wabaId?: string }) =>
     req<{ ok: boolean; template: WhatsAppTemplate }>("/api/whatsapp/templates", {

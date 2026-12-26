@@ -1,7 +1,37 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import type { WhatsAppAccountItem, WhatsAppTemplate, WhatsAppTemplateButton, WhatsAppTemplateHeaderType } from "@/lib/whatsapp";
+import type {
+  WhatsAppAccountItem,
+  WhatsAppTemplate,
+  WhatsAppTemplateButton,
+  WhatsAppTemplateCarouselCard,
+  WhatsAppTemplateHeaderType,
+} from "@/lib/whatsapp";
+
+type CarouselCardDraft = WhatsAppTemplateCarouselCard & {
+  mediaName?: string;
+  uploading?: boolean;
+};
+
+function defaultCarouselCards(): CarouselCardDraft[] {
+  return [
+    {
+      headerFormat: "IMAGE",
+      headerMediaHandle: "",
+      headerMediaUrl: "",
+      bodyText: "Featured Option 1",
+      buttons: [{ type: "URL", text: "Order Now", value: "https://example.com" }],
+    },
+    {
+      headerFormat: "IMAGE",
+      headerMediaHandle: "",
+      headerMediaUrl: "",
+      bodyText: "Featured Option 2",
+      buttons: [{ type: "URL", text: "Order Now", value: "https://example.com" }],
+    },
+  ];
+}
 import { whatsappApi } from "@/lib/whatsapp";
 
 interface WhatsAppTemplatesViewProps {
@@ -194,6 +224,7 @@ export function WhatsAppTemplatesView({
   const [newHeaderType, setNewHeaderType] = useState<WhatsAppTemplateHeaderType>("TEXT");
   const [newHeaderText, setNewHeaderText] = useState("Appointment Confirmed");
   const [newHeaderMediaHandle, setNewHeaderMediaHandle] = useState("");
+  const [newHeaderMediaUrl, setNewHeaderMediaUrl] = useState("");
   const [newHeaderMediaName, setNewHeaderMediaName] = useState("");
   const [uploadingHeaderMedia, setUploadingHeaderMedia] = useState(false);
   const [newBodyText, setNewBodyText] = useState(
@@ -203,6 +234,8 @@ export function WhatsAppTemplatesView({
   const [newButtons, setNewButtons] = useState<WhatsAppTemplateButton[]>([
     { type: "QUICK_REPLY", text: "Confirm", value: "CONFIRM" },
   ]);
+  const [newCarouselFormat, setNewCarouselFormat] = useState<"IMAGE" | "VIDEO">("IMAGE");
+  const [newCarouselCards, setNewCarouselCards] = useState<CarouselCardDraft[]>(defaultCarouselCards);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
 
@@ -333,6 +366,27 @@ export function WhatsAppTemplatesView({
         })),
       });
     }
+    if (inspectedTemplate.headerType === "CAROUSEL" && inspectedTemplate.carouselCards?.length) {
+      components.push({
+        type: "carousel",
+        cards: inspectedTemplate.carouselCards.map((card, idx) => ({
+          card_index: idx,
+          components: [
+            {
+              type: "header",
+              parameters: [
+                {
+                  type: (card.headerFormat || "IMAGE").toLowerCase(),
+                  [(card.headerFormat || "IMAGE").toLowerCase()]: {
+                    link: card.headerMediaUrl || `https://cdn.example.com/card-${idx + 1}.jpg`,
+                  },
+                },
+              ],
+            },
+          ],
+        })),
+      });
+    }
     return JSON.stringify(
       {
         messaging_product: "whatsapp",
@@ -383,18 +437,98 @@ export function WhatsAppTemplatesView({
 
   function handleDuplicateTemplate(tpl: WhatsAppTemplate) {
     setNewName(`${tpl.name}_copy`);
-    setNewCategory(tpl.category);
+    setNewCategory(tpl.headerType === "CAROUSEL" ? "MARKETING" : tpl.category);
     setNewLanguage(tpl.language || "en_US");
-    setNewHeaderType(tpl.headerType === "TEXT" ? "TEXT" : "NONE");
+    setNewHeaderType(tpl.headerType === "CAROUSEL" ? "CAROUSEL" : tpl.headerType === "TEXT" ? "TEXT" : "NONE");
     setNewHeaderText(tpl.headerText || "");
     setNewHeaderMediaHandle("");
     setNewHeaderMediaName("");
     setNewBodyText(tpl.bodyText);
     setNewFooterText(tpl.footerText || "");
     setNewButtons(tpl.buttons ? tpl.buttons.map((b) => ({ ...b })) : []);
+    if (tpl.headerType === "CAROUSEL" && tpl.carouselCards?.length) {
+      const firstFmt = tpl.carouselCards[0]?.headerFormat === "VIDEO" ? "VIDEO" : "IMAGE";
+      setNewCarouselFormat(firstFmt);
+      setNewCarouselCards(
+        tpl.carouselCards.map((c) => ({
+          headerFormat: firstFmt,
+          headerMediaHandle: "",
+          headerMediaUrl: c.headerMediaUrl || "",
+          bodyText: c.bodyText || "",
+          buttons: c.buttons?.length ? c.buttons.map((b) => ({ ...b })) : [{ type: "URL", text: "Order Now", value: "" }],
+        })),
+      );
+    } else {
+      setNewCarouselFormat("IMAGE");
+      setNewCarouselCards(defaultCarouselCards());
+    }
     setCreateError("");
     setInspectTemplateId("");
     setShowCreateModal(true);
+  }
+
+  function addCarouselCard() {
+    setNewCarouselCards((prev) => {
+      if (prev.length >= 10) return prev;
+      const templateBtn = prev[0]?.buttons?.[0]
+        ? { ...prev[0].buttons[0] }
+        : { type: "URL" as const, text: "Order Now", value: "https://example.com" };
+      return [
+        ...prev,
+        {
+          headerFormat: newCarouselFormat,
+          headerMediaHandle: "",
+          headerMediaUrl: "",
+          bodyText: `Item ${prev.length + 1}`,
+          buttons: [templateBtn],
+        },
+      ];
+    });
+  }
+
+  function removeCarouselCard(idx: number) {
+    setNewCarouselCards((prev) => (prev.length <= 2 ? prev : prev.filter((_, i) => i !== idx)));
+  }
+
+  function updateCarouselCard(idx: number, patch: Partial<CarouselCardDraft>) {
+    setNewCarouselCards((prev) => prev.map((c, i) => (i === idx ? { ...c, ...patch } : c)));
+  }
+
+  function applyFirstCardButtonsToAll() {
+    setNewCarouselCards((prev) => {
+      const firstButtons = prev[0]?.buttons?.map((b) => ({ ...b })) || [];
+      return prev.map((card, i) => (i === 0 ? card : { ...card, buttons: firstButtons.map((b) => ({ ...b })) }));
+    });
+  }
+
+  async function handleCarouselCardMediaUpload(idx: number, file?: File) {
+    if (!file) return;
+    setCreateError("");
+    setNewCarouselCards((prev) =>
+      prev.map((c, i) => (i === idx ? { ...c, uploading: true, mediaName: file.name } : c)),
+    );
+    try {
+      const result = await whatsappApi.uploadTemplateHeaderSample(file, resolvedCreatePhoneId || undefined);
+      setNewCarouselCards((prev) =>
+        prev.map((c, i) =>
+          i === idx
+            ? {
+                ...c,
+                uploading: false,
+                headerFormat: newCarouselFormat,
+                headerMediaHandle: result.handle,
+                headerMediaUrl: result.mediaUrl || c.headerMediaUrl || "",
+                mediaName: file.name,
+              }
+            : c,
+        ),
+      );
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : `Could not upload card ${idx + 1} sample.`);
+      setNewCarouselCards((prev) =>
+        prev.map((c, i) => (i === idx ? { ...c, uploading: false, mediaName: "" } : c)),
+      );
+    }
   }
 
   function insertNextVariable() {
@@ -433,6 +567,7 @@ export function WhatsAppTemplatesView({
 
   async function handleHeaderMediaUpload(file?: File) {
     setNewHeaderMediaHandle("");
+    setNewHeaderMediaUrl("");
     setNewHeaderMediaName("");
     if (!file) return;
     setUploadingHeaderMedia(true);
@@ -440,6 +575,7 @@ export function WhatsAppTemplatesView({
     try {
       const result = await whatsappApi.uploadTemplateHeaderSample(file, resolvedCreatePhoneId || undefined);
       setNewHeaderMediaHandle(result.handle);
+      setNewHeaderMediaUrl(result.mediaUrl || "");
       setNewHeaderMediaName(file.name);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Could not upload the sample to Meta.");
@@ -458,6 +594,23 @@ export function WhatsAppTemplatesView({
       setCreateError("Upload a sample file for the media header before submitting the template.");
       return;
     }
+    const isCarousel = newHeaderType === "CAROUSEL";
+    if (isCarousel) {
+      if (newCarouselCards.length < 2 || newCarouselCards.length > 10) {
+        setCreateError("Carousel templates require between 2 and 10 cards.");
+        return;
+      }
+      const missingUpload = newCarouselCards.findIndex((c) => !c.headerMediaHandle?.trim());
+      if (missingUpload !== -1) {
+        setCreateError(`Upload a sample ${newCarouselFormat.toLowerCase()} for Card ${missingUpload + 1} before submitting.`);
+        return;
+      }
+      const missingBtn = newCarouselCards.findIndex((c) => !c.buttons?.[0]?.text?.trim());
+      if (missingBtn !== -1) {
+        setCreateError(`Enter a button label for Card ${missingBtn + 1}.`);
+        return;
+      }
+    }
     setCreating(true);
     setCreateError("");
     try {
@@ -468,22 +621,43 @@ export function WhatsAppTemplatesView({
           .toLowerCase()
           .replace(/[^a-z0-9_]+/g, "_")
           .replace(/^_+|_+$/g, ""),
-        category: newCategory,
+        category: isCarousel ? "MARKETING" : newCategory,
         language: newLanguage.trim() || "en_US",
         phoneNumberId: resolvedCreatePhoneId || undefined,
         wabaId: targetAccount?.wabaId || undefined,
         headerType: newHeaderType,
         headerText: newHeaderType === "TEXT" ? newHeaderText.trim() : undefined,
         headerMediaHandle: newHeaderMediaHandle || undefined,
+        headerMediaUrl: ["IMAGE", "VIDEO", "DOCUMENT"].includes(newHeaderType) ? newHeaderMediaUrl || undefined : undefined,
         bodyText: newBodyText.trim(),
-        footerText: newFooterText.trim() || undefined,
-        buttons: newButtons
-          .filter((b) => b.text.trim())
-          .map((b) => ({
-            type: b.type,
-            text: b.text.trim(),
-            value: b.value?.trim() || b.text.trim().toUpperCase().replace(/\s+/g, "_"),
-          })),
+        footerText: !isCarousel && newFooterText.trim() ? newFooterText.trim() : undefined,
+        buttons: !isCarousel
+          ? newButtons
+              .filter((b) => b.text.trim())
+              .map((b) => ({
+                type: b.type,
+                text: b.text.trim(),
+                value: b.value?.trim() || b.text.trim().toUpperCase().replace(/\s+/g, "_"),
+              }))
+          : [],
+        ...(isCarousel
+          ? {
+              carouselCards: newCarouselCards.map((c) => ({
+                headerFormat: newCarouselFormat,
+                headerMediaHandle: c.headerMediaHandle || "",
+                headerMediaUrl: c.headerMediaUrl || "",
+                bodyText: c.bodyText.trim(),
+                buttons: (c.buttons || [])
+                  .filter((b) => b.text.trim())
+                  .slice(0, 2)
+                  .map((b) => ({
+                    type: b.type === "QUICK_REPLY" ? "QUICK_REPLY" : "URL",
+                    text: b.text.trim(),
+                    value: b.value?.trim() || "https://example.com",
+                  })),
+              })),
+            }
+          : {}),
       });
       setShowCreateModal(false);
       setNewName("");
@@ -504,10 +678,21 @@ export function WhatsAppTemplatesView({
       const header = inspectedTemplate.headerText ? `*${inspectedTemplate.headerText}*\n\n` : "";
       const footer = inspectedTemplate.footerText ? `\n\n_${inspectedTemplate.footerText}_` : "";
       const fullMessage = `${header}${interpolatedInspectedBody}${footer}`;
+      const orderedVars = activeVars.map((v) => sampleVars[v] || `Sample_${v}`);
+      const cardUrls = (inspectedTemplate.carouselCards || [])
+        .map((c) => String(c.headerMediaUrl || "").trim())
+        .filter(Boolean);
       const res = await whatsappApi.sendTestMessage(
         testPhone.trim(),
         fullMessage,
         inspectedTemplate.phoneNumberId || undefined,
+        {
+          templateName: inspectedTemplate.name,
+          language: inspectedTemplate.language,
+          variables: orderedVars,
+          headerMediaUrl: inspectedTemplate.headerMediaUrl || undefined,
+          carouselMediaUrls: cardUrls.length ? cardUrls : undefined,
+        },
       );
       setTestNotice({
         ok: true,
@@ -795,8 +980,12 @@ export function WhatsAppTemplatesView({
                             </span>
                           </td>
                           <td className="px-4 py-2.5 whitespace-nowrap text-[11.5px] text-[#52525b] tabular-nums">
-                            {varCount > 0 ? `${varCount} var${varCount === 1 ? "" : "s"}` : "Static"}
-                            {btnCount > 0 ? ` · ${btnCount} btn${btnCount === 1 ? "" : "s"}` : ""}
+                            {tpl.headerType === "CAROUSEL"
+                              ? `Carousel (${tpl.carouselCards?.length || 0} cards)`
+                              : varCount > 0
+                                ? `${varCount} var${varCount === 1 ? "" : "s"}`
+                                : "Static"}
+                            {tpl.headerType !== "CAROUSEL" && btnCount > 0 ? ` · ${btnCount} btn${btnCount === 1 ? "" : "s"}` : ""}
                             {tpl.headerText ? " · Header" : ""}
                           </td>
                           <td className="px-4 py-2.5 whitespace-nowrap">
@@ -978,6 +1167,9 @@ export function WhatsAppTemplatesView({
                         setNewHeaderType(next);
                         setNewHeaderMediaHandle("");
                         setNewHeaderMediaName("");
+                        if (next === "CAROUSEL") {
+                          setNewCategory("MARKETING");
+                        }
                       }}
                       className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717]"
                     >
@@ -986,6 +1178,7 @@ export function WhatsAppTemplatesView({
                       <option value="IMAGE">Image</option>
                       <option value="VIDEO">Video</option>
                       <option value="DOCUMENT">Document (PDF)</option>
+                      <option value="CAROUSEL">Carousel (2–10 Media Cards)</option>
                     </select>
                     {newHeaderType === "TEXT" && (
                       <input
@@ -1020,86 +1213,236 @@ export function WhatsAppTemplatesView({
                       required
                       value={newBodyText}
                       onChange={(e) => setNewBodyText(e.target.value)}
-                      placeholder="Hi {{1}}, your booking is confirmed for {{2}}."
+                      placeholder={
+                        newHeaderType === "CAROUSEL"
+                          ? "Intro text shown above your swipeable cards (e.g. Check out our top products!)"
+                          : "Hi {{1}}, your booking is confirmed for {{2}}."
+                      }
                       className="mt-1 w-full rounded-md border border-[#eaeaea] bg-white p-2.5 text-[12.5px] text-[#171717] focus:border-[#171717] focus:outline-none"
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[12px] font-medium text-[#171717]">Footer (Optional)</label>
-                    <input
-                      type="text"
-                      value={newFooterText}
-                      onChange={(e) => setNewFooterText(e.target.value)}
-                      placeholder="e.g. Reply STOP to unsubscribe"
-                      className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717]"
-                    />
-                  </div>
-                </div>
-
-                {/* Section 3: Interactive Buttons */}
-                <div className="space-y-2.5 rounded-md border border-[#eaeaea] bg-[#fafafa] p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717a]">
-                      3. Buttons ({newButtons.length}/3)
-                    </span>
-                    <button
-                      type="button"
-                      disabled={newButtons.length >= 3}
-                      onClick={addButton}
-                      className="rounded border border-[#bfdbfe] bg-[#eff6ff] px-2 py-0.5 text-[11px] font-medium text-[#1d4ed8] hover:bg-[#dbeafe] disabled:opacity-40"
-                    >
-                      + Add Button
-                    </button>
-                  </div>
-
-                  {newButtons.length === 0 ? (
-                    <p className="m-0 text-[11.5px] text-[#71717a]">No interactive buttons added.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {newButtons.map((btn, idx) => (
-                        <div key={idx} className="grid grid-cols-[110px_1fr_auto] gap-1.5 items-center">
-                          <select
-                            value={btn.type}
-                            onChange={(e) =>
-                              updateButton(idx, { type: e.target.value as WhatsAppTemplateButton["type"] })
-                            }
-                            className="h-8 rounded border border-[#eaeaea] bg-white px-2 text-[11.5px] text-[#171717]"
-                          >
-                            <option value="QUICK_REPLY">Quick Reply</option>
-                            <option value="URL">Website URL</option>
-                            <option value="PHONE_NUMBER">Call Phone</option>
-                          </select>
-                          <input
-                            type="text"
-                            value={btn.text}
-                            onChange={(e) => updateButton(idx, { text: e.target.value })}
-                            placeholder="Button label (max 25 chars)"
-                            maxLength={25}
-                            className="h-8 rounded border border-[#eaeaea] bg-white px-2.5 text-[12px] text-[#171717]"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeButton(idx)}
-                            className="grid size-8 place-items-center rounded border border-[#eaeaea] bg-white text-[11px] text-[#71717a] hover:text-[#171717]"
-                            title="Remove button"
-                          >
-                            ✕
-                          </button>
-                          {btn.type !== "QUICK_REPLY" && (
-                            <input
-                              type="text"
-                              value={btn.value || ""}
-                              onChange={(e) => updateButton(idx, { value: e.target.value })}
-                              placeholder={btn.type === "URL" ? "https://your-site.com" : "+919876543210"}
-                              className="col-span-3 h-8 rounded border border-[#eaeaea] bg-white px-2.5 font-mono text-[11.5px] text-[#171717]"
-                            />
-                          )}
-                        </div>
-                      ))}
+                  {newHeaderType !== "CAROUSEL" && (
+                    <div>
+                      <label className="block text-[12px] font-medium text-[#171717]">Footer (Optional)</label>
+                      <input
+                        type="text"
+                        value={newFooterText}
+                        onChange={(e) => setNewFooterText(e.target.value)}
+                        placeholder="e.g. Reply STOP to unsubscribe"
+                        className="mt-1 h-9 w-full rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] text-[#171717]"
+                      />
                     </div>
                   )}
                 </div>
+
+                {newHeaderType === "CAROUSEL" ? (
+                  <div className="space-y-3 rounded-md border border-[#eaeaea] bg-[#fafafa] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717a]">
+                          3. Carousel Cards ({newCarouselCards.length}/10)
+                        </span>
+                        <p className="m-0 text-[10.5px] text-[#71717a]">
+                          Marketing category required. All cards share the same media format &amp; button type.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={newCarouselFormat}
+                          onChange={(e) => {
+                            const fmt = e.target.value === "VIDEO" ? "VIDEO" : "IMAGE";
+                            setNewCarouselFormat(fmt);
+                            setNewCarouselCards((prev) => prev.map((c) => ({ ...c, headerFormat: fmt, headerMediaHandle: "", mediaName: "" })));
+                          }}
+                          className="h-7 rounded border border-[#eaeaea] bg-white px-2 text-[11px] text-[#171717]"
+                        >
+                          <option value="IMAGE">Image Cards</option>
+                          <option value="VIDEO">Video Cards</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={newCarouselCards.length >= 10}
+                          onClick={addCarouselCard}
+                          className="rounded border border-[#bfdbfe] bg-[#eff6ff] px-2 py-1 text-[11px] font-medium text-[#1d4ed8] hover:bg-[#dbeafe] disabled:opacity-40"
+                        >
+                          + Add Card
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                      {newCarouselCards.map((card, cIdx) => {
+                        const btn = card.buttons?.[0] || { type: "URL" as const, text: "", value: "" };
+                        return (
+                          <div key={cIdx} className="space-y-2 rounded-md border border-[#eaeaea] bg-white p-2.5">
+                            <div className="flex items-center justify-between">
+                              <strong className="text-[11.5px] font-semibold text-[#171717]">
+                                Card #{cIdx + 1}
+                              </strong>
+                              <div className="flex items-center gap-2">
+                                {cIdx === 0 && newCarouselCards.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={applyFirstCardButtonsToAll}
+                                    className="text-[10.5px] font-medium text-[#2563eb] hover:underline"
+                                  >
+                                    Copy button to all cards
+                                  </button>
+                                )}
+                                {newCarouselCards.length > 2 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => removeCarouselCard(cIdx)}
+                                    className="text-[11px] text-rose-600 hover:underline"
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              {card.headerMediaUrl && newCarouselFormat === "IMAGE" && (
+                                <img
+                                  src={card.headerMediaUrl}
+                                  alt={`Card ${cIdx + 1}`}
+                                  className="size-11 shrink-0 rounded border border-[#eaeaea] object-cover"
+                                />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <input
+                                  type="file"
+                                  accept={newCarouselFormat === "IMAGE" ? "image/*" : "video/mp4"}
+                                  onChange={(e) => void handleCarouselCardMediaUpload(cIdx, e.target.files?.[0])}
+                                  className="block w-full text-[11px] text-[#52525b] file:mr-2 file:rounded file:border-0 file:bg-[#f4f4f5] file:px-2 file:py-1 file:text-[10.5px]"
+                                />
+                                {card.uploading && <p className="m-0 mt-0.5 text-[10.5px] text-blue-700">Uploading sample…</p>}
+                                {card.mediaName && !card.uploading && (
+                                  <p className="m-0 mt-0.5 truncate text-[10.5px] text-emerald-700">
+                                    Ready: {card.mediaName}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            <textarea
+                              rows={2}
+                              maxLength={160}
+                              value={card.bodyText}
+                              onChange={(e) => updateCarouselCard(cIdx, { bodyText: e.target.value })}
+                              placeholder={`Card ${cIdx + 1} title & price (max 160 chars)`}
+                              className="w-full rounded border border-[#eaeaea] bg-white p-2 text-[11.5px] text-[#171717]"
+                            />
+
+                            <div className="grid grid-cols-[100px_1fr] gap-1.5">
+                              <select
+                                value={btn.type}
+                                onChange={(e) =>
+                                  updateCarouselCard(cIdx, {
+                                    buttons: [{ ...btn, type: e.target.value as WhatsAppTemplateButton["type"] }],
+                                  })
+                                }
+                                className="h-8 rounded border border-[#eaeaea] bg-white px-1.5 text-[11px] text-[#171717]"
+                              >
+                                <option value="URL">Website URL</option>
+                                <option value="QUICK_REPLY">Quick Reply</option>
+                              </select>
+                              <input
+                                type="text"
+                                maxLength={25}
+                                value={btn.text}
+                                onChange={(e) =>
+                                  updateCarouselCard(cIdx, {
+                                    buttons: [{ ...btn, text: e.target.value }],
+                                  })
+                                }
+                                placeholder="Button text (e.g. Order Now)"
+                                className="h-8 rounded border border-[#eaeaea] bg-white px-2 text-[11.5px] text-[#171717]"
+                              />
+                              {btn.type === "URL" && (
+                                <input
+                                  type="url"
+                                  value={btn.value || ""}
+                                  onChange={(e) =>
+                                    updateCarouselCard(cIdx, {
+                                      buttons: [{ ...btn, value: e.target.value }],
+                                    })
+                                  }
+                                  placeholder="https://your-site.com/checkout"
+                                  className="col-span-2 h-8 rounded border border-[#eaeaea] bg-white px-2 font-mono text-[11px] text-[#171717]"
+                                />
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 rounded-md border border-[#eaeaea] bg-[#fafafa] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#71717a]">
+                        3. Buttons ({newButtons.length}/3)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={newButtons.length >= 3}
+                        onClick={addButton}
+                        className="rounded border border-[#bfdbfe] bg-[#eff6ff] px-2 py-0.5 text-[11px] font-medium text-[#1d4ed8] hover:bg-[#dbeafe] disabled:opacity-40"
+                      >
+                        + Add Button
+                      </button>
+                    </div>
+
+                    {newButtons.length === 0 ? (
+                      <p className="m-0 text-[11.5px] text-[#71717a]">No interactive buttons added.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {newButtons.map((btn, idx) => (
+                          <div key={idx} className="grid grid-cols-[110px_1fr_auto] gap-1.5 items-center">
+                            <select
+                              value={btn.type}
+                              onChange={(e) =>
+                                updateButton(idx, { type: e.target.value as WhatsAppTemplateButton["type"] })
+                              }
+                              className="h-8 rounded border border-[#eaeaea] bg-white px-2 text-[11.5px] text-[#171717]"
+                            >
+                              <option value="QUICK_REPLY">Quick Reply</option>
+                              <option value="URL">Website URL</option>
+                              <option value="PHONE_NUMBER">Call Phone</option>
+                            </select>
+                            <input
+                              type="text"
+                              value={btn.text}
+                              onChange={(e) => updateButton(idx, { text: e.target.value })}
+                              placeholder="Button label (max 25 chars)"
+                              maxLength={25}
+                              className="h-8 rounded border border-[#eaeaea] bg-white px-2.5 text-[12px] text-[#171717]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeButton(idx)}
+                              className="grid size-8 place-items-center rounded border border-[#eaeaea] bg-white text-[11px] text-[#71717a] hover:text-[#171717]"
+                              title="Remove button"
+                            >
+                              ✕
+                            </button>
+                            {btn.type !== "QUICK_REPLY" && (
+                              <input
+                                type="text"
+                                value={btn.value || ""}
+                                onChange={(e) => updateButton(idx, { value: e.target.value })}
+                                placeholder={btn.type === "URL" ? "https://your-site.com" : "+919876543210"}
+                                className="col-span-3 h-8 rounded border border-[#eaeaea] bg-white px-2.5 font-mono text-[11.5px] text-[#171717]"
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Right Column: Live Message Preview */}
@@ -1126,23 +1469,52 @@ export function WhatsAppTemplatesView({
                     <div className="whitespace-pre-line text-[12.5px] leading-relaxed text-[#171717]">
                       {interpolatedCreateBody || "Start typing your message body..."}
                     </div>
-                    {newFooterText.trim() && (
-                      <div className="text-[11px] text-[#71717a]">{newFooterText}</div>
-                    )}
-                    {newButtons.filter((b) => b.text.trim()).length > 0 && (
-                      <div className="grid gap-1.5 border-t border-[#f4f4f5] pt-2">
-                        {newButtons
-                          .filter((b) => b.text.trim())
-                          .map((btn, i) => (
-                            <div
-                              key={i}
-                              className="rounded border border-[#eaeaea] bg-[#fafafa] py-1 text-center text-[11.5px] font-medium text-[#171717]"
-                            >
-                              {btn.type === "URL" ? "↗ " : btn.type === "PHONE_NUMBER" ? "☎ " : ""}
-                              {btn.text}
+                    {newHeaderType === "CAROUSEL" ? (
+                      <div className="mt-2.5 flex gap-2 overflow-x-auto pb-2 snap-x">
+                        {newCarouselCards.map((card, cIdx) => (
+                          <div
+                            key={cIdx}
+                            className="w-44 shrink-0 snap-start overflow-hidden rounded-lg border border-[#eaeaea] bg-white"
+                          >
+                            <div className="grid h-24 place-items-center bg-[#f4f4f5] text-[10.5px] text-[#71717a]">
+                              {card.headerMediaUrl && newCarouselFormat === "IMAGE" ? (
+                                <img src={card.headerMediaUrl} alt={`Card ${cIdx + 1}`} className="h-full w-full object-cover" />
+                              ) : (
+                                <span>{card.mediaName || `${newCarouselFormat} Card ${cIdx + 1}`}</span>
+                              )}
                             </div>
-                          ))}
+                            <div className="p-2 text-[11.5px] text-[#171717] whitespace-pre-line">
+                              {card.bodyText || `Item ${cIdx + 1}`}
+                            </div>
+                            {card.buttons?.filter((b) => b.text.trim()).map((b, bIdx) => (
+                              <div key={bIdx} className="border-t border-[#f4f4f5] py-1.5 text-center text-[11px] font-medium text-[#2563eb]">
+                                {b.type === "URL" ? "↗ " : ""}{b.text}
+                              </div>
+                            ))}
+                          </div>
+                        ))}
                       </div>
+                    ) : (
+                      <>
+                        {newFooterText.trim() && (
+                          <div className="text-[11px] text-[#71717a]">{newFooterText}</div>
+                        )}
+                        {newButtons.filter((b) => b.text.trim()).length > 0 && (
+                          <div className="grid gap-1.5 border-t border-[#f4f4f5] pt-2">
+                            {newButtons
+                              .filter((b) => b.text.trim())
+                              .map((btn, i) => (
+                                <div
+                                  key={i}
+                                  className="rounded border border-[#eaeaea] bg-[#fafafa] py-1 text-center text-[11.5px] font-medium text-[#171717]"
+                                >
+                                  {btn.type === "URL" ? "↗ " : btn.type === "PHONE_NUMBER" ? "☎ " : ""}
+                                  {btn.text}
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1169,10 +1541,14 @@ export function WhatsAppTemplatesView({
                 </button>
                 <button
                   type="submit"
-                  disabled={creating || uploadingHeaderMedia}
+                  disabled={creating || uploadingHeaderMedia || newCarouselCards.some((c) => Boolean(c.uploading))}
                   className="inline-flex h-8 items-center rounded-md bg-[#2563eb] px-3.5 text-[12.5px] font-medium text-white hover:bg-[#1d4ed8] disabled:opacity-50"
                 >
-                  {uploadingHeaderMedia ? "Uploading sample..." : creating ? "Creating..." : "Create Template"}
+                  {uploadingHeaderMedia || newCarouselCards.some((c) => Boolean(c.uploading))
+                    ? "Uploading sample..."
+                    : creating
+                      ? "Creating..."
+                      : "Create Template"}
                 </button>
               </div>
             </form>
@@ -1246,6 +1622,32 @@ export function WhatsAppTemplatesView({
                       </div>
                     )}
                     <div className="whitespace-pre-line text-[#171717]">{interpolatedInspectedBody}</div>
+                    {inspectedTemplate.headerType === "CAROUSEL" && inspectedTemplate.carouselCards && inspectedTemplate.carouselCards.length > 0 && (
+                      <div className="flex gap-2 overflow-x-auto pt-2 pb-1 snap-x">
+                        {inspectedTemplate.carouselCards.map((card, cIdx) => (
+                          <div
+                            key={cIdx}
+                            className="w-44 shrink-0 snap-start overflow-hidden rounded-lg border border-[#eaeaea] bg-[#fafafa]"
+                          >
+                            <div className="grid h-24 place-items-center bg-[#f4f4f5] text-[10.5px] text-[#71717a]">
+                              {card.headerMediaUrl && card.headerFormat !== "VIDEO" ? (
+                                <img src={card.headerMediaUrl} alt={`Card ${cIdx + 1}`} className="h-full w-full object-cover" />
+                              ) : (
+                                <span>{card.headerFormat || "IMAGE"} #{cIdx + 1}</span>
+                              )}
+                            </div>
+                            <div className="bg-white p-2 text-[11.5px] text-[#171717] whitespace-pre-line">
+                              {card.bodyText || `Card ${cIdx + 1}`}
+                            </div>
+                            {card.buttons?.map((b, bIdx) => (
+                              <div key={bIdx} className="border-t border-[#f4f4f5] bg-white py-1.5 text-center text-[11px] font-medium text-[#2563eb]">
+                                {b.type === "URL" ? "↗ " : ""}{b.text}
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     {inspectedTemplate.footerText && (
                       <div className="text-[11px] text-[#71717a]">{inspectedTemplate.footerText}</div>
                     )}
