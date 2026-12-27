@@ -317,6 +317,18 @@ export const STUDIO_BLOCK_PRESETS: StudioBlockPreset[] = [
     defaultDescription: "Initiates an outbound voice call from your workspace AI agent.",
   },
   {
+    key: "act_notify_whatsapp",
+    group: "integrations",
+    nodeType: "action",
+    actionKind: "notify_whatsapp",
+    name: "Notify Team WhatsApp",
+    icon: "📲",
+    detail: "Forward order, lead, and map pin to another number",
+    toneClass: "wa-node-type-action",
+    defaultTitle: "Forward to Business Number",
+    defaultDescription: "Sends lead/order summary + Google Maps pin to a second WhatsApp number.",
+  },
+  {
     key: "act_handover",
     group: "integrations",
     nodeType: "action",
@@ -1259,6 +1271,7 @@ export function getNodeIcon(node: WhatsAppFlowNode): string {
   if (node.actionKind === "crm") return "▥";
   if (node.actionKind === "tag_contact") return "🏷";
   if (node.actionKind === "voice_call") return "☎";
+  if (node.actionKind === "notify_whatsapp") return "📲";
   if (node.actionKind === "webhook") return "🔗";
   if (node.actionKind === "handover") return "👤";
   return "⚙";
@@ -1292,6 +1305,7 @@ export function getNodeKicker(node: WhatsAppFlowNode): string {
   if (node.actionKind === "crm") return "CRM SYNC";
   if (node.actionKind === "tag_contact") return "AUDIENCE TAG";
   if (node.actionKind === "voice_call") return "AI VOICE CALL";
+  if (node.actionKind === "notify_whatsapp") return "TEAM ALERT";
   if (node.actionKind === "webhook") return "WEBHOOK POST";
   if (node.actionKind === "handover") return "HUMAN HANDOFF";
   return "ACTION";

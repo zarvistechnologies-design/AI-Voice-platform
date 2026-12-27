@@ -1029,6 +1029,7 @@ export function WhatsAppFlowStepInspector({
               <option value="crm">▥ CRM & Google Sheets Sync</option>
               <option value="tag_contact">🏷 Tag WhatsApp Contact</option>
               <option value="voice_call">☎ Place AI Voice Confirmation Call</option>
+              <option value="notify_whatsapp">📲 Forward / Notify WhatsApp Number</option>
               <option value="api_request">🔌 Two-Way REST API Request</option>
               <option value="set_variable">🧮 Set / Calculate Variable(s)</option>
               <option value="webhook">🔗 External HTTPS Webhook POST</option>
@@ -1240,6 +1241,73 @@ export function WhatsAppFlowStepInspector({
                   </button>
                 </div>
               ))}
+            </div>
+          )}
+
+          {selectedNode.actionKind === "notify_whatsapp" && (
+            <div className="space-y-2.5 rounded-lg border border-emerald-200/80 bg-emerald-50/40 p-2.5 dark:border-emerald-900/40 dark:bg-emerald-950/20">
+              <div className="wa-field">
+                <label htmlFor="wa-insp-notify-phone">Recipient Business / Team WhatsApp Number(s)</label>
+                <input
+                  id="wa-insp-notify-phone"
+                  value={selectedNode.notifyPhone || ""}
+                  onChange={(e) => onPatchNode(selectedNode.id, { notifyPhone: e.target.value })}
+                  placeholder="919876543210 (comma-separated for multiple)"
+                />
+              </div>
+              <div className="wa-field">
+                <label htmlFor="wa-insp-notify-msg">Forward Alert Message</label>
+                <textarea
+                  id="wa-insp-notify-msg"
+                  rows={4}
+                  value={selectedNode.notifyMessage || ""}
+                  onChange={(e) => onPatchNode(selectedNode.id, { notifyMessage: e.target.value })}
+                  placeholder={"New Order / Lead!\nName: {{name}}\nPhone: {{phone}}\nLocation: {{mapsUrl}}"}
+                />
+                <p className="mt-1 text-[10px] text-slate-500 dark:text-zinc-400">
+                  Supports {"{{name}}"}, {"{{phone}}"}, {"{{mapsUrl}}"}, and any captured form/variable placeholder.
+                </p>
+              </div>
+              <label className="flex items-center gap-2 text-[11.5px] font-medium text-slate-700 dark:text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={selectedNode.notifyIncludeLocation !== false}
+                  onChange={(e) => onPatchNode(selectedNode.id, { notifyIncludeLocation: e.target.checked })}
+                />
+                Also send native WhatsApp Location Pin when coordinates exist
+              </label>
+              <div className="wa-field border-t border-emerald-200/60 pt-2 dark:border-emerald-900/30">
+                <label htmlFor="wa-insp-notify-tpl">Optional Meta Template (for alerts outside 24h window)</label>
+                <select
+                  id="wa-insp-notify-tpl"
+                  value={selectedNode.templateName || ""}
+                  onChange={(e) => {
+                    const tpl = templates.find((t) => t.name === e.target.value);
+                    onPatchNode(selectedNode.id, {
+                      templateName: e.target.value || undefined,
+                      templateLanguage: tpl?.language || selectedNode.templateLanguage || "en_US",
+                    });
+                  }}
+                >
+                  <option value="">None (send session text message)</option>
+                  {templates.map((t) => (
+                    <option key={t._id} value={t.name}>
+                      {t.name} ({t.language} · {t.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedNode.templateName && (
+                <div className="wa-field">
+                  <label htmlFor="wa-insp-notify-tpl-vars">Template Body Variables (comma-separated)</label>
+                  <input
+                    id="wa-insp-notify-tpl-vars"
+                    value={selectedNode.templateVariables || ""}
+                    onChange={(e) => onPatchNode(selectedNode.id, { templateVariables: e.target.value })}
+                    placeholder="{{name}}, {{phone}}, {{mapsUrl}}"
+                  />
+                </div>
+              )}
             </div>
           )}
 

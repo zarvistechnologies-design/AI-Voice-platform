@@ -260,6 +260,7 @@ export type WhatsAppFlowNode = {
   | "crm"
   | "slack"
   | "voice_call"
+  | "notify_whatsapp"
   | "support_case"
   | "tag_contact"
   | "webhook"
@@ -267,6 +268,9 @@ export type WhatsAppFlowNode = {
   | "set_variable"
   | "handover";
   variableAssignments?: Array<{ variableName: string; valueTemplate: string; mode?: "text" | "math" }>;
+  notifyPhone?: string;
+  notifyMessage?: string;
+  notifyIncludeLocation?: boolean;
   ecommerceProvider?: "auto" | "shopify" | "woocommerce" | "custom_ecommerce";
   ecommerceQuery?: string;
   ecommerceLimit?: number;

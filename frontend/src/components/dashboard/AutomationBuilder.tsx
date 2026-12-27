@@ -825,6 +825,21 @@ async function copyWebhookUrl() {
                   </select>
                 </label>
               )}
+              <label className="automation-field">Recipient
+                <select value={selected.config.recipientMode || "contact"} onChange={(event) => patchConfig(selected.id, "recipientMode", event.target.value)}>
+                  <option value="contact">Customer (Workflow Contact)</option>
+                  <option value="custom">Team / Second WhatsApp Number</option>
+                </select>
+              </label>
+              {selected.config.recipientMode === "custom" && (
+                <label className="automation-field">Team / Alert WhatsApp Number
+                  <input
+                    value={selected.config.customRecipientPhone || ""}
+                    onChange={(event) => patchConfig(selected.id, "customRecipientPhone", event.target.value)}
+                    placeholder="e.g. 919876543210"
+                  />
+                </label>
+              )}
               <label className="automation-field">Message Mode
                 <select value={selected.config.messageMode || "template"} onChange={(event) => patchConfig(selected.id, "messageMode", event.target.value)}>
                   <option value="template">Approved WhatsApp Template</option>
@@ -925,7 +940,7 @@ async function copyWebhookUrl() {
                   )}
                 </>
               )}
-              <p className="automation-inspector-help">Supports multiple WhatsApp numbers, approved templates, or AI-generated contextual messages using {"{{name}}"}, {"{{phone}}"}, {"{{outcome}}"}, {"{{summary}}"}, {"{{paymentLink}}"}, {"{{calendlyLink}}"}, {"{{calendarTime}}"}, {"{{crmStage}}"}, and {"{{caseNumber}}"}.</p>
+              <p className="automation-inspector-help">Supports multiple WhatsApp numbers, forwarding alerts to a team number, approved templates, or AI-generated contextual messages using {"{{name}}"}, {"{{phone}}"}, {"{{mapsUrl}}"}, {"{{outcome}}"}, {"{{summary}}"}, {"{{paymentLink}}"}, {"{{calendlyLink}}"}, {"{{calendarTime}}"}, {"{{crmStage}}"}, and {"{{caseNumber}}"}.</p>
             </>}
             {selected.type === "condition" && <><label className="automation-field">Condition type
               <select value={selected.config.conditionType || "outcome"} onChange={(event) => patchConfig(selected.id, "conditionType", event.target.value)}>

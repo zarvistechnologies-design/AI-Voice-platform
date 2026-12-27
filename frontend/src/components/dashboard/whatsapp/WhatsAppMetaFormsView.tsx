@@ -178,11 +178,28 @@ export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsVie
       return;
     }
 
-    const fieldKeys = selectedForm.fields.map((f) => f.label || f.id);
-    const headers = ["Lead Name", "Phone", "Submitted At", ...fieldKeys];
+    const fieldDefs: Array<{ key: string; label: string }> = [];
+    const seenKeys = new Set<string>();
+    for (const f of selectedForm.fields || []) {
+      const key = String(f.id || f.label || "").trim();
+      if (!key || seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      fieldDefs.push({ key, label: f.label || f.id });
+    }
+    for (const sub of submissions) {
+      const dataObj = sub.data && typeof sub.data === "object" ? sub.data : {};
+      for (const k of Object.keys(dataObj)) {
+        if (seenKeys.has(k)) continue;
+        seenKeys.add(k);
+        fieldDefs.push({ key: k, label: k });
+      }
+    }
+
+    const headers = ["Lead Name", "Phone", "Submitted At", ...fieldDefs.map((f) => f.label)];
 
     const rows = submissions.map((sub) => {
-      const fieldValues = selectedForm.fields.map((f) => sub.data?.[f.id] ?? sub.data?.[f.label] ?? "");
+      const dataObj = sub.data && typeof sub.data === "object" ? sub.data : {};
+      const fieldValues = fieldDefs.map((f) => dataObj[f.key] ?? dataObj[f.label] ?? "");
       return [
         sub.contactName || "Anonymous",
         sub.contactPhone || "",
@@ -338,29 +355,39 @@ export function WhatsAppMetaFormsView({ forms, onRefresh }: WhatsAppMetaFormsVie
                   </p>
                 </div>
 
-                <div className="flex rounded-md border border-[#eaeaea] bg-[#fafafa] p-0.5 text-[11.5px] font-medium">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setActiveTab("fields")}
-                    className={`rounded px-2.5 py-1 transition ${
-                      activeTab === "fields"
-                        ? "bg-[#171717] text-white"
-                        : "text-[#52525b] hover:text-[#171717]"
-                    }`}
+                    onClick={handleExportCSV}
+                    disabled={submissions.length === 0}
+                    className="inline-flex h-7 items-center gap-1 rounded-md border border-[#eaeaea] bg-white px-2.5 text-[11px] font-medium text-[#171717] hover:bg-[#fafafa] disabled:opacity-50"
                   >
-                    Fields ({selectedForm.fields?.length || 0})
+                    Export CSV ({submissions.length})
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("submissions")}
-                    className={`rounded px-2.5 py-1 transition ${
-                      activeTab === "submissions"
-                        ? "bg-[#171717] text-white"
-                        : "text-[#52525b] hover:text-[#171717]"
-                    }`}
-                  >
-                    Leads ({submissions.length})
-                  </button>
+                  <div className="flex rounded-md border border-[#eaeaea] bg-[#fafafa] p-0.5 text-[11.5px] font-medium">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("fields")}
+                      className={`rounded px-2.5 py-1 transition ${
+                        activeTab === "fields"
+                          ? "bg-[#171717] text-white"
+                          : "text-[#52525b] hover:text-[#171717]"
+                      }`}
+                    >
+                      Fields ({selectedForm.fields?.length || 0})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("submissions")}
+                      className={`rounded px-2.5 py-1 transition ${
+                        activeTab === "submissions"
+                          ? "bg-[#171717] text-white"
+                          : "text-[#52525b] hover:text-[#171717]"
+                      }`}
+                    >
+                      Leads ({submissions.length})
+                    </button>
+                  </div>
                 </div>
               </div>
 
