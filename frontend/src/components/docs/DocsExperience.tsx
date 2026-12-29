@@ -202,11 +202,10 @@ function ArchitectureVisual() {
       {nodes.map((node, index) => (
         <div className="relative" key={node}>
           <div
-            className={`grid min-h-20 place-items-center rounded-xl border p-3 text-center text-xs font-bold transition ${
-              index === 1 || index === 2
-                ? "border-teal-300 bg-teal-50/80 text-teal-900 shadow-xs"
-                : "border-slate-200 bg-slate-50 text-slate-700"
-            }`}
+            className={`grid min-h-20 place-items-center rounded-xl border p-3 text-center text-xs font-bold transition ${index === 1 || index === 2
+              ? "border-teal-300 bg-teal-50/80 text-teal-900 shadow-xs"
+              : "border-slate-200 bg-slate-50 text-slate-700"
+              }`}
           >
             {node}
           </div>
@@ -317,10 +316,23 @@ export function DocsExperience() {
               >
                 API Reference
               </Link>
+              <Link
+                href="/docs/whatsapp-api"
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-900"
+              >
+                WhatsApp CRM API
+              </Link>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 sm:gap-3">
+            <Link
+              href="/docs/whatsapp-api"
+              className="hidden md:inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 shadow-xs"
+            >
+              <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>WhatsApp CRM Guide</span>
+            </Link>
             <Link
               href="/docs/api"
               className="inline-flex items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3 py-1.5 text-xs font-bold text-teal-900 transition hover:bg-teal-100 shadow-xs"
@@ -351,7 +363,7 @@ export function DocsExperience() {
       <div className="mx-auto grid max-w-[1500px] lg:grid-cols-[280px_minmax(0,1fr)]">
         {/* Navigation Sidebar */}
         <aside className="border-r border-slate-200/90 bg-white p-4 lg:sticky lg:top-[140px] lg:h-[calc(100vh-140px)] lg:overflow-y-auto lg:p-5">
-          <div className="mb-5">
+          <div className="mb-5 grid gap-2">
             <Link
               href="/docs/api"
               className="group flex items-center justify-between rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-xs font-bold text-teal-900 transition hover:bg-teal-100 shadow-xs"
@@ -361,6 +373,16 @@ export function DocsExperience() {
                 <span>API Reference & Sandbox</span>
               </div>
               <span className="text-[#108D82] group-hover:translate-x-0.5 transition font-bold">→</span>
+            </Link>
+            <Link
+              href="/docs/whatsapp-api"
+              className="group flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs font-bold text-emerald-950 transition hover:bg-emerald-100 shadow-xs"
+            >
+              <div className="flex items-center gap-2">
+                <span className="size-2 rounded-full bg-emerald-600 animate-pulse" />
+                <span>WhatsApp CRM & Webhook Guide</span>
+              </div>
+              <span className="text-emerald-700 group-hover:translate-x-0.5 transition font-bold">→</span>
             </Link>
           </div>
 
@@ -420,11 +442,10 @@ export function DocsExperience() {
                     {items.map((item) => (
                       <a
                         aria-current={activeSection === item.id ? "location" : undefined}
-                        className={`rounded-xl px-3 py-2 text-xs font-medium transition ${
-                          activeSection === item.id
-                            ? "bg-teal-50 text-[#0e6f62]"
-                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                        }`}
+                        className={`rounded-xl px-3 py-2 text-xs font-medium transition ${activeSection === item.id
+                          ? "bg-teal-50 text-[#0e6f62]"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          }`}
                         href={`#${item.id}`}
                         key={item.id}
                         onClick={() => setActiveSection(item.id)}
@@ -697,11 +718,10 @@ export function DocsExperience() {
                     key={path}
                   >
                     <span
-                      className={`w-fit rounded px-2 py-0.5 text-[10px] font-mono font-black uppercase ${
-                        method === "POST"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : "bg-sky-50 text-sky-700 border border-sky-200"
-                      }`}
+                      className={`w-fit rounded px-2 py-0.5 text-[10px] font-mono font-black uppercase ${method === "POST"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-sky-50 text-sky-700 border border-sky-200"
+                        }`}
                     >
                       {method}
                     </span>

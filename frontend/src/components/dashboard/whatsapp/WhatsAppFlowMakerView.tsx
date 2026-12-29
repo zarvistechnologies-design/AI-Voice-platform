@@ -126,6 +126,7 @@ export function WhatsAppFlowMakerView({
   publicWebhookBaseUrl = "",
   onRefresh,
   onOpenConnectWhatsApp,
+  onOpenCrmWebhook,
 }: {
   flows: WhatsAppFlow[];
   accounts: WhatsAppAccountItem[];
@@ -137,6 +138,7 @@ export function WhatsAppFlowMakerView({
   publicWebhookBaseUrl?: string;
   onRefresh: () => void;
   onOpenConnectWhatsApp?: () => void;
+  onOpenCrmWebhook?: () => void;
 }) {
   const initialFlow = flows[0] || null;
   const [view, setView] = useState<StudioView>("gallery");
@@ -900,11 +902,22 @@ export function WhatsAppFlowMakerView({
                 ))}
               </div>
             </div>
-            {accounts.length === 0 && whatsappConnected !== true && onOpenConnectWhatsApp && (
-              <button type="button" onClick={onOpenConnectWhatsApp} className="wa-top-btn">
-                Connect WhatsApp Line
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenCrmWebhook && (
+                <button
+                  type="button"
+                  onClick={onOpenCrmWebhook}
+                  className="inline-flex h-8 items-center rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-semibold text-slate-700 hover:border-blue-500 hover:text-blue-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200"
+                >
+                  CRM Webhook
+                </button>
+              )}
+              {accounts.length === 0 && whatsappConnected !== true && onOpenConnectWhatsApp && (
+                <button type="button" onClick={onOpenConnectWhatsApp} className="wa-top-btn">
+                  Connect WhatsApp Line
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="mx-auto max-w-6xl space-y-4">

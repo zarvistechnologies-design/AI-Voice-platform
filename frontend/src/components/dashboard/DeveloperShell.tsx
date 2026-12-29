@@ -25,9 +25,13 @@ import {
 } from "@/lib/auth";
 import { API_URL } from "@/lib/apiBase";
 import {
+  VOICE_WEBHOOK_EVENTS,
+  WHATSAPP_WEBHOOK_EVENTS,
   developerApi,
+  resolveWebhookChannel,
   type ApiKeyRecord,
   type ApiKeyScope,
+  type WebhookChannel,
   type WebhookDelivery,
   type WebhookEndpoint,
   type WebhookEvent,
@@ -35,6 +39,30 @@ import {
 
 const defaultScopes: ApiKeyScope[] = ["read", "calls:trigger"];
 const defaultEvents: WebhookEvent[] = ["call.ended", "transcript.ready"];
+const defaultWhatsAppEvents: WebhookEvent[] = [
+  "whatsapp.message.received",
+  "whatsapp.form.submitted",
+  "whatsapp.lead.analyzed",
+];
+
+function channelBadge(channel: WebhookChannel) {
+  if (channel === "whatsapp") {
+    return {
+      label: "WhatsApp",
+      cls: "border border-emerald-200 bg-emerald-50 text-emerald-700",
+    };
+  }
+  if (channel === "all") {
+    return {
+      label: "Calls + WhatsApp",
+      cls: "border border-indigo-200 bg-indigo-50 text-indigo-700",
+    };
+  }
+  return {
+    label: "Voice Calls",
+    cls: "border border-slate-200 bg-slate-100 text-slate-700",
+  };
+}
 
 const scopeLabels: Record<ApiKeyScope, string> = {
   read: "Read calls and agents",
@@ -48,6 +76,9 @@ const eventLabels: Record<WebhookEvent, string> = {
   "call.ended": "Call ended",
   "call.failed": "Call failed",
   "transcript.ready": "Transcript ready",
+  "whatsapp.message.received": "WhatsApp message received",
+  "whatsapp.form.submitted": "WhatsApp form submitted",
+  "whatsapp.lead.analyzed": "WhatsApp lead analyzed",
 };
 
 type DeveloperView = "overview" | "keys" | "webhooks" | "activity";
@@ -215,7 +246,8 @@ function sampleCallResponse() {
 }
 
 function sampleWebhookPayload() {
-  return `{
+  return `// Voice Call Event (channel: "voice")
+{
   "id": "call.ended:call_id",
   "event": "call.ended",
   "createdAt": "2026-07-01T12:00:00.000Z",
@@ -230,21 +262,30 @@ function sampleWebhookPayload() {
       "direction": "inbound"
     },
     "recording_url": "https://www.vozon.ai/api/public/recordings/call_id?expires=1780000000&signature=signed_value",
-    "chat": [],
     "transcription_text": "Customer: Hello\\nAgent: Hi, how can I help?",
-    "providers": {
-      "llm": { "provider": "sarvam", "model": "sarvam-m" },
-      "stt": { "provider": "sarvam" },
-      "tts": { "provider": "sarvam" }
-    },
-    "usage": {
-      "llmTokens": 1200,
-      "sttSeconds": 90,
-      "ttsCharacters": 600
-    },
-    "billing": {
-      "chargedCredits": 1.25
-    }
+    "billing": { "chargedCredits": 1.25 }
+  }
+}
+
+// WhatsApp CRM Event (channel: "whatsapp")
+{
+  "id": "whatsapp.message.received:wamid.HBgM...",
+  "event": "whatsapp.message.received",
+  "createdAt": "2026-12-29T10:30:00.000Z",
+  "data": {
+    "channel": "whatsapp",
+    "contactPhone": "+919876543210",
+    "phone10": "9876543210",
+    "name": "Aarav Sharma",
+    "query": "Hi, I want pricing & trial details",
+    "source": "ctwa_ad",
+    "sourceId": "120250651013230724",
+    "sourceType": "ad",
+    "sourceUrl": "https://www.instagram.com/p/DhMvEmXs__z/",
+    "adHeadline": "Fresh Milk Only In Raipur",
+    "adVideoUrl": "https://video.xx.fbcdn.net/example.mp4",
+    "formFields": { "customer_name": "Aarav Sharma", "city": "Jaipur" },
+    "customData": { "source_system": "vozon_whatsapp", "adSourceId": "120250651013230724" }
   }
 }`;
 }
@@ -477,8 +518,13 @@ export function DeveloperShell() {
   const [createdKey, setCreatedKey] = useState("");
   const [webhookName, setWebhookName] = useState("Call events");
   const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookChannelFilter, setWebhookChannelFilter] = useState<"all" | "voice" | "whatsapp">("all");
+  const [webhookComposerChannel, setWebhookComposerChannel] = useState<"voice" | "whatsapp">("voice");
   const [webhookEvents, setWebhookEvents] =
     useState<WebhookEvent[]>(defaultEvents);
+  const [webhookCustomFields, setWebhookCustomFields] = useState<Array<{ key: string; value: string }>>([
+    { key: "", value: "" },
+  ]);
   const [createdSecret, setCreatedSecret] = useState("");
   const [loading, setLoading] = useState(
     () => !(developerApi.peekApiKeys() && developerApi.peekWebhooks()),
@@ -494,6 +540,7 @@ export function DeveloperShell() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [keyComposerOpen, setKeyComposerOpen] = useState(false);
   const [webhookComposerOpen, setWebhookComposerOpen] = useState(false);
+  const [webhookGuideOpen, setWebhookGuideOpen] = useState(false);
   const baseUrl = useMemo(() => `${API_URL}/api/v1`, []);
   const activeKeys = useMemo(
     () => apiKeys.filter((apiKey) => !apiKey.revokedAt).length,
@@ -503,6 +550,26 @@ export function DeveloperShell() {
     () => webhooks.filter((webhook) => webhook.enabled).length,
     [webhooks],
   );
+  const voiceWebhooksCount = useMemo(
+    () => webhooks.filter((webhook) => resolveWebhookChannel(webhook) !== "whatsapp").length,
+    [webhooks],
+  );
+  const whatsappWebhooksCount = useMemo(
+    () => webhooks.filter((webhook) => resolveWebhookChannel(webhook) !== "voice").length,
+    [webhooks],
+  );
+  const filteredWebhooks = useMemo(() => {
+    if (webhookChannelFilter === "all") return webhooks;
+    return webhooks.filter((webhook) => {
+      const ch = resolveWebhookChannel(webhook);
+      return ch === webhookChannelFilter || ch === "all";
+    });
+  }, [webhookChannelFilter, webhooks]);
+  const composerEventsCatalog = useMemo(() => {
+    const base = webhookComposerChannel === "whatsapp" ? [...WHATSAPP_WEBHOOK_EVENTS] : [...VOICE_WEBHOOK_EVENTS];
+    const fromCatalog = eventCatalog.filter((ev) => (base as string[]).includes(ev));
+    return fromCatalog.length ? fromCatalog : base;
+  }, [eventCatalog, webhookComposerChannel]);
   const deliveredCount = useMemo(
     () =>
       deliveries.filter((delivery) => delivery.status === "delivered").length,
@@ -608,14 +675,22 @@ export function DeveloperShell() {
 
   async function createWebhook() {
     try {
+      const customFields: Record<string, string> = {};
+      for (const row of webhookCustomFields) {
+        const k = row.key.trim().replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 64);
+        const v = row.value.trim().slice(0, 500);
+        if (k && v) customFields[k] = v;
+      }
       const result = await developerApi.createWebhook({
         name: webhookName,
         url: webhookUrl,
         events: webhookEvents,
+        ...(Object.keys(customFields).length > 0 ? { customFields } : {}),
       });
       setCreatedSecret(result.secret);
       setWebhookName("Call events");
       setWebhookUrl("");
+      setWebhookCustomFields([{ key: "", value: "" }]);
       setWebhookComposerOpen(false);
       await loadDeveloperData();
     } catch (error) {
@@ -958,24 +1033,106 @@ export function DeveloperShell() {
 
               {activeView === "webhooks" ? (
                 <section className={panelClass}>
-                  <div className="flex items-center justify-between gap-4 border-b border-[#eaeaea] px-5 py-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#eaeaea] px-5 py-5">
                     <div>
                       <h2 className="text-xl font-semibold text-[#14231f]">
                         Webhooks
                       </h2>
                       <p className="mt-1 text-xs text-[#71817d]">
-                        Signed call lifecycle events
+                        Separate endpoints for Voice Calls and WhatsApp CRM leads
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex rounded-lg border border-[#eaeaea] bg-[#fafafa] p-0.5 text-xs font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setWebhookChannelFilter("all")}
+                          className={`rounded-md px-2.5 py-1 transition ${webhookChannelFilter === "all" ? "bg-white text-[#171717] shadow-2xs" : "text-[#71817d] hover:text-[#171717]"}`}
+                        >
+                          All ({webhooks.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setWebhookChannelFilter("voice")}
+                          className={`rounded-md px-2.5 py-1 transition ${webhookChannelFilter === "voice" ? "bg-white text-[#171717] shadow-2xs" : "text-[#71817d] hover:text-[#171717]"}`}
+                        >
+                          Voice Calls ({voiceWebhooksCount})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setWebhookChannelFilter("whatsapp")}
+                          className={`rounded-md px-2.5 py-1 transition ${webhookChannelFilter === "whatsapp" ? "bg-white text-emerald-700 shadow-2xs" : "text-[#71817d] hover:text-emerald-700"}`}
+                        >
+                          WhatsApp ({whatsappWebhooksCount})
+                        </button>
+                      </div>
                       <span className="hidden rounded-full bg-[#fafafa] px-2.5 py-1 text-xs font-bold text-[#171717] sm:inline-flex">
                         {enabledWebhooks} listening
                       </span>
+                      <button
+                        className={secondaryButtonClass}
+                        type="button"
+                        onClick={() => setWebhookGuideOpen((current) => !current)}
+                      >
+                        {webhookGuideOpen ? "Hide Guide" : "Developer Guide"}
+                      </button>
                       <button className={primaryButtonClass} type="button" onClick={() => setWebhookComposerOpen((current) => !current)}>
                         <span aria-hidden="true">+</span> {webhookComposerOpen ? "Close" : "Add endpoint"}
                       </button>
                     </div>
                   </div>
+                  {webhookGuideOpen ? (
+                    <div className="space-y-3 border-b border-[#eaeaea] bg-[#f8fafc] p-5 text-xs text-[#334155]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-[#14231f]">Webhook &amp; CRM Developer Guide</h3>
+                          <p className="mt-0.5 text-xs text-[#64748b]">
+                            Use separate endpoints for <strong>Voice Calls</strong> and <strong>WhatsApp CRM</strong>, verify <code>X-AI-Voice-Signature</code> (HMAC SHA-256), and inspect payload fields below.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className={secondaryButtonClass}
+                          onClick={() => {
+                            setInspectorView("webhook");
+                            setInspectorOpen(true);
+                          }}
+                        >
+                          View JSON Samples
+                        </button>
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="rounded-xl border border-[#e2e8f0] bg-white p-3.5">
+                          <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700">
+                            Voice Calls Webhooks
+                          </span>
+                          <p className="mt-2 font-mono text-[11px] text-[#0f172a]">
+                            POST {API_URL}/api/developer/webhooks
+                          </p>
+                          <p className="mt-1 text-[11.5px] text-[#64748b]">
+                            Events: <code>call.started</code>, <code>call.ended</code>, <code>call.failed</code>, <code>transcript.ready</code>
+                          </p>
+                          <p className="mt-1 text-[11.5px] text-[#475569]">
+                            Receives <code>callerNumber</code>, <code>calledNumber</code>, <code>voip</code>, <code>recording_url</code>, <code>transcription_text</code>, <code>structuredOutput</code>, <code>customFields</code>.
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-emerald-200 bg-white p-3.5">
+                          <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                            WhatsApp CRM Webhooks
+                          </span>
+                          <p className="mt-2 font-mono text-[11px] text-[#0f172a]">
+                            POST {API_URL}/api/whatsapp/crm-webhooks
+                          </p>
+                          <p className="mt-1 text-[11.5px] text-[#64748b]">
+                            Events: <code>whatsapp.message.received</code>, <code>whatsapp.form.submitted</code>, <code>whatsapp.lead.analyzed</code>
+                          </p>
+                          <p className="mt-1 text-[11.5px] text-[#475569]">
+                            Receives <code>name</code>, <code>contactPhone</code>, <code>phone10</code>, <code>query</code>, <code>source</code>, <code>sourceId</code> (Meta Ad ID), <code>sourceUrl</code>, <code>adHeadline</code>, <code>adVideoUrl</code>, <code>formFields</code>, <code>leadAnalysis</code>, <code>customData</code>.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : null}
                   {createdSecret ? (
                     <div className="border-b border-[#86c9a4] bg-[#effbf3] px-5 py-4">
                       <strong className="block text-sm text-[#166534]">
@@ -999,12 +1156,36 @@ export function DeveloperShell() {
                   ) : null}
                   {webhookComposerOpen ? (
                     <div className="border-b border-[#eaeaea] bg-[#f8fafc] p-5">
-                      <div className="mb-5 flex items-start justify-between gap-4">
+                      <div className="mb-4 flex items-start justify-between gap-4">
                         <div>
                           <h3 className="text-sm font-semibold text-[#20342e]">Add a webhook endpoint</h3>
-                          <p className="mt-1 text-xs text-[#71817d]">Choose where Vozon should send signed lifecycle events.</p>
+                          <p className="mt-1 text-xs text-[#71817d]">Choose whether this endpoint receives Voice Call events or WhatsApp CRM leads.</p>
                         </div>
                         <button className="text-xl leading-none text-[#84938f] hover:text-[#20342e]" type="button" aria-label="Close webhook form" onClick={() => setWebhookComposerOpen(false)}>×</button>
+                      </div>
+                      <div className="mb-4 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWebhookComposerChannel("voice");
+                            setWebhookEvents(defaultEvents);
+                            if (webhookName === "WhatsApp CRM Sync") setWebhookName("Call events");
+                          }}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${webhookComposerChannel === "voice" ? "border-[#171717] bg-[#171717] text-white" : "border-[#dfe1ed] bg-white text-[#5f6374] hover:bg-[#f7f9f8]"}`}
+                        >
+                          Voice Calls Webhook
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWebhookComposerChannel("whatsapp");
+                            setWebhookEvents(defaultWhatsAppEvents);
+                            if (webhookName === "Call events") setWebhookName("WhatsApp CRM Sync");
+                          }}
+                          className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${webhookComposerChannel === "whatsapp" ? "border-emerald-700 bg-emerald-700 text-white" : "border-[#dfe1ed] bg-white text-[#5f6374] hover:bg-[#f7f9f8]"}`}
+                        >
+                          WhatsApp CRM Webhook
+                        </button>
                       </div>
                       <div className="grid gap-3 lg:grid-cols-[210px_minmax(0,1fr)]">
                         <FieldLabel label="Endpoint name">
@@ -1014,7 +1195,7 @@ export function DeveloperShell() {
                             onChange={(event) =>
                               setWebhookName(event.target.value)
                             }
-                            placeholder="Call events"
+                            placeholder={webhookComposerChannel === "whatsapp" ? "WhatsApp CRM Sync" : "Call events"}
                           />
                         </FieldLabel>
                         <FieldLabel label="Destination URL">
@@ -1024,12 +1205,12 @@ export function DeveloperShell() {
                             onChange={(event) =>
                               setWebhookUrl(event.target.value)
                             }
-                            placeholder="https://your-platform.com/webhooks/calls"
+                            placeholder={webhookComposerChannel === "whatsapp" ? "https://your-crm.com/webhooks/whatsapp-leads" : "https://your-platform.com/webhooks/calls"}
                           />
                         </FieldLabel>
                       </div>
                       <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                        {eventCatalog.map((event) => (
+                        {composerEventsCatalog.map((event) => (
                           <label
                             className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${webhookEvents.includes(event) ? "border-[#c4c8ec] bg-[#fafafa] text-[#171717]" : "border-[#dfe1ed] bg-white text-[#5f6374] hover:bg-[#f7f9f8]"}`}
                             key={event}
@@ -1047,6 +1228,58 @@ export function DeveloperShell() {
                             {eventLabels[event] ?? event}
                           </label>
                         ))}
+                      </div>
+                      <div className="mt-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                            Custom CRM Fields (Optional)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setWebhookCustomFields((curr) => [...curr, { key: "", value: "" }])}
+                            className="text-xs font-semibold text-[#171717] hover:underline"
+                          >
+                            + Add field
+                          </button>
+                        </div>
+                        <div className="mt-2 space-y-2">
+                          {webhookCustomFields.map((row, idx) => (
+                            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2" key={`cf-${idx}`}>
+                              <input
+                                className={controlClass}
+                                value={row.key}
+                                onChange={(e) =>
+                                  setWebhookCustomFields((curr) =>
+                                    curr.map((item, i) => (i === idx ? { ...item, key: e.target.value } : item)),
+                                  )
+                                }
+                                placeholder="Key (e.g. source_id)"
+                              />
+                              <input
+                                className={controlClass}
+                                value={row.value}
+                                onChange={(e) =>
+                                  setWebhookCustomFields((curr) =>
+                                    curr.map((item, i) => (i === idx ? { ...item, value: e.target.value } : item)),
+                                  )
+                                }
+                                placeholder="Value (e.g. whatsapp_crm)"
+                              />
+                              <button
+                                type="button"
+                                className={secondaryButtonClass}
+                                aria-label="Remove custom field"
+                                onClick={() =>
+                                  setWebhookCustomFields((curr) =>
+                                    curr.length > 1 ? curr.filter((_, i) => i !== idx) : [{ key: "", value: "" }],
+                                  )
+                                }
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                       <div className="mt-4 flex items-center justify-between gap-3">
                         <code className="text-[11px] text-[#71817d]">
@@ -1068,14 +1301,16 @@ export function DeveloperShell() {
                     </div>
                   ) : null}
                   <div className="divide-y divide-[#eaeaea]">
-                    {webhooks.map((webhook) => (
+                    {filteredWebhooks.map((webhook) => {
+                      const badge = channelBadge(resolveWebhookChannel(webhook));
+                      return (
                       <article
                         className="p-4 hover:bg-[#fafbfc]"
                         key={webhook._id}
                       >
                         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <DeliveryDot
                                 status={
                                   webhook.enabled ? "delivered" : "pending"
@@ -1084,6 +1319,9 @@ export function DeveloperShell() {
                               <strong className="text-sm text-[#20342e]">
                                 {webhook.name}
                               </strong>
+                              <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${badge.cls}`}>
+                                {badge.label}
+                              </span>
                               <span className="text-xs text-[#71817d]">
                                 {webhook.enabled ? "Enabled" : "Disabled"}
                               </span>
@@ -1094,6 +1332,14 @@ export function DeveloperShell() {
                             <p className="mt-1 text-xs text-[#84938f]">
                               {webhook.events.join(" / ")}
                             </p>
+                            {webhook.customFields && Object.keys(webhook.customFields).length > 0 ? (
+                              <p className="mt-1 font-mono text-[11px] text-[#52645f]">
+                                Custom fields:{" "}
+                                {Object.entries(webhook.customFields)
+                                  .map(([k, v]) => `${k}=${v}`)
+                                  .join(", ")}
+                              </p>
+                            ) : null}
                           </div>
                           <div className="flex flex-wrap gap-2">
                             <button
@@ -1120,8 +1366,9 @@ export function DeveloperShell() {
                           </div>
                         </div>
                       </article>
-                    ))}
-                    {!webhooks.length ? (
+                      );
+                    })}
+                    {!filteredWebhooks.length ? (
                       <div className="p-10 text-center text-sm text-[#71817d]">
                         No webhook endpoints yet.
                       </div>
@@ -1146,7 +1393,11 @@ export function DeveloperShell() {
                     </span>
                   </div>
                   <div className="divide-y divide-[#eaeaea]">
-                    {deliveries.map((delivery) => (
+                    {deliveries.map((delivery) => {
+                      const deliveryChannel = delivery.event?.startsWith("whatsapp.")
+                        ? channelBadge("whatsapp")
+                        : channelBadge("voice");
+                      return (
                       <div
                         className="grid gap-3 px-5 py-4 hover:bg-[#fafbfc] sm:grid-cols-[minmax(0,1fr)_130px_100px] sm:items-center"
                         key={delivery._id}
@@ -1157,6 +1408,9 @@ export function DeveloperShell() {
                             <strong className="truncate text-sm font-semibold text-[#20342e]">
                               {deliveryEventLabel(delivery.event)}
                             </strong>
+                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${deliveryChannel.cls}`}>
+                              {deliveryChannel.label}
+                            </span>
                             <code className="hidden shrink-0 rounded-md bg-[#f1f5f3] px-1.5 py-0.5 text-[10px] font-semibold text-[#52645f] md:inline">
                               {delivery.event || "unknown"}
                             </code>
@@ -1178,7 +1432,8 @@ export function DeveloperShell() {
                           </span>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                     {!deliveries.length ? (
                       <div className="p-12 text-center text-sm text-[#71817d]">
                         No delivery activity yet.

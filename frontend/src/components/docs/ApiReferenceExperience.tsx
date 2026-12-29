@@ -29,6 +29,7 @@ type ApiEndpoint = {
   title: string;
   method: HttpMethod;
   path: string;
+  basePathOverride?: "v1" | "root";
   scope: string;
   summary: string;
   description: string;
@@ -40,6 +41,7 @@ type ApiEndpoint = {
 };
 
 const BASE_URL_DEFAULT = "https://api.vozon.ai/api/v1";
+const ROOT_API_ORIGIN = "https://api.vozon.ai";
 
 const ENDPOINTS: ApiEndpoint[] = [
   {
@@ -1361,6 +1363,550 @@ const ENDPOINTS: ApiEndpoint[] = [
       },
     ],
   },
+  {
+    id: "whatsapp-crm-webhook-events",
+    section: "WhatsApp CRM & Webhooks",
+    title: "WhatsApp CRM Events & Payloads",
+    method: "POST",
+    path: "https://your-crm.com/webhooks/whatsapp-leads",
+    basePathOverride: "root",
+    scope: "channel:whatsapp",
+    summary: "Real-time signed HTTP POST webhooks for WhatsApp queries, Meta Ad Source IDs, forms, and AI lead scores.",
+    description:
+      "Vozon pushes real-time signed JSON payloads to your CRM whenever a customer messages on WhatsApp, clicks a Facebook/Instagram Click-to-WhatsApp Ad (with Referral Source ID, Source URL, Headline, Body & Video URL), submits a Meta/Flow Form, or completes Lead Analysis. All requests include X-AI-Voice-Signature (HMAC SHA-256) and any customFields configured on the endpoint.",
+    preflightChecks: [
+      "Generate an API Key (avp_...) in Dashboard → Developers → API Keys (use 'read' scope for GET leads, 'full-access' to manage webhooks).",
+      "Connect your WhatsApp Business number under Dashboard → WhatsApp → Connect WhatsApp.",
+      "To receive automatic pushes, add your CRM POST URL via Dashboard → WhatsApp → CRM Webhook or POST /api/v1/whatsapp/crm-webhooks.",
+      "To pull leads on demand from your CRM/script, call GET /api/v1/whatsapp/leads with Authorization: Bearer avp_...",
+    ],
+    parameters: [
+      {
+        name: "X-AI-Voice-Signature",
+        in: "header",
+        type: "string",
+        required: true,
+        defaultValue: "v1=a1b2c3d4e5f6...",
+        description: "HMAC SHA-256 signature computed over the raw JSON request body using your whsec_... endpoint secret.",
+      },
+      {
+        name: "X-AI-Voice-Event",
+        in: "header",
+        type: "string",
+        required: true,
+        defaultValue: "whatsapp.message.received",
+        description: "Event type: whatsapp.message.received, whatsapp.form.submitted, or whatsapp.lead.analyzed.",
+      },
+      {
+        name: "data.contactPhone / data.phone10",
+        in: "body",
+        type: "string",
+        required: true,
+        defaultValue: "+919876543210",
+        description: "Customer WhatsApp phone number in E.164 (+91...) and 10-digit formats.",
+      },
+      {
+        name: "data.name & data.query",
+        in: "body",
+        type: "string",
+        required: true,
+        defaultValue: "Aarav Sharma — Hi, I want 3 days milk trial",
+        description: "Customer profile/form name and exact inbound WhatsApp message or query text.",
+      },
+      {
+        name: "data.source / data.sourceId / data.adSourceId",
+        in: "body",
+        type: "string",
+        required: false,
+        defaultValue: "ctwa_ad / 120250651013230724",
+        description: "Lead attribution source ('ctwa_ad', 'whatsapp_form', 'whatsapp_flow', 'whatsapp_inbound') and Meta Ad Source ID.",
+      },
+      {
+        name: "data.referral.*",
+        in: "body",
+        type: "object",
+        required: false,
+        defaultValue: "{\"source_id\":\"120250651013230724\",\"source_type\":\"ad\"}",
+        description: "Meta Click-to-WhatsApp Ad Referral fields (source_id, source_type, source_url, headline, body, video_url, ctwa_clid), persisted across follow-up replies.",
+      },
+      {
+        name: "data.formFields & data.customData",
+        in: "body",
+        type: "object",
+        required: false,
+        defaultValue: "{\"source_system\":\"vozon_whatsapp\"}",
+        description: "Captured form answers merged with static endpoint customFields (webhookCustomFields) and contact attributes.",
+      },
+    ],
+    requestBodyExample: {
+      id: "whatsapp.message.received:wamid.HBgMOTE5ODc2NTQzMjEwFQ==",
+      event: "whatsapp.message.received",
+      createdAt: "2026-12-29T10:30:00.000Z",
+      data: {
+        channel: "whatsapp",
+        eventType: "whatsapp.message.received",
+        contactPhone: "+919876543210",
+        phone10: "9876543210",
+        name: "Aarav Sharma",
+        query: "Hi, I want 3 days free milk trial pack",
+        source: "ctwa_ad",
+        sourceId: "120250651013230724",
+        sourceType: "ad",
+        sourceUrl: "https://www.instagram.com/p/DhMvEmXs__z/",
+        adSourceId: "120250651013230724",
+        adHeadline: "Fresh Milk Only In Raipur",
+        adVideoUrl: "https://video.xx.fbcdn.net/example.mp4",
+        formFields: { customer_name: "Aarav Sharma", city: "Raipur" },
+        webhookCustomFields: { source_system: "vozon_whatsapp", crm_pipeline: "Meta Ads" },
+        customData: { source_system: "vozon_whatsapp", adSourceId: "120250651013230724", city: "Raipur" },
+      },
+    },
+    responses: [
+      {
+        status: 200,
+        label: "whatsapp.message.received",
+        description: "Fired immediately on every inbound WhatsApp query or Click-to-WhatsApp Ad click.",
+        payload: {
+          id: "whatsapp.message.received:wamid.HBgMOTE5ODc2NTQzMjEwFQ==",
+          event: "whatsapp.message.received",
+          createdAt: "2026-12-29T10:30:00.000Z",
+          data: {
+            channel: "whatsapp",
+            contactPhone: "+919876543210",
+            phone10: "9876543210",
+            name: "Aarav Sharma",
+            query: "Hi, I want pricing & 3 days free milk trial",
+            source: "ctwa_ad",
+            sourceId: "120250651013230724",
+            sourceType: "ad",
+            sourceUrl: "https://www.instagram.com/p/DhMvEmXs__z/",
+            adHeadline: "Fresh Milk Only In Raipur",
+            adBody: "Only in Raipur. Enjoy 3 days free milk with 4 days paid trial pack.",
+            adVideoUrl: "https://video.xx.fbcdn.net/example.mp4",
+            ctwaClid: "ctwa_ig_120250651013230724",
+            referral: {
+              source_id: "120250651013230724",
+              source_type: "ad",
+              source_url: "https://www.instagram.com/p/DhMvEmXs__z/",
+              headline: "Fresh Milk Only In Raipur",
+              video_url: "https://video.xx.fbcdn.net/example.mp4",
+            },
+            customData: { source_system: "vozon_whatsapp", adSourceId: "120250651013230724" },
+          },
+        },
+      },
+      {
+        status: 201,
+        label: "whatsapp.form.submitted",
+        description: "Fired when a Meta WhatsApp Flow (nfm_reply) or Flow Maker form step is submitted.",
+        payload: {
+          id: "whatsapp.form.submitted:wamid.HBgMOTE5ODc2NTQzMjEw:form",
+          event: "whatsapp.form.submitted",
+          data: {
+            channel: "whatsapp",
+            contactPhone: "+919876543210",
+            phone10: "9876543210",
+            name: "Aarav Sharma",
+            formName: "Order Form v2",
+            source: "ctwa_ad",
+            sourceId: "120250651013230724",
+            formFields: { customer_name: "Aarav Sharma", customer_phone: "9876543210", city: "Raipur" },
+            customData: { source_system: "vozon_whatsapp" },
+          },
+        },
+      },
+      {
+        status: 202,
+        label: "whatsapp.lead.analyzed",
+        description: "Fired when Lead Analyzer scores a WhatsApp thread as Hot, Warm, or Cold.",
+        payload: {
+          id: "whatsapp.lead.analyzed:6800112233445566778899aa:1798537981",
+          event: "whatsapp.lead.analyzed",
+          data: {
+            channel: "whatsapp",
+            contactPhone: "+919876543210",
+            name: "Aarav Sharma",
+            sourceId: "120250651013230724",
+            leadAnalysis: {
+              temperature: "hot",
+              score: 92,
+              summary: "Customer clicked Instagram trial ad and submitted order form details.",
+              extractedDetails: { intent: "Trial Pack", city: "Raipur" },
+            },
+          },
+        },
+      },
+    ],
+    troubleshooting: [
+      {
+        error: "Signature verification failed (401)",
+        cause: "Hashing parsed JSON instead of raw request body bytes, or keeping the 'v1=' prefix.",
+        fix: "Use express.raw({ type: 'application/json' }) before JSON parsing and strip 'v1=' before timingSafeEqual comparison.",
+      },
+    ],
+  },
+  {
+    id: "whatsapp-leads-list",
+    section: "WhatsApp CRM & Webhooks",
+    title: "Pull WhatsApp Leads (API Key)",
+    method: "GET",
+    path: "/whatsapp/leads",
+    scope: "read",
+    summary: "Fetch WhatsApp leads, customer queries, Meta Ad Source IDs, and Lead Analyzer scores using your API Key (Bearer avp_...).",
+    description:
+      "Pull paginated WhatsApp leads from your workspace using your generated Developer API Key (`Authorization: Bearer avp_...`, `read` scope). Filter by Meta Click-to-WhatsApp Ad `sourceId`, `temperature` (`hot`/`warm`/`cold`), `since` ISO timestamp, or `search` query/phone.",
+    parameters: [
+      {
+        name: "sourceId",
+        in: "query",
+        type: "string",
+        required: false,
+        defaultValue: "",
+        description: "Filter leads by Meta Ad Source ID or Flow ID (e.g. 120250651013230724).",
+      },
+      {
+        name: "temperature",
+        in: "query",
+        type: "string",
+        required: false,
+        defaultValue: "",
+        description: "Filter by AI Lead Analyzer temperature: hot, warm, or cold.",
+      },
+      {
+        name: "search",
+        in: "query",
+        type: "string",
+        required: false,
+        defaultValue: "",
+        description: "Search across customer phone, name, or last query message.",
+      },
+      {
+        name: "since",
+        in: "query",
+        type: "string",
+        required: false,
+        defaultValue: "",
+        description: "Only return leads updated on or after this ISO-8601 timestamp.",
+      },
+      {
+        name: "limit",
+        in: "query",
+        type: "integer",
+        required: false,
+        defaultValue: "50",
+        description: "Page size (1-100, default 50).",
+      },
+      {
+        name: "page",
+        in: "query",
+        type: "integer",
+        required: false,
+        defaultValue: "1",
+        description: "1-based page number.",
+      },
+    ],
+    responses: [
+      {
+        status: 200,
+        label: "200 OK",
+        description: "Paginated WhatsApp CRM leads with Meta Ad attribution and Lead Analyzer scores.",
+        payload: {
+          channel: "whatsapp",
+          leads: [
+            {
+              id: "6800112233445566778899aa",
+              conversationId: "6800112233445566778899aa",
+              channel: "whatsapp",
+              contactPhone: "+919876543210",
+              phone10: "9876543210",
+              name: "Aarav Sharma",
+              lastQuery: "Hi, I want 3 days free milk trial pack",
+              source: "ctwa_ad",
+              sourceId: "120250651013230724",
+              sourceType: "ad",
+              sourceUrl: "https://www.instagram.com/p/DhMvEmXs__z/",
+              adHeadline: "Fresh Milk Only In Raipur",
+              adVideoUrl: "https://video.xx.fbcdn.net/example.mp4",
+              referral: {
+                source_id: "120250651013230724",
+                source_type: "ad",
+                headline: "Fresh Milk Only In Raipur",
+              },
+              leadAnalysis: { temperature: "hot", score: 92 },
+              customData: { city: "Raipur", adSourceId: "120250651013230724" },
+            },
+          ],
+          pagination: { page: 1, limit: 50, total: 1, pages: 1 },
+        },
+      },
+    ],
+  },
+  {
+    id: "whatsapp-lead-detail",
+    section: "WhatsApp CRM & Webhooks",
+    title: "Get WhatsApp Lead & Messages",
+    method: "GET",
+    path: "/whatsapp/leads/{conversationId}",
+    scope: "read",
+    summary: "Fetch full conversation transcript, Meta Ad referral details, and form submissions for one WhatsApp lead.",
+    description:
+      "Returns complete CRM lead attribution, inbound/outbound WhatsApp message transcript (up to `messageLimit` messages), and all submitted Meta/Flow forms for a conversation.",
+    parameters: [
+      {
+        name: "conversationId",
+        in: "path",
+        type: "string",
+        required: true,
+        defaultValue: "6800112233445566778899aa",
+        description: "Unique WhatsApp conversation ID returned by GET /whatsapp/leads or webhook payloads.",
+      },
+      {
+        name: "messageLimit",
+        in: "query",
+        type: "integer",
+        required: false,
+        defaultValue: "50",
+        description: "Maximum recent messages to include (1-200).",
+      },
+    ],
+    responses: [
+      {
+        status: 200,
+        label: "200 OK",
+        description: "Full WhatsApp lead record with messages and form submissions.",
+        payload: {
+          channel: "whatsapp",
+          lead: {
+            id: "6800112233445566778899aa",
+            contactPhone: "+919876543210",
+            name: "Aarav Sharma",
+            source: "ctwa_ad",
+            sourceId: "120250651013230724",
+            leadAnalysis: { temperature: "hot", score: 92 },
+          },
+          messages: [
+            {
+              _id: "6800112233445566778899bb",
+              direction: "inbound",
+              type: "text",
+              text: "Hi, I want 3 days free milk trial pack",
+              timestamp: "2026-12-29T10:30:00.000Z",
+            },
+          ],
+          formSubmissions: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "whatsapp-form-submissions",
+    section: "WhatsApp CRM & Webhooks",
+    title: "Pull WhatsApp Form Submissions",
+    method: "GET",
+    path: "/whatsapp/form-submissions",
+    scope: "read",
+    summary: "Fetch submitted Meta WhatsApp Forms (nfm_reply) and Flow Maker form answers via API Key.",
+    description:
+      "Lists form submissions collected inside WhatsApp Flows/Forms alongside customer phone, Meta Ad `sourceId`, and structured `data` answers.",
+    parameters: [
+      {
+        name: "sourceId",
+        in: "query",
+        type: "string",
+        required: false,
+        defaultValue: "",
+        description: "Optional filter by Meta Ad Source ID.",
+      },
+      {
+        name: "limit",
+        in: "query",
+        type: "integer",
+        required: false,
+        defaultValue: "50",
+        description: "Page size (1-100).",
+      },
+    ],
+    responses: [
+      {
+        status: 200,
+        label: "200 OK",
+        description: "Paginated WhatsApp form submissions.",
+        payload: {
+          channel: "whatsapp",
+          submissions: [
+            {
+              id: "6800112233445566778899cc",
+              formName: "Milk Trial Order Form",
+              contactPhone: "+919876543210",
+              name: "Aarav Sharma",
+              source: "ctwa_ad",
+              sourceId: "120250651013230724",
+              formFields: { customer_name: "Aarav Sharma", customer_phone: "9876543210", city: "Raipur" },
+            },
+          ],
+          pagination: { page: 1, limit: 50, total: 1, pages: 1 },
+        },
+      },
+    ],
+  },
+  {
+    id: "whatsapp-crm-list",
+    section: "WhatsApp CRM & Webhooks",
+    title: "List WhatsApp CRM Webhooks",
+    method: "GET",
+    path: "/whatsapp/crm-webhooks",
+    scope: "read",
+    summary: "List WhatsApp-channel webhook endpoints and delivery logs via API Key (Bearer avp_...).",
+    description:
+      "Returns only endpoints configured for WhatsApp (`channel: \"whatsapp\"`) alongside the 50 most recent WhatsApp CRM delivery attempts and the WhatsApp event catalog. Works with your Developer API Key (`read` or `full-access` scope).",
+    parameters: [],
+    responses: [
+      {
+        status: 200,
+        label: "200 OK",
+        description: "WhatsApp CRM webhook list and recent delivery logs.",
+        payload: {
+          channel: "whatsapp",
+          eventCatalog: ["whatsapp.message.received", "whatsapp.form.submitted", "whatsapp.lead.analyzed"],
+          webhooks: [
+            {
+              _id: "6800aa11bb22cc33dd44ee55",
+              name: "CRM WhatsApp Leads",
+              url: "https://crm.yourdomain.com/webhooks/whatsapp-leads",
+              channel: "whatsapp",
+              events: ["whatsapp.message.received", "whatsapp.form.submitted"],
+              enabled: true,
+              customFields: { source_system: "vozon_whatsapp", crm_pipeline: "Meta Ads" },
+            },
+          ],
+          deliveries: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "whatsapp-crm-create",
+    section: "WhatsApp CRM & Webhooks",
+    title: "Create WhatsApp CRM Webhook",
+    method: "POST",
+    path: "/whatsapp/crm-webhooks",
+    scope: "full-access",
+    summary: "Create a dedicated WhatsApp CRM webhook with static customFields via API Key (full-access scope).",
+    description:
+      "Creates a WhatsApp CRM webhook endpoint (`channel: \"whatsapp\"`) using an Owner/Admin `full-access` API key (or dashboard session) and returns your one-time HMAC signing secret (`whsec_...`). Optionally pass `customFields` (up to 25 key-value pairs) to include on every webhook delivery.",
+    parameters: [
+      {
+        name: "name",
+        in: "body",
+        type: "string",
+        required: true,
+        defaultValue: "CRM WhatsApp Leads",
+        description: "Display label shown in WhatsApp & Developer dashboards.",
+      },
+      {
+        name: "url",
+        in: "body",
+        type: "string",
+        required: true,
+        defaultValue: "https://crm.yourdomain.com/webhooks/whatsapp-leads",
+        description: "Destination HTTP or HTTPS URL on your CRM or integration server.",
+      },
+      {
+        name: "events",
+        in: "body",
+        type: "array",
+        required: true,
+        defaultValue: "[\"whatsapp.message.received\",\"whatsapp.form.submitted\",\"whatsapp.lead.analyzed\"]",
+        description: "Subscribed WhatsApp events.",
+      },
+      {
+        name: "customFields",
+        in: "body",
+        type: "object",
+        required: false,
+        defaultValue: "{\"source_system\":\"vozon_whatsapp\",\"crm_pipeline\":\"Meta Ads\"}",
+        description: "Optional static key-value fields attached to every webhook POST.",
+      },
+    ],
+    requestBodyExample: {
+      name: "CRM WhatsApp Leads",
+      url: "https://crm.yourdomain.com/webhooks/whatsapp-leads",
+      events: ["whatsapp.message.received", "whatsapp.form.submitted", "whatsapp.lead.analyzed"],
+      customFields: {
+        source_system: "vozon_whatsapp",
+        crm_pipeline: "Meta Ads",
+        source_id: "FALLBACK_SRC_01",
+      },
+    },
+    responses: [
+      {
+        status: 201,
+        label: "201 Created",
+        description: "WhatsApp webhook endpoint registered.",
+        payload: {
+          channel: "whatsapp",
+          secret: "whsec_live_copy_this_once_...",
+          webhook: {
+            _id: "6800aa11bb22cc33dd44ee55",
+            name: "CRM WhatsApp Leads",
+            url: "https://crm.yourdomain.com/webhooks/whatsapp-leads",
+            channel: "whatsapp",
+            events: ["whatsapp.message.received", "whatsapp.form.submitted", "whatsapp.lead.analyzed"],
+            enabled: true,
+            customFields: { source_system: "vozon_whatsapp", crm_pipeline: "Meta Ads" },
+          },
+        },
+      },
+    ],
+  },
+  {
+    id: "whatsapp-crm-test",
+    section: "WhatsApp CRM & Webhooks",
+    title: "Test WhatsApp CRM Webhook",
+    method: "POST",
+    path: "/whatsapp/crm-webhooks/{webhookId}/test",
+    scope: "full-access",
+    summary: "Send a signed WhatsApp test payload (with sample Meta Ad referral & customFields).",
+    description:
+      "Dispatches a live signed HTTP POST payload containing sample customer contact fields, query text, Instagram/Facebook Meta Ad referral data, and your configured `customFields`.",
+    parameters: [
+      {
+        name: "webhookId",
+        in: "path",
+        type: "string",
+        required: true,
+        defaultValue: "6800aa11bb22cc33dd44ee55",
+        description: "Unique ID of the WhatsApp CRM webhook endpoint.",
+      },
+      {
+        name: "event",
+        in: "body",
+        type: "string",
+        required: false,
+        defaultValue: "whatsapp.message.received",
+        description: "Event type to simulate: whatsapp.message.received, whatsapp.form.submitted, or whatsapp.lead.analyzed.",
+      },
+    ],
+    requestBodyExample: { event: "whatsapp.message.received" },
+    responses: [
+      {
+        status: 200,
+        label: "200 OK",
+        description: "Signed test delivery completed.",
+        payload: {
+          channel: "whatsapp",
+          delivery: {
+            _id: "del_wa_test_01",
+            event: "whatsapp.message.received",
+            status: "delivered",
+            responseStatus: 200,
+            durationMs: 135,
+            attempts: 1,
+          },
+        },
+      },
+    ],
+  },
 ];
 
 type CodeLanguage = "curl" | "node" | "python" | "go" | "php";
@@ -1384,9 +1930,13 @@ function generateSnippet(
   baseUrl: string,
 ): string {
   const token = apiKey.trim() || "avp_live_your_api_key_here";
-  const url = `${baseUrl}${endpoint.path}`
+  const resolvedBase = endpoint.basePathOverride === "root" ? ROOT_API_ORIGIN : baseUrl;
+  const rawUrl = endpoint.path.startsWith("http") ? endpoint.path : `${resolvedBase}${endpoint.path}`;
+  const url = rawUrl
     .replace("{callId}", customParams.callId || "6702b3c4d5e6f7a8b9c0d1e2")
-    .replace("{campaignId}", customParams.campaignId || "6702b3c4d5e6f7a8b9c0d1e2");
+    .replace("{campaignId}", customParams.campaignId || "6702b3c4d5e6f7a8b9c0d1e2")
+    .replace("{conversationId}", customParams.conversationId || "6800112233445566778899aa")
+    .replace("{webhookId}", customParams.webhookId || "6800aa11bb22cc33dd44ee55");
 
   // Query string assembly
   const queryParams = endpoint.parameters.filter((p) => p.in === "query" && customParams[p.name]);
@@ -1849,9 +2399,15 @@ export function ApiReferenceExperience() {
         );
       } else {
         // Real browser fetch against live endpoint
-        const fullUrl = `${BASE_URL_DEFAULT}${selectedEndpoint.path}`
+        const resolvedBase = selectedEndpoint.basePathOverride === "root" ? ROOT_API_ORIGIN : BASE_URL_DEFAULT;
+        const rawLiveUrl = selectedEndpoint.path.startsWith("http")
+          ? selectedEndpoint.path
+          : `${resolvedBase}${selectedEndpoint.path}`;
+        const fullUrl = rawLiveUrl
           .replace("{callId}", customParams.callId || "6702b3c4d5e6f7a8b9c0d1e2")
-          .replace("{campaignId}", customParams.campaignId || "6702b3c4d5e6f7a8b9c0d1e2");
+          .replace("{campaignId}", customParams.campaignId || "6702b3c4d5e6f7a8b9c0d1e2")
+          .replace("{conversationId}", customParams.conversationId || "6800112233445566778899aa")
+          .replace("{webhookId}", customParams.webhookId || "6800aa11bb22cc33dd44ee55");
         const headers: Record<string, string> = {
           Authorization: `Bearer ${userApiKey}`,
         };
@@ -1950,6 +2506,12 @@ export function ApiReferenceExperience() {
                 className="rounded-lg bg-teal-50 border border-teal-200/80 px-3 py-1.5 text-xs font-bold text-[#0e6f62]"
               >
                 API Reference
+              </Link>
+              <Link
+                href="/docs/whatsapp-api"
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-900"
+              >
+                WhatsApp CRM Guide
               </Link>
             </div>
           </div>
@@ -2056,21 +2618,19 @@ export function ApiReferenceExperience() {
                           key={e.id}
                           type="button"
                           onClick={() => selectEndpoint(e.id)}
-                          className={`group flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-all duration-150 cursor-pointer ${
-                            active
-                              ? "bg-teal-50/90 text-teal-950 font-bold border-l-[3px] border-[#108D82] shadow-xs"
-                              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
-                          }`}
+                          className={`group flex items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-all duration-150 cursor-pointer ${active
+                            ? "bg-teal-50/90 text-teal-950 font-bold border-l-[3px] border-[#108D82] shadow-xs"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                            }`}
                         >
                           <span className="truncate pr-2">{e.title}</span>
                           <span
-                            className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider ${
-                              e.method === "POST"
-                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold"
-                                : e.method === "GET"
+                            className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-mono font-bold uppercase tracking-wider ${e.method === "POST"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold"
+                              : e.method === "GET"
                                 ? "bg-sky-50 text-sky-700 border border-sky-200 font-bold"
                                 : "bg-purple-50 text-purple-700 border border-purple-200 font-bold"
-                            }`}
+                              }`}
                           >
                             {e.method}
                           </span>
@@ -2097,11 +2657,10 @@ export function ApiReferenceExperience() {
             {/* Header Badge & Path */}
             <div className="flex flex-wrap items-center gap-2.5">
               <span
-                className={`rounded-lg px-2.5 py-1 text-xs font-mono font-black uppercase tracking-wider ${
-                  selectedEndpoint.method === "POST"
-                    ? "bg-emerald-100 border border-emerald-300 text-emerald-800"
-                    : "bg-sky-100 border border-sky-300 text-sky-800"
-                }`}
+                className={`rounded-lg px-2.5 py-1 text-xs font-mono font-black uppercase tracking-wider ${selectedEndpoint.method === "POST"
+                  ? "bg-emerald-100 border border-emerald-300 text-emerald-800"
+                  : "bg-sky-100 border border-sky-300 text-sky-800"
+                  }`}
               >
                 {selectedEndpoint.method}
               </span>
@@ -2110,12 +2669,18 @@ export function ApiReferenceExperience() {
               </code>
               <button
                 type="button"
-                onClick={() => copyToClipboard(`${BASE_URL_DEFAULT}${selectedEndpoint.path}`, "url")}
-                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
-                  copiedUrl
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                }`}
+                onClick={() =>
+                  copyToClipboard(
+                    selectedEndpoint.path.startsWith("http")
+                      ? selectedEndpoint.path
+                      : `${selectedEndpoint.basePathOverride === "root" ? ROOT_API_ORIGIN : BASE_URL_DEFAULT}${selectedEndpoint.path}`,
+                    "url",
+                  )
+                }
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${copiedUrl
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                  }`}
               >
                 {copiedUrl ? "✓ Copied URL!" : "Copy Path"}
               </button>
@@ -2139,11 +2704,10 @@ export function ApiReferenceExperience() {
                   </span>
                   {preflightCompletion && (
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-mono font-bold ${
-                        preflightCompletion.allDone
-                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                          : "bg-amber-100 text-amber-800 border border-amber-300"
-                      }`}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-mono font-bold ${preflightCompletion.allDone
+                        ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                        : "bg-amber-100 text-amber-800 border border-amber-300"
+                        }`}
                     >
                       {preflightCompletion.allDone
                         ? "All checks satisfied ✓"
@@ -2159,18 +2723,16 @@ export function ApiReferenceExperience() {
                         key={i}
                         type="button"
                         onClick={() => togglePreflight(i)}
-                        className={`flex items-start gap-2.5 rounded-xl p-2.5 text-left transition cursor-pointer ${
-                          isDone
-                            ? "bg-amber-100/70 text-amber-800 line-through opacity-80"
-                            : "bg-white/80 hover:bg-white text-slate-700 border border-amber-200/60"
-                        }`}
+                        className={`flex items-start gap-2.5 rounded-xl p-2.5 text-left transition cursor-pointer ${isDone
+                          ? "bg-amber-100/70 text-amber-800 line-through opacity-80"
+                          : "bg-white/80 hover:bg-white text-slate-700 border border-amber-200/60"
+                          }`}
                       >
                         <span
-                          className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border font-bold text-[10px] ${
-                            isDone
-                              ? "border-amber-500 bg-amber-500 text-white"
-                              : "border-slate-300 bg-white text-transparent"
-                          }`}
+                          className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border font-bold text-[10px] ${isDone
+                            ? "border-amber-500 bg-amber-500 text-white"
+                            : "border-slate-300 bg-white text-transparent"
+                            }`}
                         >
                           ✓
                         </span>
@@ -2255,7 +2817,7 @@ export function ApiReferenceExperience() {
             )}
 
             {/* Webhook Interactive Signature Sandbox if Webhooks endpoint */}
-            {selectedEndpoint.id === "webhooks-guide" && (
+            {(selectedEndpoint.id === "webhooks-guide" || selectedEndpoint.id === "whatsapp-crm-webhook-events") && (
               <div className="mt-10 rounded-2xl border border-teal-200 bg-teal-50/40 p-6 shadow-xs">
                 <h3 className="text-base font-bold text-teal-950 flex items-center gap-2">
                   <span>🔐 Webhook Signature Verifier Sandbox</span>
@@ -2321,11 +2883,10 @@ export function ApiReferenceExperience() {
                       />
                       {isWebhookSignatureMatch !== null && (
                         <div
-                          className={`mt-2.5 flex items-center gap-2 text-xs font-bold p-2.5 rounded-lg border ${
-                            isWebhookSignatureMatch
-                              ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                              : "border-rose-300 bg-rose-50 text-rose-800"
-                          }`}
+                          className={`mt-2.5 flex items-center gap-2 text-xs font-bold p-2.5 rounded-lg border ${isWebhookSignatureMatch
+                            ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                            : "border-rose-300 bg-rose-50 text-rose-800"
+                            }`}
                         >
                           <span>
                             {isWebhookSignatureMatch
@@ -2361,11 +2922,10 @@ export function ApiReferenceExperience() {
               <button
                 type="button"
                 onClick={() => copyToClipboard(currentSnippet, "code")}
-                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${
-                  copiedCode
-                    ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
-                    : "text-[#108D82] hover:bg-teal-50"
-                }`}
+                className={`rounded-lg px-2.5 py-1 text-xs font-bold transition-all cursor-pointer ${copiedCode
+                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                  : "text-[#108D82] hover:bg-teal-50"
+                  }`}
               >
                 {copiedCode ? "✓ Copied Code!" : "Copy Code"}
               </button>
@@ -2378,11 +2938,10 @@ export function ApiReferenceExperience() {
                   key={lang}
                   type="button"
                   onClick={() => setActiveLang(lang)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-mono font-bold uppercase transition-all duration-150 cursor-pointer ${
-                    activeLang === lang
-                      ? "bg-[#108D82] text-white shadow-xs"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-mono font-bold uppercase transition-all duration-150 cursor-pointer ${activeLang === lang
+                    ? "bg-[#108D82] text-white shadow-xs"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
                 >
                   {lang}
                 </button>
@@ -2454,20 +3013,19 @@ export function ApiReferenceExperience() {
                 <div className="flex items-center gap-1.5">
                   {selectedEndpoint.responses.map((resp, i) => (
                     <button
-                      key={resp.status}
+                      key={`${resp.status}-${i}`}
                       type="button"
                       onClick={() => {
                         setSelectedResponseIndex(i);
                         setLiveTestResponse(null);
                         setLiveTestStatus(null);
                       }}
-                      className={`rounded px-2 py-0.5 text-[10px] font-mono font-bold transition cursor-pointer ${
-                        selectedResponseIndex === i && liveTestStatus === null
-                          ? resp.status < 300
-                            ? "bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold"
-                            : "bg-rose-100 text-rose-800 border border-rose-300 font-bold"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                      }`}
+                      className={`rounded px-2 py-0.5 text-[10px] font-mono font-bold transition cursor-pointer ${selectedResponseIndex === i && liveTestStatus === null
+                        ? resp.status < 300
+                          ? "bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold"
+                          : "bg-rose-100 text-rose-800 border border-rose-300 font-bold"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                        }`}
                     >
                       {resp.status}
                     </button>
@@ -2480,11 +3038,10 @@ export function ApiReferenceExperience() {
                 <div className="flex items-center gap-2">
                   {liveTestStatus !== null ? (
                     <span
-                      className={`rounded px-2 py-0.5 font-mono text-[11px] font-bold border ${
-                        liveTestStatus < 300
-                          ? "bg-emerald-100 text-emerald-800 border-emerald-300"
-                          : "bg-rose-100 text-rose-800 border-rose-300"
-                      }`}
+                      className={`rounded px-2 py-0.5 font-mono text-[11px] font-bold border ${liveTestStatus < 300
+                        ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                        : "bg-rose-100 text-rose-800 border-rose-300"
+                        }`}
                     >
                       Status: {liveTestStatus}
                     </span>
@@ -2508,8 +3065,8 @@ export function ApiReferenceExperience() {
                       liveTestResponse !== null
                         ? liveTestResponse
                         : typeof selectedEndpoint.responses[selectedResponseIndex]?.payload === "string"
-                        ? (selectedEndpoint.responses[selectedResponseIndex]?.payload as string)
-                        : JSON.stringify(
+                          ? (selectedEndpoint.responses[selectedResponseIndex]?.payload as string)
+                          : JSON.stringify(
                             selectedEndpoint.responses[selectedResponseIndex]?.payload ?? {},
                             null,
                             2,
@@ -2528,8 +3085,8 @@ export function ApiReferenceExperience() {
                     {liveTestResponse !== null
                       ? liveTestResponse
                       : typeof selectedEndpoint.responses[selectedResponseIndex]?.payload === "string"
-                      ? selectedEndpoint.responses[selectedResponseIndex]?.payload
-                      : JSON.stringify(
+                        ? selectedEndpoint.responses[selectedResponseIndex]?.payload
+                        : JSON.stringify(
                           selectedEndpoint.responses[selectedResponseIndex]?.payload ?? {},
                           null,
                           2,

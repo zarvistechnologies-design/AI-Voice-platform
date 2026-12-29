@@ -59,6 +59,10 @@ const WhatsAppEmbeddedSignupModal = dynamic(
   () => import("@/components/dashboard/whatsapp/WhatsAppEmbeddedSignupModal").then((m) => m.WhatsAppEmbeddedSignupModal),
   { ssr: false },
 );
+const WhatsAppCrmWebhookModal = dynamic(
+  () => import("@/components/dashboard/whatsapp/WhatsAppCrmWebhookModal").then((m) => m.WhatsAppCrmWebhookModal),
+  { ssr: false },
+);
 
 export type WhatsAppTab =
   | "templates"
@@ -171,6 +175,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
     () => getScopedWhatsAppCache()?.connectionStatus || null,
   );
   const [showConnectModal, setShowConnectModal] = useState(false);
+  const [showWebhookModal, setShowWebhookModal] = useState(false);
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [webhookChecking, setWebhookChecking] = useState(false);
 
@@ -492,6 +497,13 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setShowWebhookModal(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#eaeaea] bg-white px-3 text-[12.5px] font-medium text-[#171717] transition hover:bg-[#f4f4f5] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  CRM Webhook
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowConnectModal(true)}
                   className={`inline-flex h-8 items-center gap-2 rounded-md px-3 text-[12.5px] font-medium transition ${isConnected
                       ? "border border-[#eaeaea] bg-white text-[#171717] hover:bg-[#f4f4f5] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -543,6 +555,7 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
                 publicWebhookBaseUrl={publicWebhookBaseUrl}
                 onRefresh={() => void loadData(true)}
                 onOpenConnectWhatsApp={() => setShowConnectModal(true)}
+                onOpenCrmWebhook={() => setShowWebhookModal(true)}
               />
             )}
           </div>
@@ -687,6 +700,12 @@ export function WhatsAppShell({ initialTab = "campaigns" }: WhatsAppShellProps) 
           onError={(err) => setNotice({ type: "error", text: err })}
         />
       )}
+
+      {/* WhatsApp CRM Webhook Modal */}
+      <WhatsAppCrmWebhookModal
+        open={showWebhookModal}
+        onClose={() => setShowWebhookModal(false)}
+      />
     </main>
   );
 }
