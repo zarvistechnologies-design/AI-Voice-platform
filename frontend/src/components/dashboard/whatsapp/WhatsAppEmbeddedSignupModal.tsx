@@ -419,13 +419,13 @@ export function WhatsAppEmbeddedSignupModal({
 
   async function handleDisconnect(phoneNumberId?: string, displayLabel?: string) {
     const confirmMsg = phoneNumberId
-      ? `Disconnect WhatsApp number ${displayLabel || phoneNumberId}?`
-      : "Disconnect all WhatsApp Business numbers from Vozon?";
+      ? `Disconnect WhatsApp number ${displayLabel || phoneNumberId} from Vozon and Meta?`
+      : "Disconnect all WhatsApp Business numbers from Vozon and Meta?";
     if (!window.confirm(confirmMsg)) return;
     setBusy(true);
     try {
-      await whatsappApi.disconnect(phoneNumberId);
-      onSuccess(phoneNumberId ? "WhatsApp number disconnected." : "WhatsApp disconnected.");
+      const result = await whatsappApi.disconnect(phoneNumberId);
+      onSuccess(result.message || (phoneNumberId ? "WhatsApp number disconnected." : "WhatsApp disconnected."));
       onClose();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Disconnect failed");

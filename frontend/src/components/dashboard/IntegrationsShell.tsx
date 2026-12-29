@@ -386,12 +386,18 @@ export function IntegrationsShell() {
       provider === "google"
         ? "Google Calendar and Sheets"
         : catalog[provider].name;
-    if (!window.confirm(`Disconnect ${providerName}?`)) return;
+    const confirmPrompt = provider === "whatsapp"
+      ? "Disconnect WhatsApp from Vozon and unsubscribe/deregister it on Meta?"
+      : `Disconnect ${providerName}?`;
+    if (!window.confirm(confirmPrompt)) return;
     setBusy(true);
     try {
+      let disconnectMessage = `${providerName} disconnected.`;
       if (provider === "google") await integrationsApi.disconnectGoogle();
-      else if (provider === "whatsapp") await integrationsApi.disconnectWhatsApp();
-      else await integrationsApi.disconnect(provider);
+      else if (provider === "whatsapp") {
+        const res = await integrationsApi.disconnectWhatsApp();
+        if (res?.message) disconnectMessage = res.message;
+      } else await integrationsApi.disconnect(provider);
       if (provider === "google") setGooglePreviews({});
       if (provider === "razorpay_api") setRazorpayPayments(null);
       if (provider === "razorpay_oauth") setRazorpayOAuthPayments(null);
@@ -399,7 +405,7 @@ export function IntegrationsShell() {
       if (provider === "zoho" || provider === "salesforce") setCrmPreviews((current) => ({ ...current, [provider]: undefined }));
       if (isTokenProviderId(provider)) setProviderPreviews((current) => ({ ...current, [provider]: undefined }));
       await load();
-      setNotice(`${providerName} disconnected.`);
+      setNotice(disconnectMessage);
     } catch (error) {
       setNotice(
         error instanceof Error

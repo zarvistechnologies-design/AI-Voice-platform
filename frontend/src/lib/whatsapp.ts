@@ -609,7 +609,16 @@ export const whatsappApi = {
   }),
   disconnect: (phoneNumberId?: string) => {
     const qs = phoneNumberId ? `?phoneNumberId=${encodeURIComponent(phoneNumberId)}` : "";
-    return req<{ ok: boolean; message: string }>(`/api/integrations/whatsapp${qs}`, {
+    return req<{
+      ok: boolean;
+      message: string;
+      metaDisconnect?: {
+        deregisteredPhoneIds: string[];
+        unsubscribedWabaIds: string[];
+        coexistenceMobileStepRequired: boolean;
+        warnings: string[];
+      };
+    }>(`/api/integrations/whatsapp${qs}`, {
       method: "DELETE",
     });
   },

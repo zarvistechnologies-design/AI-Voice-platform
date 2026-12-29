@@ -227,7 +227,16 @@ export const integrationsApi = {
     });
   },
   disconnectWhatsApp: async () => {
-    const result = await request<{ ok: boolean; message: string }>("/whatsapp", {
+    const result = await request<{
+      ok: boolean;
+      message: string;
+      metaDisconnect?: {
+        deregisteredPhoneIds: string[];
+        unsubscribedWabaIds: string[];
+        coexistenceMobileStepRequired: boolean;
+        warnings: string[];
+      };
+    }>("/whatsapp", {
       method: "DELETE",
     });
     invalidateApiCache("integrations");
