@@ -159,9 +159,6 @@ export type WhatsAppMessage = {
   status: "sent" | "delivered" | "read" | "failed";
   mediaId?: string;
   mediaMimeType?: string;
-  templateName?: string;
-  headerMediaUrl?: string;
-  carouselCards?: WhatsAppTemplateCarouselCard[];
   editedAt?: string | null;
   deletedAt?: string | null;
   createdAt: string;

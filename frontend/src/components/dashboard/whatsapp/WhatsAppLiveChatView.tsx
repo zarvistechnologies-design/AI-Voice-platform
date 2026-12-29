@@ -1,121 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type {
-  WhatsAppAccountItem,
-  WhatsAppConversation,
-  WhatsAppMessage,
-  WhatsAppSupportCase,
-  WhatsAppTemplate,
-  WhatsAppTemplateCarouselCard,
-} from "@/lib/whatsapp";
+import type { WhatsAppAccountItem, WhatsAppConversation, WhatsAppMessage, WhatsAppSupportCase, WhatsAppTemplate } from "@/lib/whatsapp";
 import { whatsappApi } from "@/lib/whatsapp";
-
-function resolveMessageTemplatePreview(
-  msg: WhatsAppMessage,
-  templates: WhatsAppTemplate[],
-  recipientPhoneNumberId?: string,
-): { headerMediaUrl?: string; carouselCards?: WhatsAppTemplateCarouselCard[] } {
-  const directMedia = msg.headerMediaUrl?.trim() || undefined;
-  const directCards = Array.isArray(msg.carouselCards) && msg.carouselCards.length > 0 ? msg.carouselCards : undefined;
-  if (directMedia || directCards) {
-    return { headerMediaUrl: directMedia, carouselCards: directCards };
-  }
-  if (msg.type !== "template") return {};
-
-  const normalizedContent = String(msg.content || "").trim();
-  const candidates = templates.filter((t) => {
-    if (msg.templateName && t.name === msg.templateName) return true;
-    const tplBody = String(t.bodyText || "").trim();
-    if (!tplBody || !normalizedContent) return false;
-    return tplBody === normalizedContent;
-  });
-
-  const matched =
-    (recipientPhoneNumberId
-      ? candidates.find((t) => t.phoneNumberId === recipientPhoneNumberId)
-      : undefined) || candidates[0];
-
-  if (!matched) return {};
-  return {
-    headerMediaUrl: matched.headerMediaUrl?.trim() || undefined,
-    carouselCards:
-      Array.isArray(matched.carouselCards) && matched.carouselCards.length > 0
-        ? matched.carouselCards
-        : undefined,
-  };
-}
-
-function WhatsAppRichTemplatePreview({
-  headerMediaUrl,
-  carouselCards,
-}: {
-  headerMediaUrl?: string;
-  carouselCards?: WhatsAppTemplateCarouselCard[];
-}) {
-  if (!headerMediaUrl && (!carouselCards || carouselCards.length === 0)) return null;
-
-  return (
-    <div className="mt-2 space-y-2">
-      {headerMediaUrl && (!carouselCards || carouselCards.length === 0) && (
-        <a href={headerMediaUrl} target="_blank" rel="noreferrer" className="block">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={headerMediaUrl}
-            alt="Template media"
-            className="max-h-52 w-full rounded-md border border-black/10 object-cover dark:border-white/15"
-          />
-        </a>
-      )}
-      {carouselCards && carouselCards.length > 0 && (
-        <div className="flex max-w-full gap-2 overflow-x-auto pb-1 snap-x">
-          {carouselCards.map((card, idx) => (
-            <div
-              key={`${card.headerMediaUrl || "card"}-${idx}`}
-              className="w-44 shrink-0 snap-start overflow-hidden rounded-lg border border-black/10 bg-white/95 text-[#111b21] shadow-2xs dark:border-white/15 dark:bg-zinc-900/90 dark:text-zinc-100"
-            >
-              {card.headerMediaUrl && (
-                card.headerFormat === "VIDEO" ? (
-                  <video controls src={card.headerMediaUrl} className="h-28 w-full bg-black object-cover" />
-                ) : (
-                  <a href={card.headerMediaUrl} target="_blank" rel="noreferrer" className="block">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={card.headerMediaUrl}
-                      alt={card.bodyText || `Carousel card ${idx + 1}`}
-                      className="h-28 w-full object-cover"
-                    />
-                  </a>
-                )
-              )}
-              {(card.bodyText || (card.buttons && card.buttons.length > 0)) && (
-                <div className="space-y-1.5 p-2">
-                  {card.bodyText && (
-                    <p className="whitespace-pre-line text-[11px] font-medium leading-snug text-[#111b21] dark:text-zinc-100">
-                      {card.bodyText}
-                    </p>
-                  )}
-                  {Array.isArray(card.buttons) && card.buttons.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {card.buttons.map((btn, bIdx) => (
-                        <span
-                          key={`${btn.text}-${bIdx}`}
-                          className="inline-flex items-center rounded border border-[#00a884]/30 bg-[#e7f8f3] px-1.5 py-0.5 text-[10px] font-semibold text-[#008069] dark:border-emerald-700/60 dark:bg-emerald-950/60 dark:text-emerald-300"
-                        >
-                          {btn.text}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 interface WhatsAppLiveChatViewProps {
   conversations: WhatsAppConversation[];
@@ -845,9 +732,6 @@ export function WhatsAppLiveChatView({
                 ) : (
                   messages.map((msg) => {
                     const isOutbound = msg.direction === "outbound";
-                    const richPreview = !msg.deletedAt
-                      ? resolveMessageTemplatePreview(msg, templates, selectedConversation.recipientPhoneNumberId)
-                      : {};
                     return (
                       <div
                         key={msg._id}
@@ -860,10 +744,6 @@ export function WhatsAppLiveChatView({
                         <div className={`whitespace-pre-line break-words [overflow-wrap:anywhere] ${msg.deletedAt ? "italic text-[#71717a] dark:text-zinc-400" : ""}`}>
                           {msg.content}
                         </div>
-                        <WhatsAppRichTemplatePreview
-                          headerMediaUrl={richPreview.headerMediaUrl}
-                          carouselCards={richPreview.carouselCards}
-                        />
                         {msg.mediaId && !msg.deletedAt && (
                           <WhatsAppMediaAttachment
                             mediaId={msg.mediaId}
